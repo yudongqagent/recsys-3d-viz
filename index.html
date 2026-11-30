@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RecSys 3D — See what your recommender is doing</title>
+<meta name="description" content="A demo recommender you can watch: a working app on top, and a Three.js 3D pipeline underneath that opens up every stage with real data, measured latency and debug checks.">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header><div class="nav"><b>RecSys <span>3D</span></b>
+<a href="#demo">Demo app</a><a href="#pipeline">3D pipeline</a><a href="#observability">Observability</a><a href="#how">How it works</a>
+<a href="https://github.com/yudongqagent/recsys-3d-viz" style="margin-left:auto">GitHub ↗</a></div></header>
+<main>
+<section class="hero">
+<div>
+<h1>See what your<br>recommender <span>is doing.</span></h1>
+<p>A production recommendation pipeline, opened up in 3D. Start with the demo app — pick a user, see what it recommends — then dive into the flow diagram and trace a single request through every stage, with real data, measured latency and debug checks at each step.</p>
+<p><a class="btn" href="#demo">Try the demo ↓</a> <a class="btn ghost" href="#pipeline">Open the 3D pipeline</a></p>
+<p style="font-size:13px">Three.js (GPU) · Blender-built stage models · No backend — the recommender runs in your browser.</p>
+</div>
+<img src="assets/hero.png" alt="Blender render of the six pipeline stages" onerror="this.style.display='none'">
+</section>
+
+<section id="demo">
+<h2>1 · The demo app</h2>
+<p class="sub">A tiny movie service (“StreamFlix”). The recommendations below are <b>computed live</b> from the users’ rating histories — collaborative filtering + popularity + quality, then diversity and policy rules. Click a title for its “why”.</p>
+<div class="card">
+<div id="user-picker" class="picker"></div>
+<h3 id="rec-title" style="margin-top:0">Top 10</h3>
+<div id="rec-grid" class="grid"></div>
+<div class="metrics">
+<div class="metric"><b id="m-latency">—</b><span>end-to-end latency (measured)</span></div>
+<div class="metric"><b id="m-cands">—</b><span>catalogue → candidates</span></div>
+<div class="metric"><b id="m-recall">—</b><span>recall@10, held-out likes (toy 48-title catalogue — inflated, see footer)</span></div>
+<div class="metric"><b id="m-served">—</b><span>items served</span></div>
+</div>
+<div id="why-panel" style="margin-top:16px"><p class="sub">Click any recommendation to see exactly why it was picked.</p></div>
+</div>
+</section>
+
+<section id="pipeline">
+<h2>2 · The pipeline, in 3D</h2>
+<p class="sub">Drag to orbit, scroll to zoom, click a node to open it. The glowing particles are requests flowing between stages. Press <b>Trace one request</b> and follow the white orb — the detail panel updates at every stage with that request’s real numbers.</p>
+<div id="scene-container"><div class="scene-hint">🖱 drag to orbit · scroll to zoom · click a node to inspect it</div></div>
+<div class="controls">
+<button class="btn" id="trace-btn">▶ Trace one request</button>
+<button class="btn ghost" id="play-btn">⏸ Pause flow</button>
+<label>Flow speed <input type="range" id="speed" min="0.25" max="3" step="0.25" value="1" style="vertical-align:middle"> <span id="speed-val">1×</span></label>
+<button class="btn ghost" id="fallback-btn">⚠ Simulate ranker outage</button>
+<button class="btn ghost" id="ab-btn">A/B: switch to challenger</button>
+</div>
+<div id="stage-detail" class="card"><p class="sub">Select a stage above — or press Trace — to see its inputs, outputs, latency and debug checks.</p></div>
+</section>
+
+<section id="observability">
+<h2>3 · Observability &amp; debugging</h2>
+<p class="sub">What an on-call engineer actually needs: per-stage latency, a live event log, and checks that fail loudly instead of silently serving bad recommendations.</p>
+<div class="two-col">
+<div class="card"><h3 style="margin-top:0">Per-stage latency (measured, this trace)</h3><canvas id="latency-chart" style="width:100%;height:110px"></canvas>
+<p class="sub">Demo scale runs in milliseconds in-browser. In production the same chart is fed by real SLOs — the shape, not the absolute numbers, is what you debug first.</p></div>
+<div class="card"><h3 style="margin-top:0">Live log</h3><div id="log-feed" class="log"></div></div>
+</div>
+</section>
+
+<section id="how">
+<h2>How it works</h2>
+<div class="card">
+<table>
+<tr><th>Stage</th><th>What it does</th><th>Demo scale</th><th>Production scale</th></tr>
+<tr><td><b>Ingestion</b></td><td>Streams clicks, views, ratings; validates schema, dedupes</td><td>user’s rating history</td><td>Kafka/Kinesis, millions/day</td></tr>
+<tr><td><b>Feature Store</b></td><td>Point-in-time user/item features, genre vectors</td><td>top-3 liked genres</td><td>Feast/Tecton, no train/serve skew</td></tr>
+<tr><td><b>Candidate Generation</b></td><td>Retrieval: CF + content + popularity shortlist</td><td>48 → ~33</td><td>10M items → ~500</td></tr>
+<tr><td><b>Ranking</b></td><td>Learned ranker scores each candidate (CF + popularity + quality)</td><td>~33 scored</td><td>500 → 50</td></tr>
+<tr><td><b>Re-ranking</b></td><td>Diversity penalty, freshness boost, policy floor (avg ≥ 3.0)</td><td>→ 10</td><td>50 → 10</td></tr>
+<tr><td><b>Serving &amp; Logging</b></td><td>API response, A/B assignment, impression logging → feedback loop</td><td>10 served</td><td>p99 SLO 120ms</td></tr>
+</table>
+<p class="sub" style="margin-top:14px">Why 3D? A flat diagram hides the funnel: items shrink, latency concentrates, and failures cascade downstream. In 3D you see the flow narrow, you can orbit around a bottleneck, and a trace makes one request’s journey tangible — which is exactly what a new teammate or an on-call engineer needs at 2am.</p>
+<p class="sub"><b>Debugging recipes:</b> recommendations all look the same → open Re-ranking, check the diversity penalty. A user gets nothing personal → open Candidate Generation, check whether CF returned anything or popularity fallback fired (try the “New user” cold-start persona). Scores suddenly flat → Simulate ranker outage and compare. Latency spike → check the per-stage chart, then the stage panel.</p>
+</div>
+</section>
+
+<footer>
+<p><b>Data honesty:</b> catalogue is 48 real film titles/years/genres; avg ratings &amp; popularity are MovieLens-style aggregates for the demo sample. Users’ rating histories are the demo dataset, and every recommendation, score and latency on this page is computed live from them in your browser — nothing is hard-coded. Blender models live in <code>blender/</code>; the Three.js scene falls back to procedural geometry if a model file is missing.</p>
+<p>Built with Three.js + Blender · <a href="https://github.com/yudongqagent/recsys-3d-viz">yudongqagent/recsys-3d-viz</a> · MIT</p>
+</footer>
+</main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

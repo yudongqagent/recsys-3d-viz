@@ -1,0 +1,101 @@
+user_id,user_name,movie_id,title,year,genres,rating
+u_maya,Maya,3,"Grumpier Old Men",1995,"Comedy|Romance",2
+u_maya,Maya,6,"Heat",1995,"Action|Crime|Thriller",4
+u_maya,Maya,7,"Sabrina",1995,"Comedy|Romance",2
+u_maya,Maya,10,"GoldenEye",1995,"Action|Adventure|Thriller",4
+u_maya,Maya,11,"The American President",1995,"Comedy|Drama|Romance",2
+u_maya,Maya,24,"Powder",1995,"Drama|Sci-Fi",3
+u_maya,Maya,28,"Persuasion",1995,"Drama|Romance",1
+u_maya,Maya,29,"The City of Lost Children",1995,"Adventure|Drama|Fantasy|Sci-Fi",4
+u_maya,Maya,32,"Twelve Monkeys",1995,"Drama|Sci-Fi|Thriller",5
+u_maya,Maya,36,"Pulp Fiction",1994,"Crime|Drama|Thriller",4
+u_maya,Maya,42,"Star Wars: Episode IV — A New Hope",1977,"Action|Adventure|Sci-Fi",5
+u_maya,Maya,43,"Star Wars: Episode V — The Empire Strikes Back",1980,"Action|Adventure|Sci-Fi",5
+u_maya,Maya,46,"The Terminator",1984,"Action|Sci-Fi|Thriller",4
+u_maya,Maya,47,"Aliens",1986,"Action|Horror|Sci-Fi",4
+u_maya,Maya,48,"Back to the Future",1985,"Adventure|Comedy|Sci-Fi",5
+u_leo,Leo,1,"Toy Story",1995,"Animation|Comedy|Family",2
+u_leo,Leo,6,"Heat",1995,"Action|Crime|Thriller",5
+u_leo,Leo,14,"Nixon",1995,"Drama",3
+u_leo,Leo,16,"Casino",1995,"Crime|Drama",5
+u_leo,Leo,19,"Ace Ventura: When Nature Calls",1995,"Comedy",1
+u_leo,Leo,21,"Get Shorty",1995,"Comedy|Crime|Thriller",4
+u_leo,Leo,22,"Copycat",1995,"Crime|Drama|Thriller",4
+u_leo,Leo,25,"Leaving Las Vegas",1995,"Drama|Romance",4
+u_leo,Leo,30,"Shanghai Triad",1995,"Crime|Drama",3
+u_leo,Leo,34,"Little Women",1994,"Drama|Romance",3
+u_leo,Leo,35,"The Shawshank Redemption",1994,"Crime|Drama",5
+u_leo,Leo,36,"Pulp Fiction",1994,"Crime|Drama|Thriller",5
+u_leo,Leo,37,"Forrest Gump",1994,"Comedy|Drama|Romance",4
+u_leo,Leo,40,"The Mask",1994,"Comedy|Fantasy",2
+u_priya,Priya,1,"Toy Story",1995,"Animation|Comedy|Family",5
+u_priya,Priya,2,"Jumanji",1995,"Adventure|Comedy|Fantasy",4
+u_priya,Priya,5,"Father of the Bride Part II",1995,"Comedy",3
+u_priya,Priya,6,"Heat",1995,"Action|Crime|Thriller",2
+u_priya,Priya,8,"Tom and Huck",1995,"Adventure|Children",3
+u_priya,Priya,11,"The American President",1995,"Comedy|Drama|Romance",4
+u_priya,Priya,13,"Balto",1995,"Adventure|Animation|Children",4
+u_priya,Priya,27,"Now and Then",1995,"Children|Drama",4
+u_priya,Priya,33,"Babe",1995,"Children|Comedy|Drama",5
+u_priya,Priya,34,"Little Women",1994,"Drama|Romance",4
+u_priya,Priya,37,"Forrest Gump",1994,"Comedy|Drama|Romance",5
+u_priya,Priya,38,"The Lion King",1994,"Animation|Children|Drama",5
+u_priya,Priya,47,"Aliens",1986,"Action|Horror|Sci-Fi",1
+u_priya,Priya,48,"Back to the Future",1985,"Adventure|Comedy|Sci-Fi",4
+u_sam,Sam,6,"Heat",1995,"Action|Crime|Thriller",4
+u_sam,Sam,9,"Sudden Death",1995,"Action",4
+u_sam,Sam,10,"GoldenEye",1995,"Action|Adventure|Thriller",5
+u_sam,Sam,15,"Cutthroat Island",1995,"Action|Adventure",3
+u_sam,Sam,17,"Sense and Sensibility",1995,"Drama|Romance",1
+u_sam,Sam,20,"Money Train",1995,"Action|Comedy|Crime",3
+u_sam,Sam,23,"Assassins",1995,"Action|Crime|Thriller",4
+u_sam,Sam,28,"Persuasion",1995,"Drama|Romance",1
+u_sam,Sam,35,"The Shawshank Redemption",1994,"Crime|Drama",2
+u_sam,Sam,39,"Speed",1994,"Action|Romance|Thriller",5
+u_sam,Sam,42,"Star Wars: Episode IV — A New Hope",1977,"Action|Adventure|Sci-Fi",5
+u_sam,Sam,45,"Raiders of the Lost Ark",1981,"Action|Adventure",5
+u_sam,Sam,46,"The Terminator",1984,"Action|Sci-Fi|Thriller",5
+u_sam,Sam,47,"Aliens",1986,"Action|Horror|Sci-Fi",4
+u_ana,Ana,3,"Grumpier Old Men",1995,"Comedy|Romance",4
+u_ana,Ana,4,"Waiting to Exhale",1995,"Comedy|Drama",3
+u_ana,Ana,5,"Father of the Bride Part II",1995,"Comedy",3
+u_ana,Ana,7,"Sabrina",1995,"Comedy|Romance",4
+u_ana,Ana,10,"GoldenEye",1995,"Action|Adventure|Thriller",2
+u_ana,Ana,11,"The American President",1995,"Comedy|Drama|Romance",4
+u_ana,Ana,17,"Sense and Sensibility",1995,"Drama|Romance",5
+u_ana,Ana,25,"Leaving Las Vegas",1995,"Drama|Romance",5
+u_ana,Ana,27,"Now and Then",1995,"Children|Drama",3
+u_ana,Ana,28,"Persuasion",1995,"Drama|Romance",5
+u_ana,Ana,34,"Little Women",1994,"Drama|Romance",5
+u_ana,Ana,37,"Forrest Gump",1994,"Comedy|Drama|Romance",4
+u_ana,Ana,46,"The Terminator",1984,"Action|Sci-Fi|Thriller",1
+u_ana,Ana,47,"Aliens",1986,"Action|Horror|Sci-Fi",1
+u_ken,Ken,1,"Toy Story",1995,"Animation|Comedy|Family",4
+u_ken,Ken,2,"Jumanji",1995,"Adventure|Comedy|Fantasy",4
+u_ken,Ken,5,"Father of the Bride Part II",1995,"Comedy",4
+u_ken,Ken,12,"Dracula: Dead and Loving It",1995,"Comedy|Horror",3
+u_ken,Ken,14,"Nixon",1995,"Drama",1
+u_ken,Ken,18,"Four Rooms",1995,"Comedy",3
+u_ken,Ken,19,"Ace Ventura: When Nature Calls",1995,"Comedy",5
+u_ken,Ken,21,"Get Shorty",1995,"Comedy|Crime|Thriller",4
+u_ken,Ken,32,"Twelve Monkeys",1995,"Drama|Sci-Fi|Thriller",2
+u_ken,Ken,35,"The Shawshank Redemption",1994,"Crime|Drama",2
+u_ken,Ken,37,"Forrest Gump",1994,"Comedy|Drama|Romance",4
+u_ken,Ken,40,"The Mask",1994,"Comedy|Fantasy",5
+u_ken,Ken,41,"Dumb & Dumber",1994,"Comedy",5
+u_ken,Ken,48,"Back to the Future",1985,"Adventure|Comedy|Sci-Fi",4
+u_new,New user,1,"Toy Story",1995,"Animation|Comedy|Family",4
+u_new,New user,35,"The Shawshank Redemption",1994,"Crime|Drama",5
+u_nina,Nina,9,"Sudden Death",1995,"Action",1
+u_nina,Nina,14,"Nixon",1995,"Drama",4
+u_nina,Nina,17,"Sense and Sensibility",1995,"Drama|Romance",3
+u_nina,Nina,19,"Ace Ventura: When Nature Calls",1995,"Comedy",1
+u_nina,Nina,24,"Powder",1995,"Drama|Sci-Fi",4
+u_nina,Nina,25,"Leaving Las Vegas",1995,"Drama|Romance",4
+u_nina,Nina,26,"Othello",1995,"Drama",4
+u_nina,Nina,29,"The City of Lost Children",1995,"Adventure|Drama|Fantasy|Sci-Fi",5
+u_nina,Nina,30,"Shanghai Triad",1995,"Crime|Drama",4
+u_nina,Nina,32,"Twelve Monkeys",1995,"Drama|Sci-Fi|Thriller",4
+u_nina,Nina,34,"Little Women",1994,"Drama|Romance",3
+u_nina,Nina,36,"Pulp Fiction",1994,"Crime|Drama|Thriller",3
+u_nina,Nina,41,"Dumb & Dumber",1994,"Comedy",2
