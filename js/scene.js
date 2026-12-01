@@ -226,8 +226,10 @@ export function createStoryScene(container, callbacks = {}) {
 
   function animate() {
     requestAnimationFrame(animate);
-    const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
-    currentP += (targetP - currentP) * 0.09;
+    const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
+    // Time-based damping (not per-frame): at low frame rates a per-frame lerp
+    // stretches every camera move and fade to several seconds.
+    currentP += (targetP - currentP) * (1 - Math.pow(0.005, dt));
     const cf = chapterFloat();
 
     // Desired camera from scroll keyframes (unless focus/trace/fly overrides)
@@ -249,7 +251,7 @@ export function createStoryScene(container, callbacks = {}) {
       desiredPos.set(A.pos[0] + (B.pos[0] - A.pos[0]) * f, A.pos[1] + (B.pos[1] - A.pos[1]) * f, A.pos[2] + (B.pos[2] - A.pos[2]) * f);
       desiredTgt.set(A.tgt[0] + (B.tgt[0] - A.tgt[0]) * f, A.tgt[1] + (B.tgt[1] - A.tgt[1]) * f, A.tgt[2] + (B.tgt[2] - A.tgt[2]) * f);
     }
-    const follow = flyTween ? 0.12 : tracing ? 0.14 : 0.055;
+    const follow = flyTween ? 1 - Math.pow(0.0004, dt) : tracing ? 1 - Math.pow(0.0002, dt) : 1 - Math.pow(0.002, dt);
     camPos.lerp(desiredPos, follow); camTgt.lerp(desiredTgt, follow);
     camera.position.copy(camPos); camera.lookAt(camTgt);
 
@@ -272,7 +274,7 @@ export function createStoryScene(container, callbacks = {}) {
       if (lab) {
         const dc = Math.abs(cf - (idx + 1));
         const target = flying ? 0 : cf > 6.3 ? Math.max(0, 1 - (cf - 6.3) / 0.4) : dc < 0.35 ? 1 : dc > 0.5 ? 0 : (0.5 - dc) / 0.15;
-        lab.material.opacity += (target - lab.material.opacity) * 0.4;
+        lab.material.opacity += (target - lab.material.opacity) * (1 - Math.pow(1e-7, dt));
         // Snap fully off — a 10% ghost lingering behind the finale is worse than a cut.
         if (target === 0 && lab.material.opacity < 0.03) lab.material.opacity = 0;
       }
@@ -292,7 +294,7 @@ export function createStoryScene(container, callbacks = {}) {
     const cardK = Math.max(0, Math.min(1, (cf - 6.3) / 0.5));
     recCards.forEach((card, i) => { card.material.opacity = cardK; card.position.y = 2.3 + Math.sin(t * 0.9 + i * 1.4) * 0.08; });
     // The feedback-loop label only reads from the overview.
-    loopLabel.material.opacity += ((cf < 0.7 ? 0.85 : 0) - loopLabel.material.opacity) * 0.08;
+    loopLabel.material.opacity += ((cf < 0.7 ? 0.85 : 0) - loopLabel.material.opacity) * (1 - Math.pow(0.001, dt));
 
     renderer.render(scene, camera);
   }
