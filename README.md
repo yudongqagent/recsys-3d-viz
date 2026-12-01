@@ -9,20 +9,22 @@ Live site: **https://yudongqagent.github.io/recsys-3d-viz/**
 
 ## What you see
 
-1. **Demo app** — a tiny movie service. Pick a user persona (sci-fi fan,
-   crime-drama fan, cold-start new user, …) and get a Top 10 computed live
-   in your browser from that user's rating history. Click any title for its
-   "why": the exact score breakdown.
-2. **3D pipeline** — Three.js (GPU) scene with six stages built as Blender
-   models: Ingestion → Feature Store → Candidate Generation → Ranking →
-   Re-ranking → Serving & Logging. Drag to orbit, scroll to zoom, click a
-   node to inspect it. Glowing particles are requests flowing between stages.
-3. **Trace one request** — a white orb travels the whole pipeline, pausing
-   at each stage; the detail panel updates with that request's real numbers
-   (inputs → outputs, measured ms, sample rows, dropped items, debug checks).
-4. **Observability** — per-stage latency chart, live log, A/B variant switch,
-   and a **ranker-outage simulation** that falls back to popularity-only
-   serving so you can see personalisation disappear.
+The whole page is one full-screen 3D scene, Apple-homepage style. Scrolling
+is the story: the camera flies along the pipeline and each stage expands as
+you reach it, then collapses as you leave. Almost no text on the page — stage
+names, one-liners and live counts live inside the scene as floating labels.
+
+1. **Scroll the story** — 8 chapters: overview → Ingestion → Feature Store →
+   Candidate Generation → Ranking → Re-ranking → Serving → the Top 10 the
+   user gets, as 3D cards. Dots at the bottom jump between chapters.
+2. **Trace one request** — a big glowing orb travels the whole pipeline with
+   the camera following it; each stage lights up and shows its real in/out
+   counts and measured latency as the orb passes.
+3. **Dive in** — click any 3D stage (or the Dive button) to fly close and open
+   the only detail card on the page: in/out, measured ms, sample rows, what
+   was dropped, and debug checks.
+4. **Switch users** — 8 personas in the bottom bar; the pipeline recomputes
+   live from their rating histories.
 
 ## The recommender (runs in your browser, no backend)
 
