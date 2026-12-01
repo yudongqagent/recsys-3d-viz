@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=6";
-import { traceUser } from "./recsys.js?v=6";
-import { createStoryScene, STAGES } from "./scene.js?v=6";
+import { USERS } from "./data.js?v=7";
+import { traceUser } from "./recsys.js?v=7";
+import { createStoryScene, STAGES } from "./scene.js?v=7";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -123,12 +123,15 @@ function diveInto(key) {
     if (r.genre) return `<tr><td>${r.genre}</td><td>${r.weight}</td><td>liked-genre weight</td></tr>`;
     return `<tr><td colspan="3">${JSON.stringify(r)}</td></tr>`;
   }).join("");
+  // The columns mean different things per stage — label them honestly.
+  const isEventRows = (st.sample || []).some((r) => r.type);
+  const heads = isEventRows ? ["Event", "Rating", "Date"] : ["Sample", "Final score", "Note"];
   const dropped = (st.dropped || []).slice(0, 3).map((d) => `<tr><td>${d.movie.title}</td><td>${d.finalScore.toFixed(3)}</td><td>${d.reason}</td></tr>`).join("");
   $("#detail-body").innerHTML = `
     <h3>${st.name}</h3><p class="sub">${info.how}</p>
     <p><span class="big">${st.inCount} → ${st.outCount}</span> <small>items</small><br>
     <span class="big">${st.ms.toFixed(1)} <small>ms · measured in your browser</small></span></p>
-    <table><tr><th>Sample</th><th>Final score</th><th>Note</th></tr>${rows}</table>
+    <table><tr><th>${heads[0]}</th><th>${heads[1]}</th><th>${heads[2]}</th></tr>${rows}</table>
     ${dropped ? `<table style="margin-top:10px"><tr><th>Dropped here</th><th></th><th></th></tr>${dropped}</table>` : ""}
     <p style="margin-top:12px">${info.checks.map((c) => `<span class="ok">✓</span> ${c}<br>`).join("")}</p>`;
   $("#detail").hidden = false;

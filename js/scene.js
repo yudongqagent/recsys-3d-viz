@@ -262,12 +262,14 @@ export function createStoryScene(container, callbacks = {}) {
       grp.scale.setScalar(1 + 0.3 * ex);
       grp.position.y = 0.45 * ex;
       grp.userData.ring.material.emissiveIntensity = 0.5 + 1.2 * ex;
-      // A label only appears when the camera is actually at its stage — during
-      // transitions all labels stay hidden, so no half-label ever clips an edge.
+      // Apple-style: one label at a time, no overlap. A stage's label only
+      // appears when the camera is settled at its chapter; mid-transition
+      // both neighbours are hidden, so labels can never stack or clip.
       const lab = grp.userData.label;
       if (lab) {
-        const target = cf > 6.3 ? Math.max(0, 1 - (cf - 6.3) / 0.4) : ex > 0.55 ? 1 : ex > 0.3 ? ((ex - 0.3) / 0.25) * 0.9 : 0;
-        lab.material.opacity += (target - lab.material.opacity) * 0.15;
+        const dc = Math.abs(cf - (idx + 1));
+        const target = cf > 6.3 ? Math.max(0, 1 - (cf - 6.3) / 0.4) : dc < 0.35 ? 1 : dc > 0.5 ? 0 : (0.5 - dc) / 0.15;
+        lab.material.opacity += (target - lab.material.opacity) * 0.25;
       }
       const model = grp.userData.model;
       if (model) model.rotation.y += dt * (0.1 + 0.35 * ex);
@@ -284,8 +286,8 @@ export function createStoryScene(container, callbacks = {}) {
     // Rec cards fade in during the outro chapter
     const cardK = Math.max(0, Math.min(1, (cf - 6.3) / 0.5));
     recCards.forEach((card, i) => { card.material.opacity = cardK; card.position.y = 2.3 + Math.sin(t * 0.9 + i * 1.4) * 0.08; });
-    // The feedback-loop label only reads when you're at the overview or Serving.
-    loopLabel.material.opacity += (((cf < 0.7 || cf > 5.3) ? 0.85 : 0) - loopLabel.material.opacity) * 0.08;
+    // The feedback-loop label only reads from the overview.
+    loopLabel.material.opacity += ((cf < 0.7 ? 0.85 : 0) - loopLabel.material.opacity) * 0.08;
 
     renderer.render(scene, camera);
   }
@@ -317,8 +319,8 @@ export function createStoryScene(container, callbacks = {}) {
       if (i < STAGES.length - 1) path.push(new THREE.Vector3((STAGES[i].x + STAGES[i + 1].x) / 2, 1.9, 1.1));
     }
     const curve = new THREE.CatmullRomCurve3(path);
-    const dur = 9000, t0 = performance.now();
-    await new Promise((resolve) => {
+    const dur = 12000, t0 = performance.now();
+    const completed = await new Promise((resolve) => {
       let k = -1, idx = -1;
       function step(now) {
         try {
@@ -343,6 +345,7 @@ export function createStoryScene(container, callbacks = {}) {
       requestAnimationFrame(step);
     });
     tracing = false; orb.visible = false; trail.visible = false; traceStage = -1;
+    return completed;
   }
 
   return {

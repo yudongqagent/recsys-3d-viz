@@ -8,7 +8,10 @@ html, body { margin:0; padding:0; background:var(--bg); color:var(--text); font:
 #brand span { color:var(--accent); }
 /* Chapter captions: one short line, centred low, fades with scroll */
 #captions { position:fixed; inset:0; z-index:4; pointer-events:none; }
-.cap { position:absolute; left:50%; bottom:16vh; transform:translateX(-50%); width:min(92vw,720px); text-align:center; opacity:0; transition:opacity .35s ease; text-shadow:0 2px 18px rgba(0,0,0,.85); background:radial-gradient(ellipse at center, rgba(5,7,15,.55), transparent 72%); padding:20px 28px; border-radius:24px; }
+/* Bottom veil: the 3D rings fade into darkness behind the captions, so the
+   text always reads over near-black instead of over bright geometry. */
+#captions::after { content:""; position:absolute; left:0; right:0; bottom:0; height:38vh; background:linear-gradient(to top, rgba(5,7,15,.92) 0%, rgba(5,7,15,.55) 55%, transparent 100%); pointer-events:none; z-index:0; }
+.cap { position:absolute; left:50%; bottom:16vh; transform:translateX(-50%); width:min(92vw,720px); text-align:center; opacity:0; transition:opacity .35s ease; text-shadow:0 2px 18px rgba(0,0,0,.85); padding:20px 28px; z-index:1; }
 .cap.on { opacity:1; }
 .cap h1, .cap h2 { margin:0; font-size:clamp(28px,5.2vw,54px); line-height:1.08; letter-spacing:-.02em; }
 .cap h1 span, .cap h2 span { color:var(--accent); }
