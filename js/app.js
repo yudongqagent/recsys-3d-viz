@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=3";
-import { traceUser } from "./recsys.js?v=3";
-import { createStoryScene, STAGES } from "./scene.js?v=3";
+import { USERS } from "./data.js?v=4";
+import { traceUser } from "./recsys.js?v=4";
+import { createStoryScene, STAGES } from "./scene.js?v=4";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -18,15 +18,21 @@ const STAGE_INFO = {
 };
 
 let scene;
+let errTimer = null;
+function showErr(msg) {
+  const e = $("#err"); e.hidden = false; e.textContent = msg + "  (tap to dismiss)";
+  clearTimeout(errTimer); errTimer = setTimeout(() => { e.hidden = true; }, 9000);
+}
+$("#err").onclick = () => { $("#err").hidden = true; clearTimeout(errTimer); };
 try {
   scene = createStoryScene($("#scene-container"), {
     onNodeClick: (key) => diveInto(key),
-    onError: (msg) => { const e = $("#err"); e.hidden = false; e.textContent = msg; },
+    onError: (msg) => showErr(msg),
   });
 } catch (e) {
-  const el = $("#err"); el.hidden = false; el.textContent = "The 3D scene could not start in this browser. (" + (e?.message || e) + ")";
+  showErr("The 3D scene could not start in this browser. (" + (e?.message || e) + ")");
 }
-window.addEventListener("error", (e) => { const el = $("#err"); if (el.hidden) { el.hidden = false; el.textContent = "Something failed while loading the scene: " + (e.message || "unknown error"); } });
+window.addEventListener("error", (e) => { const el = $("#err"); if (el.hidden) showErr("Something failed while loading the scene: " + (e.message || "unknown error")); });
 
 function runTraceData() {
   state.trace = traceUser(state.user, USERS);
@@ -109,9 +115,9 @@ function diveInto(key) {
   const st = t.stages.find((s) => s.key === key);
   const info = STAGE_INFO[key];
   const rows = (st.sample || []).slice(0, 3).map((r) => {
-    if (r.movie) return `<tr><td>${r.movie.title}</td><td>${r.score != null ? r.score.toFixed(3) : r.finalScore != null ? r.finalScore.toFixed(3) : "—"}</td><td>${r.source || ""}</td></tr>`;
+    if (r.type) return `<tr><td>${r.type} · ${r.movie}</td><td>★ ${r.rating}</td><td>${r.ts}</td></tr>`;
+    if (r.movie) { const sc = r.finalScore != null ? r.finalScore : r.score; const title = typeof r.movie === "string" ? r.movie : r.movie.title; return `<tr><td>${title}</td><td>${sc != null ? sc.toFixed(3) : "—"}</td><td>${r.source || ""}</td></tr>`; }
     if (r.genre) return `<tr><td>${r.genre}</td><td>${r.weight}</td><td>liked-genre weight</td></tr>`;
-    if (r.type) return `<tr><td>${r.type}</td><td>${r.movie}</td><td>★ ${r.rating}</td></tr>`;
     return `<tr><td colspan="3">${JSON.stringify(r)}</td></tr>`;
   }).join("");
   const dropped = (st.dropped || []).slice(0, 3).map((d) => `<tr><td>${d.movie.title}</td><td>${d.finalScore.toFixed(3)}</td><td>${d.reason}</td></tr>`).join("");
@@ -119,7 +125,7 @@ function diveInto(key) {
     <h3>${st.name}</h3><p class="sub">${info.how}</p>
     <p><span class="big">${st.inCount} → ${st.outCount}</span> <small>items</small><br>
     <span class="big">${st.ms.toFixed(1)} <small>ms · measured in your browser</small></span></p>
-    <table><tr><th>Sample</th><th>Score</th><th>Note</th></tr>${rows}</table>
+    <table><tr><th>Sample</th><th>Final score</th><th>Note</th></tr>${rows}</table>
     ${dropped ? `<table style="margin-top:10px"><tr><th>Dropped here</th><th></th><th></th></tr>${dropped}</table>` : ""}
     <p style="margin-top:12px">${info.checks.map((c) => `<span class="ok">✓</span> ${c}<br>`).join("")}</p>`;
   $("#detail").hidden = false;

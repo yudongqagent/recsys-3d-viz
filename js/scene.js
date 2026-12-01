@@ -18,14 +18,14 @@ export const STAGES = [
 
 // Camera keyframes, one per chapter (0 = overview, 1..6 = stages, 7 = recommendations).
 const CHAPTERS = [
-  { pos: [0, 9.5, 21], tgt: [0, 0, 0] },
-  { pos: [-12, 3.4, 8.2], tgt: [-12, 0.4, 0] },
-  { pos: [-7.2, 3.4, 8.2], tgt: [-7.2, 0.4, 0] },
-  { pos: [-2.4, 3.4, 8.2], tgt: [-2.4, 0.4, 0] },
-  { pos: [2.4, 3.4, 8.2], tgt: [2.4, 0.4, 0] },
-  { pos: [7.2, 3.4, 8.2], tgt: [7.2, 0.4, 0] },
-  { pos: [12, 3.4, 8.2], tgt: [12, 0.4, 0] },
-  { pos: [5, 6.8, 14.5], tgt: [5.5, 1.0, 0] },
+  { pos: [0, 9.5, 21], tgt: [0, 0.4, 0] },
+  { pos: [-12, 4.6, 8.6], tgt: [-12, 1.0, 0] },
+  { pos: [-7.2, 4.6, 8.6], tgt: [-7.2, 1.0, 0] },
+  { pos: [-2.4, 4.6, 8.6], tgt: [-2.4, 1.0, 0] },
+  { pos: [2.4, 4.6, 8.6], tgt: [2.4, 1.0, 0] },
+  { pos: [7.2, 4.6, 8.6], tgt: [7.2, 1.0, 0] },
+  { pos: [12, 4.6, 8.6], tgt: [12, 1.0, 0] },
+  { pos: [5, 6.8, 14.5], tgt: [5.5, 1.2, 0] },
 ];
 
 function roundRectPath(g, x, y, w, h, r) {
@@ -116,7 +116,7 @@ export function createStoryScene(container, callbacks = {}) {
     base.position.y = -1.42; base.receiveShadow = true; grp.add(base);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.05, 10, 56), new THREE.MeshStandardMaterial({ color: stage.color, emissive: stage.color, emissiveIntensity: 1.0 }));
     ring.rotation.x = Math.PI / 2; ring.position.y = -1.26; grp.add(ring); grp.userData.ring = ring;
-    const label = makeLabel([stage.name, stage.line], stage.css, 0.88); label.position.y = 3.05; grp.add(label);
+    const label = makeLabel([stage.name, stage.line], stage.css, 0.8); label.position.y = 2.95; grp.add(label); grp.userData.label = label;
     const count = makeLabel(["—", ""], stage.css, 0.62); count.position.y = 2.2; count.material.opacity = 0; grp.add(count); countSprites[stage.key] = count;
     const model = fallbackModel(stage); grp.add(model); grp.userData.model = model;
     loader.load(`assets/models/${stage.key}.glb`, (gltf) => {
@@ -150,6 +150,8 @@ export function createStoryScene(container, callbacks = {}) {
   scene.add(new THREE.Mesh(new THREE.TubeGeometry(loopCurve, 48, 0.05, 8), new THREE.MeshStandardMaterial({ color: 0x34d399, transparent: true, opacity: 0.45, emissive: 0x34d399, emissiveIntensity: 0.35 })));
   const loopDot = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
   scene.add(loopDot);
+  const loopLabel = makeLabel(["Feedback loop", "clicks train the next model"], "#34d399", 0.55);
+  loopLabel.position.set(0, 6.1, -3.5); scene.add(loopLabel);
 
   // Trace orb: big, glowing, with trail
   const glowTex = glowTexture();
@@ -170,7 +172,7 @@ export function createStoryScene(container, callbacks = {}) {
     const c = document.createElement("canvas"); c.width = 512; c.height = 300;
     const tex = new THREE.CanvasTexture(c);
     const card = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 1.82), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0 }));
-    card.position.set(7.5 + i * 3.6, 2.6, -1.6); card.rotation.y = -0.28;
+    card.position.set(7.2 + i * 3.6, 2.3, 2.4); card.rotation.y = -0.28;
     card.userData.canvas = c; card.userData.tex = tex;
     scene.add(card); recCards.push(card);
   }
@@ -211,7 +213,7 @@ export function createStoryScene(container, callbacks = {}) {
   function animate() {
     requestAnimationFrame(animate);
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
-    currentP += (targetP - currentP) * 0.075;
+    currentP += (targetP - currentP) * 0.09;
     const cf = chapterFloat();
 
     // Desired camera from scroll keyframes (unless focus/trace/fly overrides)
@@ -246,7 +248,12 @@ export function createStoryScene(container, callbacks = {}) {
       grp.scale.setScalar(1 + 0.3 * ex);
       grp.position.y = 0.45 * ex;
       grp.userData.ring.material.emissiveIntensity = 0.5 + 1.2 * ex;
-      const cs = countSprites[s.key]; cs.material.opacity += ((ex > 0.3 ? 1 : 0) - cs.material.opacity) * 0.12;
+      // Only the stage you're at (or approaching) gets a bright label; the rest
+      // dim so labels never stack into an unreadable pile. All labels fade out
+      // in the finale so the recommendation cards read cleanly.
+      const lab = grp.userData.label;
+      if (lab) lab.material.opacity = cf > 6.3 ? Math.max(0, 1 - (cf - 6.3) / 0.4) : 0.3 + 0.7 * ex;
+      const cs = countSprites[s.key]; cs.material.opacity += ((ex > 0.3 && cf <= 6.3 ? 1 : 0) - cs.material.opacity) * 0.12;
       const model = grp.userData.model;
       if (model) model.rotation.y += dt * (0.1 + 0.35 * ex);
     });
@@ -261,7 +268,7 @@ export function createStoryScene(container, callbacks = {}) {
 
     // Rec cards fade in during the outro chapter
     const cardK = Math.max(0, Math.min(1, (cf - 6.3) / 0.5));
-    recCards.forEach((card, i) => { card.material.opacity = cardK; card.position.y = 2.6 + Math.sin(t * 0.9 + i * 1.4) * 0.08; });
+    recCards.forEach((card, i) => { card.material.opacity = cardK; card.position.y = 2.3 + Math.sin(t * 0.9 + i * 1.4) * 0.08; });
 
     renderer.render(scene, camera);
   }
@@ -295,22 +302,23 @@ export function createStoryScene(container, callbacks = {}) {
     const curve = new THREE.CatmullRomCurve3(path);
     const dur = 9000, t0 = performance.now();
     await new Promise((resolve) => {
+      let k = -1, idx = -1;
       function step(now) {
         try {
-          const k = Math.min(1, (now - t0) / dur);
+          k = Math.min(1, (now - t0) / dur);
           const pos = curve.getPoint(k);
           orb.position.copy(pos);
           trailPts.push(pos.clone()); if (trailPts.length > TRAIL) trailPts.shift();
           trailPts.forEach((p, i) => trailPos.set([p.x, p.y, p.z], i * 3));
           trailGeo.setDrawRange(0, trailPts.length);
           trailGeo.attributes.position.needsUpdate = true;
-          const idx = Math.min(STAGES.length - 1, Math.floor(k * STAGES.length));
+          idx = Math.min(STAGES.length - 1, Math.floor(k * STAGES.length));
           if (idx !== traceStage) { traceStage = idx; onStage?.(STAGES[idx].key, k); }
           onProgress?.(k);
           if (k < 1) requestAnimationFrame(step); else resolve();
         } catch (err) {
-          // Never leave the trace hanging: surface the error and finish cleanly.
-          callbacks.onError?.("Trace stopped early: " + (err?.message || err));
+          // Never leave the trace hanging: report where it died and finish cleanly.
+          callbacks.onError?.("Trace stopped early: " + (err?.message || err) + " [k=" + k.toFixed(3) + " stage=" + idx + "] " + String(err?.stack || "").split("\n").slice(0, 3).join(" | "));
           resolve();
         }
       }
