@@ -19,12 +19,12 @@ export const STAGES = [
 // Camera keyframes, one per chapter (0 = overview, 1..6 = stages, 7 = recommendations).
 const CHAPTERS = [
   { pos: [0, 9.5, 21], tgt: [0, 0.4, 0] },
-  { pos: [-12, 5.0, 10], tgt: [-12, 0.8, 0] },
-  { pos: [-7.2, 5.0, 10], tgt: [-7.2, 0.8, 0] },
-  { pos: [-2.4, 5.0, 10], tgt: [-2.4, 0.8, 0] },
-  { pos: [2.4, 5.0, 10], tgt: [2.4, 0.8, 0] },
-  { pos: [7.2, 5.0, 10], tgt: [7.2, 0.8, 0] },
-  { pos: [12, 5.0, 10], tgt: [12, 0.8, 0] },
+  { pos: [-12, 6.0, 10], tgt: [-12, 1.6, 0] },
+  { pos: [-7.2, 6.0, 10], tgt: [-7.2, 1.6, 0] },
+  { pos: [-2.4, 6.0, 10], tgt: [-2.4, 1.6, 0] },
+  { pos: [2.4, 6.0, 10], tgt: [2.4, 1.6, 0] },
+  { pos: [7.2, 6.0, 10], tgt: [7.2, 1.6, 0] },
+  { pos: [12, 6.0, 10], tgt: [12, 1.6, 0] },
   { pos: [5, 6.8, 14.5], tgt: [5.5, 1.2, 0] },
 ];
 
@@ -124,7 +124,7 @@ export function createStoryScene(container, callbacks = {}) {
     ring.rotation.x = Math.PI / 2; ring.position.y = -1.26; grp.add(ring); grp.userData.ring = ring;
     // One label per stage: name + one-liner + live counts in a single pill,
     // so the counts can never overlap the label.
-    const label = makeLabel([stage.name, stage.line, "—"], stage.css, 0.8); label.position.y = 3.2; grp.add(label); grp.userData.label = label;
+    const label = makeLabel([stage.name, stage.line, "—"], stage.css, 0.73); label.position.y = 3.0; grp.add(label); grp.userData.label = label;
     countSprites[stage.key] = label;
     const model = fallbackModel(stage); grp.add(model); grp.userData.model = model;
     loader.load(`assets/models/${stage.key}.glb`, (gltf) => {
@@ -242,7 +242,7 @@ export function createStoryScene(container, callbacks = {}) {
       desiredTgt.copy(orb.position);
     } else if (focusMode) {
       const s = STAGES.find((x) => x.key === focusMode);
-      desiredPos.set(s.x, 3.2, 7.2); desiredTgt.set(s.x, 0.8, 0);
+      desiredPos.set(s.x, 3.6, 7.2); desiredTgt.set(s.x, 1.2, 0);
     } else {
       const i = Math.min(CHAPTERS.length - 2, Math.floor(cf)), f = smooth(cf - i);
       const A = CHAPTERS[i], B = CHAPTERS[i + 1];
@@ -262,13 +262,12 @@ export function createStoryScene(container, callbacks = {}) {
       grp.scale.setScalar(1 + 0.3 * ex);
       grp.position.y = 0.45 * ex;
       grp.userData.ring.material.emissiveIntensity = 0.5 + 1.2 * ex;
-      // Only the stage you're at (or approaching) gets a bright label; far
-      // stages fade to invisible so no clipped half-label ever shows. All
-      // labels fade out in the finale so the recommendation cards read cleanly.
+      // A label only appears when the camera is actually at its stage — during
+      // transitions all labels stay hidden, so no half-label ever clips an edge.
       const lab = grp.userData.label;
       if (lab) {
-        const target = cf > 6.3 ? Math.max(0, 1 - (cf - 6.3) / 0.4) : ex < 0.12 ? 0 : 0.35 + 0.65 * ex;
-        lab.material.opacity += (target - lab.material.opacity) * 0.12;
+        const target = cf > 6.3 ? Math.max(0, 1 - (cf - 6.3) / 0.4) : ex > 0.55 ? 1 : ex > 0.3 ? ((ex - 0.3) / 0.25) * 0.9 : 0;
+        lab.material.opacity += (target - lab.material.opacity) * 0.15;
       }
       const model = grp.userData.model;
       if (model) model.rotation.y += dt * (0.1 + 0.35 * ex);
@@ -333,12 +332,12 @@ export function createStoryScene(container, callbacks = {}) {
           idx = Math.min(STAGES.length - 1, Math.floor(k * STAGES.length));
           if (idx !== traceStage) { traceStage = idx; onStage?.(STAGES[idx].key, k); }
           onProgress?.(k);
-          if (k < 1) requestAnimationFrame(step); else resolve();
+          if (k < 1) requestAnimationFrame(step); else resolve(true);
         } catch (err) {
           // Never leave the trace hanging: friendly banner, full stack to the console.
           console.error("Trace error", err);
           callbacks.onError?.("Trace stopped early — please try again. [k=" + k.toFixed(3) + " stage=" + idx + "]");
-          resolve();
+          resolve(false);
         }
       }
       requestAnimationFrame(step);
@@ -357,7 +356,7 @@ export function createStoryScene(container, callbacks = {}) {
     },
     trace,
     isTracing: () => tracing,
-    focusStage: (key) => { focusMode = key; const s = STAGES.find((x) => x.key === key); flyTo([s.x, 3.2, 7.2], [s.x, 0.8, 0], 1.0); },
+    focusStage: (key) => { focusMode = key; const s = STAGES.find((x) => x.key === key); flyTo([s.x, 3.6, 7.2], [s.x, 1.2, 0], 1.0); },
     exitFocus: () => { focusMode = null; },
     isFocused: () => !!focusMode,
     scrollToChapter: (ch) => { /* app scrolls the page; camera follows */ void ch; },

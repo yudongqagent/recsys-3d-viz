@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=5";
-import { traceUser } from "./recsys.js?v=5";
-import { createStoryScene, STAGES } from "./scene.js?v=5";
+import { USERS } from "./data.js?v=6";
+import { traceUser } from "./recsys.js?v=6";
+import { createStoryScene, STAGES } from "./scene.js?v=6";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -47,7 +47,7 @@ function renderUsers() {
     const b = document.createElement("button");
     b.className = "chip" + (u.id === state.user.id ? " active" : "");
     b.textContent = u.name;
-    b.onclick = () => { state.user = u; renderUsers(); runTraceData(); };
+    b.onclick = () => { state.user = u; renderUsers(); runTraceData(); if (state.focused) diveInto(state.focused); };
     wrap.appendChild(b);
   }
 }
@@ -97,12 +97,15 @@ $("#trace-btn").onclick = async () => {
   btn.disabled = true;
   closeDetail();
   try {
-    await scene.trace(
+    const ok = await scene.trace(
       (key) => { const s = STAGES.find((x) => x.key === key); btn.textContent = `Tracing… ${s.name}`; },
       (k) => { $("#trace-progress i").style.width = Math.round(k * 100) + "%"; },
     );
+    // Success and abort must look different: a finished trace says so.
+    if (ok) { btn.textContent = "✓ Trace complete"; setTimeout(() => { if (!scene.isTracing()) btn.textContent = "▶ Trace one request"; }, 2500); }
+    else btn.textContent = "▶ Trace one request";
   } finally {
-    btn.disabled = false; btn.textContent = "▶ Trace one request";
+    btn.disabled = false;
     $("#trace-progress i").style.width = "0%";
   }
 };
