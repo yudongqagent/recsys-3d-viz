@@ -254,6 +254,9 @@ export function createStoryScene(container, callbacks = {}) {
     camera.position.copy(camPos); camera.lookAt(camTgt);
 
     // Expand / collapse per stage + mechanisms
+    // During a fast scroll jump the camera is flying — hide every label until
+    // it lands, instead of letting pills flash past mid-flight.
+    const flying = Math.abs(targetP - currentP) > 0.12;
     STAGES.forEach((s, idx) => {
       const grp = nodeGroups[s.key];
       const d = cf - (idx + 1);
@@ -268,7 +271,7 @@ export function createStoryScene(container, callbacks = {}) {
       const lab = grp.userData.label;
       if (lab) {
         const dc = Math.abs(cf - (idx + 1));
-        const target = cf > 6.3 ? Math.max(0, 1 - (cf - 6.3) / 0.4) : dc < 0.35 ? 1 : dc > 0.5 ? 0 : (0.5 - dc) / 0.15;
+        const target = flying ? 0 : cf > 6.3 ? Math.max(0, 1 - (cf - 6.3) / 0.4) : dc < 0.35 ? 1 : dc > 0.5 ? 0 : (0.5 - dc) / 0.15;
         lab.material.opacity += (target - lab.material.opacity) * 0.4;
         // Snap fully off — a 10% ghost lingering behind the finale is worse than a cut.
         if (target === 0 && lab.material.opacity < 0.03) lab.material.opacity = 0;

@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=8";
-import { traceUser } from "./recsys.js?v=8";
-import { createStoryScene, STAGES } from "./scene.js?v=8";
+import { USERS } from "./data.js?v=9";
+import { traceUser } from "./recsys.js?v=9";
+import { createStoryScene, STAGES } from "./scene.js?v=9";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -72,9 +72,10 @@ window.addEventListener("scroll", onScroll, { passive: true });
 window.addEventListener("resize", onScroll);
 onScroll();
 
-// Captions + dots + dive label follow the (damped) camera chapter
+// Captions + dots follow the (damped) camera chapter; the Dive button follows
+// the scroll position itself, so it never trails a chapter behind after a jump.
 const caps = [...document.querySelectorAll(".cap")];
-let lastChapter = -1;
+let lastChapter = -1, lastTargetChapter = -1;
 function syncChrome() {
   if (!scene) return;
   const ch = Math.max(0, Math.min(7, Math.round(scene.getChapterFloat())));
@@ -82,7 +83,13 @@ function syncChrome() {
     lastChapter = ch;
     caps.forEach((c) => c.classList.toggle("on", +c.dataset.ch === ch));
     [...dotsWrap.children].forEach((d, i) => d.classList.toggle("on", i === ch));
-    const stage = ch >= 1 && ch <= 6 ? STAGES[ch - 1] : ch === 7 ? STAGES[5] : STAGES[0];
+  }
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  const tp = max > 0 ? window.scrollY / max : 0;
+  const chT = Math.max(0, Math.min(7, Math.round(tp * 7)));
+  if (chT !== lastTargetChapter) {
+    lastTargetChapter = chT;
+    const stage = chT >= 1 && chT <= 6 ? STAGES[chT - 1] : chT === 7 ? STAGES[5] : STAGES[0];
     $("#dive-btn").textContent = `Dive into ${stage.name} ↓`;
     $("#dive-btn").dataset.stage = stage.key;
   }
