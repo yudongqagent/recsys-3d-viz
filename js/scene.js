@@ -124,7 +124,7 @@ export function createStoryScene(container, callbacks = {}) {
     ring.rotation.x = Math.PI / 2; ring.position.y = -1.26; grp.add(ring); grp.userData.ring = ring;
     // One label per stage: name + one-liner + live counts in a single pill,
     // so the counts can never overlap the label.
-    const label = makeLabel([stage.name, stage.line, "—"], stage.css, 0.73); label.position.y = 3.0; grp.add(label); grp.userData.label = label;
+    const label = makeLabel([stage.name, stage.line, "—"], stage.css, 0.73); label.position.y = 2.85; grp.add(label); grp.userData.label = label;
     countSprites[stage.key] = label;
     const model = fallbackModel(stage); grp.add(model); grp.userData.model = model;
     loader.load(`assets/models/${stage.key}.glb`, (gltf) => {
@@ -273,7 +273,7 @@ export function createStoryScene(container, callbacks = {}) {
       const lab = grp.userData.label;
       if (lab) {
         const dc = Math.abs(cf - (idx + 1));
-        const target = flying ? 0 : cf > 6.3 ? Math.max(0, 1 - (cf - 6.3) / 0.4) : dc < 0.35 ? 1 : dc > 0.5 ? 0 : (0.5 - dc) / 0.15;
+        const target = flying ? 0 : cf > 6.3 ? Math.max(0, 1 - (cf - 6.3) / 0.4) : dc < 0.2 ? 1 : dc > 0.4 ? 0 : (0.4 - dc) / 0.2;
         lab.material.opacity += (target - lab.material.opacity) * (1 - Math.pow(1e-7, dt));
         // Snap fully off — a 10% ghost lingering behind the finale is worse than a cut.
         if (target === 0 && lab.material.opacity < 0.03) lab.material.opacity = 0;
