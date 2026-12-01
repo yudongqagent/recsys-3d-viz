@@ -8,7 +8,7 @@ html, body { margin:0; padding:0; background:var(--bg); color:var(--text); font:
 #brand span { color:var(--accent); }
 /* Chapter captions: one short line, centred low, fades with scroll */
 #captions { position:fixed; inset:0; z-index:4; pointer-events:none; }
-.cap { position:absolute; left:50%; bottom:16vh; transform:translateX(-50%); width:min(92vw,720px); text-align:center; opacity:0; transition:opacity .35s ease; text-shadow:0 2px 18px rgba(0,0,0,.85); }
+.cap { position:absolute; left:50%; bottom:16vh; transform:translateX(-50%); width:min(92vw,720px); text-align:center; opacity:0; transition:opacity .35s ease; text-shadow:0 2px 18px rgba(0,0,0,.85); background:radial-gradient(ellipse at center, rgba(5,7,15,.55), transparent 72%); padding:20px 28px; border-radius:24px; }
 .cap.on { opacity:1; }
 .cap h1, .cap h2 { margin:0; font-size:clamp(28px,5.2vw,54px); line-height:1.08; letter-spacing:-.02em; }
 .cap h1 span, .cap h2 span { color:var(--accent); }
@@ -35,7 +35,8 @@ html, body { margin:0; padding:0; background:var(--bg); color:var(--text); font:
 #detail .sub { color:var(--muted); font-size:13px; margin:0 0 12px; }
 #detail table { width:100%; border-collapse:collapse; font-size:13px; }
 #detail th, #detail td { text-align:left; padding:6px 4px; border-bottom:1px solid rgba(255,255,255,.09); vertical-align:top; }
-#detail th { color:var(--muted); font-weight:600; }
+#detail th { color:var(--muted); font-weight:600; white-space:nowrap; }
+#detail td:last-child { white-space:nowrap; }
 #detail .big { font-size:26px; font-weight:700; }
 #detail .big small { font-size:13px; color:var(--muted); font-weight:400; }
 #detail .ok { color:#34d399; }

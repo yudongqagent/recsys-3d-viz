@@ -3,7 +3,7 @@
 // measured, not invented. Demo scale is honest: 48 titles, so the funnel is
 // 48 -> ~33 candidates -> 33 ranked -> 10 served. Production scale for each
 // stage is noted in the stage panels (millions -> thousands -> hundreds -> 10).
-import { MOVIES, movieById } from "./data.js?v=4";
+import { MOVIES, movieById } from "./data.js?v=5";
 
 function timed(fn) {
   const t0 = performance.now();

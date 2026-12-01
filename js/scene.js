@@ -19,12 +19,12 @@ export const STAGES = [
 // Camera keyframes, one per chapter (0 = overview, 1..6 = stages, 7 = recommendations).
 const CHAPTERS = [
   { pos: [0, 9.5, 21], tgt: [0, 0.4, 0] },
-  { pos: [-12, 4.6, 8.6], tgt: [-12, 1.0, 0] },
-  { pos: [-7.2, 4.6, 8.6], tgt: [-7.2, 1.0, 0] },
-  { pos: [-2.4, 4.6, 8.6], tgt: [-2.4, 1.0, 0] },
-  { pos: [2.4, 4.6, 8.6], tgt: [2.4, 1.0, 0] },
-  { pos: [7.2, 4.6, 8.6], tgt: [7.2, 1.0, 0] },
-  { pos: [12, 4.6, 8.6], tgt: [12, 1.0, 0] },
+  { pos: [-12, 5.0, 10], tgt: [-12, 0.8, 0] },
+  { pos: [-7.2, 5.0, 10], tgt: [-7.2, 0.8, 0] },
+  { pos: [-2.4, 5.0, 10], tgt: [-2.4, 0.8, 0] },
+  { pos: [2.4, 5.0, 10], tgt: [2.4, 0.8, 0] },
+  { pos: [7.2, 5.0, 10], tgt: [7.2, 0.8, 0] },
+  { pos: [12, 5.0, 10], tgt: [12, 0.8, 0] },
   { pos: [5, 6.8, 14.5], tgt: [5.5, 1.2, 0] },
 ];
 
@@ -36,24 +36,30 @@ function roundRectPath(g, x, y, w, h, r) {
 }
 
 function textTexture(lines, opts = {}) {
-  const { titleSize = 46, subSize = 30, color = "#eef1fa", subColor = "#9aa7c7", accent = null, pad = 26 } = opts;
-  const c = document.createElement("canvas"); c.width = 640; c.height = 200;
+  // lines: [title, sub, meta?] — one frosted-glass pill, hairline neutral border,
+  // one small accent dot. Meta (live counts) renders in the accent colour.
+  const { titleSize = 44, subSize = 29, metaSize = 27, color = "#eef1fa", subColor = "#9aa7c7", accent = null } = opts;
+  const H = lines.length > 2 ? 252 : 200;
+  const c = document.createElement("canvas"); c.width = 640; c.height = H;
   const g = c.getContext("2d");
-  // Frosted-glass pill, hairline neutral border, one small accent dot — no neon outline.
-  g.fillStyle = "rgba(8,12,26,0.82)"; roundRectPath(g, 8, 14, 624, 172, 24); g.fill();
-  g.strokeStyle = "rgba(255,255,255,0.28)"; g.lineWidth = 2; roundRectPath(g, 8, 14, 624, 172, 24); g.stroke();
-  if (accent) { g.fillStyle = accent; g.beginPath(); g.arc(52, lines.length > 1 ? 78 : 100, 11, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = "rgba(8,12,26,0.82)"; roundRectPath(g, 8, 12, 624, H - 24, 24); g.fill();
+  g.strokeStyle = "rgba(255,255,255,0.28)"; g.lineWidth = 2; roundRectPath(g, 8, 12, 624, H - 24, 24); g.stroke();
   g.textAlign = "center"; g.textBaseline = "middle";
+  const cx = accent ? 338 : 320;
+  if (accent) { g.fillStyle = accent; g.beginPath(); g.arc(54, lines.length > 1 ? 76 : H / 2, 11, 0, Math.PI * 2); g.fill(); }
   g.fillStyle = color; g.font = `600 ${titleSize}px system-ui, -apple-system, sans-serif`;
-  g.fillText(lines[0], accent ? 340 : 320, lines.length > 1 ? 78 : 100, 560 - pad * 2);
-  if (lines[1]) { g.fillStyle = subColor; g.font = `400 ${subSize}px system-ui, -apple-system, sans-serif`; g.fillText(lines[1], 320, 140, 600 - pad * 2); }
+  g.fillText(lines[0], cx, lines.length > 1 ? 76 : H / 2, 540);
+  if (lines[1]) { g.fillStyle = subColor; g.font = `400 ${subSize}px system-ui, -apple-system, sans-serif`; g.fillText(lines[1], 320, 132, 580); }
+  if (lines[2]) { g.fillStyle = accent || subColor; g.font = `600 ${metaSize}px system-ui, -apple-system, sans-serif`; g.fillText(lines[2], 320, 190, 580); }
   const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4;
   return tex;
 }
 
 function makeLabel(lines, accent, scale = 1) {
+  const H = lines.length > 2 ? 252 : 200;
+  const w = 5.75 * scale, h = w * (H / 640);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture(lines, { accent }), transparent: true, depthWrite: false }));
-  sp.scale.set(5.2 * scale, 1.62 * scale, 1);
+  sp.scale.set(w, h, 1);
   return sp;
 }
 
@@ -116,8 +122,10 @@ export function createStoryScene(container, callbacks = {}) {
     base.position.y = -1.42; base.receiveShadow = true; grp.add(base);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.05, 10, 56), new THREE.MeshStandardMaterial({ color: stage.color, emissive: stage.color, emissiveIntensity: 1.0 }));
     ring.rotation.x = Math.PI / 2; ring.position.y = -1.26; grp.add(ring); grp.userData.ring = ring;
-    const label = makeLabel([stage.name, stage.line], stage.css, 0.8); label.position.y = 2.95; grp.add(label); grp.userData.label = label;
-    const count = makeLabel(["—", ""], stage.css, 0.62); count.position.y = 2.2; count.material.opacity = 0; grp.add(count); countSprites[stage.key] = count;
+    // One label per stage: name + one-liner + live counts in a single pill,
+    // so the counts can never overlap the label.
+    const label = makeLabel([stage.name, stage.line, "—"], stage.css, 0.8); label.position.y = 3.2; grp.add(label); grp.userData.label = label;
+    countSprites[stage.key] = label;
     const model = fallbackModel(stage); grp.add(model); grp.userData.model = model;
     loader.load(`assets/models/${stage.key}.glb`, (gltf) => {
       const m = gltf.scene; m.scale.setScalar(1.05);
@@ -151,7 +159,7 @@ export function createStoryScene(container, callbacks = {}) {
   const loopDot = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
   scene.add(loopDot);
   const loopLabel = makeLabel(["Feedback loop", "clicks train the next model"], "#34d399", 0.55);
-  loopLabel.position.set(0, 6.1, -3.5); scene.add(loopLabel);
+  loopLabel.position.set(0, 5.3, -3.5); scene.add(loopLabel);
 
   // Trace orb: big, glowing, with trail
   const glowTex = glowTexture();
@@ -171,8 +179,8 @@ export function createStoryScene(container, callbacks = {}) {
   for (let i = 0; i < 3; i++) {
     const c = document.createElement("canvas"); c.width = 512; c.height = 300;
     const tex = new THREE.CanvasTexture(c);
-    const card = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 1.82), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0 }));
-    card.position.set(7.2 + i * 3.6, 2.3, 2.4); card.rotation.y = -0.28;
+    const card = new THREE.Mesh(new THREE.PlaneGeometry(2.95, 1.82), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0 }));
+    card.position.set(2.2 + i * 3.6, 2.3, 2.4); card.rotation.y = -0.28;
     card.userData.canvas = c; card.userData.tex = tex;
     scene.add(card); recCards.push(card);
   }
@@ -182,14 +190,19 @@ export function createStoryScene(container, callbacks = {}) {
     g.fillStyle = "rgba(10,15,32,0.92)"; roundRectPath(g, 4, 4, 504, 292, 28); g.fill();
     g.strokeStyle = "rgba(255,255,255,0.28)"; g.lineWidth = 3; roundRectPath(g, 4, 4, 504, 292, 28); g.stroke();
     g.fillStyle = "#38bdf8"; g.font = "700 34px system-ui, sans-serif"; g.textAlign = "left";
-    g.fillText("#" + rank, 32, 62);
-    g.fillStyle = "#eef1fa"; g.font = "700 40px system-ui, sans-serif";
-    const title = item.movie.title.length > 26 ? item.movie.title.slice(0, 25) + "…" : item.movie.title;
-    g.fillText(title, 32, 122);
-    g.fillStyle = "#9aa7c7"; g.font = "400 30px system-ui, sans-serif";
-    g.fillText(item.movie.year + " · " + item.movie.genres.slice(0, 2).join(", "), 32, 172);
-    g.fillStyle = "#eef1fa"; g.font = "700 44px system-ui, sans-serif";
-    g.fillText("score " + item.finalScore.toFixed(3), 32, 240);
+    g.fillText("#" + rank, 32, 58);
+    // Word-wrap the title over up to two lines — never cut a word in half.
+    g.fillStyle = "#eef1fa"; g.font = "600 36px system-ui, sans-serif";
+    const words = item.movie.title.split(" "); const lines = []; let cur = "";
+    for (const w of words) { const test = cur ? cur + " " + w : w; if (g.measureText(test).width > 448 && cur) { lines.push(cur); cur = w; } else cur = test; }
+    if (cur) lines.push(cur);
+    const shown = lines.slice(0, 2);
+    if (lines.length > 2) shown[1] = shown[1].replace(/\.?$/, "…");
+    shown.forEach((ln, i) => g.fillText(ln, 32, 112 + i * 44));
+    g.fillStyle = "#9aa7c7"; g.font = "400 29px system-ui, sans-serif";
+    g.fillText(item.movie.year + " · " + item.movie.genres.slice(0, 2).join(", "), 32, 206);
+    g.fillStyle = "#eef1fa"; g.font = "700 42px system-ui, sans-serif";
+    g.fillText("score " + item.finalScore.toFixed(3), 32, 258);
     card.userData.tex.needsUpdate = true;
   }
 
@@ -205,8 +218,9 @@ export function createStoryScene(container, callbacks = {}) {
 
   function setCountSprite(key, text, sub) {
     const sp = countSprites[key]; if (!sp) return;
+    const st = STAGES.find((s) => s.key === key);
     sp.material.map?.dispose();
-    sp.material.map = textTexture([text, sub], { accent: STAGES.find((s) => s.key === key).css });
+    sp.material.map = textTexture([st.name, st.line, `${text} · ${sub}`], { accent: st.css });
     sp.material.needsUpdate = true;
   }
 
@@ -228,7 +242,7 @@ export function createStoryScene(container, callbacks = {}) {
       desiredTgt.copy(orb.position);
     } else if (focusMode) {
       const s = STAGES.find((x) => x.key === focusMode);
-      desiredPos.set(s.x, 2.6, 6.4); desiredTgt.set(s.x, 0.5, 0);
+      desiredPos.set(s.x, 3.2, 7.2); desiredTgt.set(s.x, 0.8, 0);
     } else {
       const i = Math.min(CHAPTERS.length - 2, Math.floor(cf)), f = smooth(cf - i);
       const A = CHAPTERS[i], B = CHAPTERS[i + 1];
@@ -248,12 +262,14 @@ export function createStoryScene(container, callbacks = {}) {
       grp.scale.setScalar(1 + 0.3 * ex);
       grp.position.y = 0.45 * ex;
       grp.userData.ring.material.emissiveIntensity = 0.5 + 1.2 * ex;
-      // Only the stage you're at (or approaching) gets a bright label; the rest
-      // dim so labels never stack into an unreadable pile. All labels fade out
-      // in the finale so the recommendation cards read cleanly.
+      // Only the stage you're at (or approaching) gets a bright label; far
+      // stages fade to invisible so no clipped half-label ever shows. All
+      // labels fade out in the finale so the recommendation cards read cleanly.
       const lab = grp.userData.label;
-      if (lab) lab.material.opacity = cf > 6.3 ? Math.max(0, 1 - (cf - 6.3) / 0.4) : 0.3 + 0.7 * ex;
-      const cs = countSprites[s.key]; cs.material.opacity += ((ex > 0.3 && cf <= 6.3 ? 1 : 0) - cs.material.opacity) * 0.12;
+      if (lab) {
+        const target = cf > 6.3 ? Math.max(0, 1 - (cf - 6.3) / 0.4) : ex < 0.12 ? 0 : 0.35 + 0.65 * ex;
+        lab.material.opacity += (target - lab.material.opacity) * 0.12;
+      }
       const model = grp.userData.model;
       if (model) model.rotation.y += dt * (0.1 + 0.35 * ex);
     });
@@ -269,6 +285,8 @@ export function createStoryScene(container, callbacks = {}) {
     // Rec cards fade in during the outro chapter
     const cardK = Math.max(0, Math.min(1, (cf - 6.3) / 0.5));
     recCards.forEach((card, i) => { card.material.opacity = cardK; card.position.y = 2.3 + Math.sin(t * 0.9 + i * 1.4) * 0.08; });
+    // The feedback-loop label only reads when you're at the overview or Serving.
+    loopLabel.material.opacity += (((cf < 0.7 || cf > 5.3) ? 0.85 : 0) - loopLabel.material.opacity) * 0.08;
 
     renderer.render(scene, camera);
   }
@@ -305,7 +323,7 @@ export function createStoryScene(container, callbacks = {}) {
       let k = -1, idx = -1;
       function step(now) {
         try {
-          k = Math.min(1, (now - t0) / dur);
+          k = Math.min(1, Math.max(0, (now - t0) / dur));
           const pos = curve.getPoint(k);
           orb.position.copy(pos);
           trailPts.push(pos.clone()); if (trailPts.length > TRAIL) trailPts.shift();
@@ -317,8 +335,9 @@ export function createStoryScene(container, callbacks = {}) {
           onProgress?.(k);
           if (k < 1) requestAnimationFrame(step); else resolve();
         } catch (err) {
-          // Never leave the trace hanging: report where it died and finish cleanly.
-          callbacks.onError?.("Trace stopped early: " + (err?.message || err) + " [k=" + k.toFixed(3) + " stage=" + idx + "] " + String(err?.stack || "").split("\n").slice(0, 3).join(" | "));
+          // Never leave the trace hanging: friendly banner, full stack to the console.
+          console.error("Trace error", err);
+          callbacks.onError?.("Trace stopped early — please try again. [k=" + k.toFixed(3) + " stage=" + idx + "]");
           resolve();
         }
       }
@@ -338,7 +357,7 @@ export function createStoryScene(container, callbacks = {}) {
     },
     trace,
     isTracing: () => tracing,
-    focusStage: (key) => { focusMode = key; const s = STAGES.find((x) => x.key === key); flyTo([s.x, 2.6, 6.4], [s.x, 0.5, 0], 1.0); },
+    focusStage: (key) => { focusMode = key; const s = STAGES.find((x) => x.key === key); flyTo([s.x, 3.2, 7.2], [s.x, 0.8, 0], 1.0); },
     exitFocus: () => { focusMode = null; },
     isFocused: () => !!focusMode,
     scrollToChapter: (ch) => { /* app scrolls the page; camera follows */ void ch; },
