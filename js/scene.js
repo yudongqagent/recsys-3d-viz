@@ -19,12 +19,12 @@ export const STAGES = [
 // Camera keyframes, one per chapter (0 = overview, 1..6 = stages, 7 = recommendations).
 const CHAPTERS = [
   { pos: [0, 9.5, 21], tgt: [0, 0.4, 0] },
-  { pos: [-12, 6.0, 10], tgt: [-12, 1.6, 0] },
-  { pos: [-7.2, 6.0, 10], tgt: [-7.2, 1.6, 0] },
-  { pos: [-2.4, 6.0, 10], tgt: [-2.4, 1.6, 0] },
-  { pos: [2.4, 6.0, 10], tgt: [2.4, 1.6, 0] },
-  { pos: [7.2, 6.0, 10], tgt: [7.2, 1.6, 0] },
-  { pos: [12, 6.0, 10], tgt: [12, 1.6, 0] },
+  { pos: [-12, 6.8, 12], tgt: [-12, 0.5, 0] },
+  { pos: [-7.2, 6.8, 12], tgt: [-7.2, 0.5, 0] },
+  { pos: [-2.4, 6.8, 12], tgt: [-2.4, 0.5, 0] },
+  { pos: [2.4, 6.8, 12], tgt: [2.4, 0.5, 0] },
+  { pos: [7.2, 6.8, 12], tgt: [7.2, 0.5, 0] },
+  { pos: [12, 6.8, 12], tgt: [12, 0.5, 0] },
   { pos: [5, 6.8, 14.5], tgt: [5.5, 1.2, 0] },
 ];
 
@@ -244,7 +244,7 @@ export function createStoryScene(container, callbacks = {}) {
       desiredTgt.copy(orb.position);
     } else if (focusMode) {
       const s = STAGES.find((x) => x.key === focusMode);
-      desiredPos.set(s.x, 3.6, 7.2); desiredTgt.set(s.x, 1.2, 0);
+      desiredPos.set(s.x, 3.6, 7.2); desiredTgt.set(s.x, 0.6, 0);
     } else {
       const i = Math.min(CHAPTERS.length - 2, Math.floor(cf)), f = smooth(cf - i);
       const A = CHAPTERS[i], B = CHAPTERS[i + 1];
@@ -366,7 +366,7 @@ export function createStoryScene(container, callbacks = {}) {
     },
     trace,
     isTracing: () => tracing,
-    focusStage: (key) => { focusMode = key; const s = STAGES.find((x) => x.key === key); flyTo([s.x, 3.6, 7.2], [s.x, 1.2, 0], 1.0); },
+    focusStage: (key) => { focusMode = key; const s = STAGES.find((x) => x.key === key); flyTo([s.x, 3.6, 7.2], [s.x, 0.6, 0], 1.0); },
     exitFocus: () => { focusMode = null; },
     isFocused: () => !!focusMode,
     scrollToChapter: (ch) => { /* app scrolls the page; camera follows */ void ch; },
