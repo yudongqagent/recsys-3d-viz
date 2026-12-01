@@ -39,11 +39,13 @@ function textTexture(lines, opts = {}) {
   const { titleSize = 46, subSize = 30, color = "#eef1fa", subColor = "#9aa7c7", accent = null, pad = 26 } = opts;
   const c = document.createElement("canvas"); c.width = 640; c.height = 200;
   const g = c.getContext("2d");
-  g.fillStyle = "rgba(6,9,20,0.78)"; roundRectPath(g, 8, 14, 624, 172, 24); g.fill();
-  if (accent) { g.strokeStyle = accent; g.lineWidth = 4; roundRectPath(g, 8, 14, 624, 172, 24); g.stroke(); }
+  // Frosted-glass pill, hairline neutral border, one small accent dot — no neon outline.
+  g.fillStyle = "rgba(8,12,26,0.82)"; roundRectPath(g, 8, 14, 624, 172, 24); g.fill();
+  g.strokeStyle = "rgba(255,255,255,0.28)"; g.lineWidth = 2; roundRectPath(g, 8, 14, 624, 172, 24); g.stroke();
+  if (accent) { g.fillStyle = accent; g.beginPath(); g.arc(52, lines.length > 1 ? 78 : 100, 11, 0, Math.PI * 2); g.fill(); }
   g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillStyle = color; g.font = `700 ${titleSize}px system-ui, -apple-system, sans-serif`;
-  g.fillText(lines[0], 320, lines.length > 1 ? 78 : 100, 600 - pad * 2);
+  g.fillStyle = color; g.font = `600 ${titleSize}px system-ui, -apple-system, sans-serif`;
+  g.fillText(lines[0], accent ? 340 : 320, lines.length > 1 ? 78 : 100, 560 - pad * 2);
   if (lines[1]) { g.fillStyle = subColor; g.font = `400 ${subSize}px system-ui, -apple-system, sans-serif`; g.fillText(lines[1], 320, 140, 600 - pad * 2); }
   const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4;
   return tex;
@@ -114,8 +116,8 @@ export function createStoryScene(container, callbacks = {}) {
     base.position.y = -1.42; base.receiveShadow = true; grp.add(base);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.05, 10, 56), new THREE.MeshStandardMaterial({ color: stage.color, emissive: stage.color, emissiveIntensity: 1.0 }));
     ring.rotation.x = Math.PI / 2; ring.position.y = -1.26; grp.add(ring); grp.userData.ring = ring;
-    const label = makeLabel([stage.name, stage.line], stage.css); label.position.y = 3.35; grp.add(label);
-    const count = makeLabel(["—", ""], stage.css, 0.72); count.position.y = 2.35; count.material.opacity = 0; grp.add(count); countSprites[stage.key] = count;
+    const label = makeLabel([stage.name, stage.line], stage.css, 0.88); label.position.y = 3.05; grp.add(label);
+    const count = makeLabel(["—", ""], stage.css, 0.62); count.position.y = 2.2; count.material.opacity = 0; grp.add(count); countSprites[stage.key] = count;
     const model = fallbackModel(stage); grp.add(model); grp.userData.model = model;
     loader.load(`assets/models/${stage.key}.glb`, (gltf) => {
       const m = gltf.scene; m.scale.setScalar(1.05);
@@ -176,7 +178,7 @@ export function createStoryScene(container, callbacks = {}) {
     const g = card.userData.canvas.getContext("2d");
     g.clearRect(0, 0, 512, 300);
     g.fillStyle = "rgba(10,15,32,0.92)"; roundRectPath(g, 4, 4, 504, 292, 28); g.fill();
-    g.strokeStyle = "rgba(56,189,248,0.8)"; g.lineWidth = 3; roundRectPath(g, 4, 4, 504, 292, 28); g.stroke();
+    g.strokeStyle = "rgba(255,255,255,0.28)"; g.lineWidth = 3; roundRectPath(g, 4, 4, 504, 292, 28); g.stroke();
     g.fillStyle = "#38bdf8"; g.font = "700 34px system-ui, sans-serif"; g.textAlign = "left";
     g.fillText("#" + rank, 32, 62);
     g.fillStyle = "#eef1fa"; g.font = "700 40px system-ui, sans-serif";
@@ -243,7 +245,7 @@ export function createStoryScene(container, callbacks = {}) {
       const ex = Math.max(e, s.key === focusMode ? 1 : 0, tracing && STAGES[traceStage]?.key === s.key ? 1 : 0);
       grp.scale.setScalar(1 + 0.3 * ex);
       grp.position.y = 0.45 * ex;
-      grp.userData.ring.material.emissiveIntensity = 0.7 + 1.6 * ex;
+      grp.userData.ring.material.emissiveIntensity = 0.5 + 1.2 * ex;
       const cs = countSprites[s.key]; cs.material.opacity += ((ex > 0.3 ? 1 : 0) - cs.material.opacity) * 0.12;
       const model = grp.userData.model;
       if (model) model.rotation.y += dt * (0.1 + 0.35 * ex);
@@ -294,17 +296,23 @@ export function createStoryScene(container, callbacks = {}) {
     const dur = 9000, t0 = performance.now();
     await new Promise((resolve) => {
       function step(now) {
-        const k = Math.min(1, (now - t0) / dur);
-        const pos = curve.getPoint(k);
-        orb.position.copy(pos);
-        trailPts.push(pos.clone()); if (trailPts.length > TRAIL) trailPts.shift();
-        trailPts.forEach((p, i) => trailPos.set([p.x, p.y, p.z], i * 3));
-        trailGeo.setDrawRange(0, trailPts.length);
-        trailGeo.attributes.position.needsUpdate = true;
-        const idx = Math.min(STAGES.length - 1, Math.floor(k * STAGES.length));
-        if (idx !== traceStage) { traceStage = idx; onStage?.(STAGES[idx].key, k); }
-        onProgress?.(k);
-        if (k < 1) requestAnimationFrame(step); else resolve();
+        try {
+          const k = Math.min(1, (now - t0) / dur);
+          const pos = curve.getPoint(k);
+          orb.position.copy(pos);
+          trailPts.push(pos.clone()); if (trailPts.length > TRAIL) trailPts.shift();
+          trailPts.forEach((p, i) => trailPos.set([p.x, p.y, p.z], i * 3));
+          trailGeo.setDrawRange(0, trailPts.length);
+          trailGeo.attributes.position.needsUpdate = true;
+          const idx = Math.min(STAGES.length - 1, Math.floor(k * STAGES.length));
+          if (idx !== traceStage) { traceStage = idx; onStage?.(STAGES[idx].key, k); }
+          onProgress?.(k);
+          if (k < 1) requestAnimationFrame(step); else resolve();
+        } catch (err) {
+          // Never leave the trace hanging: surface the error and finish cleanly.
+          callbacks.onError?.("Trace stopped early: " + (err?.message || err));
+          resolve();
+        }
       }
       requestAnimationFrame(step);
     });
