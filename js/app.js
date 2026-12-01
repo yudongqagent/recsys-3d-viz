@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=7";
-import { traceUser } from "./recsys.js?v=7";
-import { createStoryScene, STAGES } from "./scene.js?v=7";
+import { USERS } from "./data.js?v=8";
+import { traceUser } from "./recsys.js?v=8";
+import { createStoryScene, STAGES } from "./scene.js?v=8";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -96,17 +96,17 @@ $("#trace-btn").onclick = async () => {
   const btn = $("#trace-btn");
   btn.disabled = true;
   closeDetail();
+  $("#trace-progress i").style.width = "0%";
   try {
     const ok = await scene.trace(
-      (key) => { const s = STAGES.find((x) => x.key === key); btn.textContent = `Tracing… ${s.name}`; },
+      (key) => { const i = STAGES.findIndex((x) => x.key === key); const s = STAGES[i]; btn.textContent = `Tracing… ${s.name} ${i + 1}/6`; },
       (k) => { $("#trace-progress i").style.width = Math.round(k * 100) + "%"; },
     );
-    // Success and abort must look different: a finished trace says so.
-    if (ok) { btn.textContent = "✓ Trace complete"; setTimeout(() => { if (!scene.isTracing()) btn.textContent = "▶ Trace one request"; }, 2500); }
+    // Success stays visible until the next trace — a 2.5 s flash is too easy to miss.
+    if (ok) btn.textContent = "✓ Trace complete";
     else btn.textContent = "▶ Trace one request";
   } finally {
     btn.disabled = false;
-    $("#trace-progress i").style.width = "0%";
   }
 };
 

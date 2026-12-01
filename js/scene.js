@@ -249,7 +249,7 @@ export function createStoryScene(container, callbacks = {}) {
       desiredPos.set(A.pos[0] + (B.pos[0] - A.pos[0]) * f, A.pos[1] + (B.pos[1] - A.pos[1]) * f, A.pos[2] + (B.pos[2] - A.pos[2]) * f);
       desiredTgt.set(A.tgt[0] + (B.tgt[0] - A.tgt[0]) * f, A.tgt[1] + (B.tgt[1] - A.tgt[1]) * f, A.tgt[2] + (B.tgt[2] - A.tgt[2]) * f);
     }
-    const follow = flyTween ? 0.12 : tracing ? 0.09 : 0.055;
+    const follow = flyTween ? 0.12 : tracing ? 0.14 : 0.055;
     camPos.lerp(desiredPos, follow); camTgt.lerp(desiredTgt, follow);
     camera.position.copy(camPos); camera.lookAt(camTgt);
 
@@ -269,7 +269,9 @@ export function createStoryScene(container, callbacks = {}) {
       if (lab) {
         const dc = Math.abs(cf - (idx + 1));
         const target = cf > 6.3 ? Math.max(0, 1 - (cf - 6.3) / 0.4) : dc < 0.35 ? 1 : dc > 0.5 ? 0 : (0.5 - dc) / 0.15;
-        lab.material.opacity += (target - lab.material.opacity) * 0.25;
+        lab.material.opacity += (target - lab.material.opacity) * 0.4;
+        // Snap fully off — a 10% ghost lingering behind the finale is worse than a cut.
+        if (target === 0 && lab.material.opacity < 0.03) lab.material.opacity = 0;
       }
       const model = grp.userData.model;
       if (model) model.rotation.y += dt * (0.1 + 0.35 * ex);
