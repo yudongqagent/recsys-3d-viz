@@ -825,33 +825,42 @@ export function createStoryScene(container, callbacks = {}) {
     };
     // Stepped-lane structures (scene-level, not in the module group: the
     // group lifts/scales when the chapter expands, the belt must not).
-    // Tall divider rails between the lanes: 0.18 high, emissive yellow,
-    // running the full lane stretch — the old flush strips were invisible.
+    // Tall divider rails between the lanes: 0.28 high, bright emissive
+    // yellow, running the full lane stretch — the old 0.18 rails read as
+    // thin bars from the chapter camera.
     const dividerRails = [];
     for (const lz of [-0.28, 0.65]) {
-      const rail = bx(6.6, 0.18, 0.08, std(0xfbbf24, { em: 0xfbbf24, emi: 0.9 }));
-      rail.position.set(7.5, 0.54, lz); scene.add(rail); dividerRails.push(rail);
+      const rail = bx(6.6, 0.28, 0.1, std(0xfbbf24, { em: 0xfbbf24, emi: 1.6 }));
+      rail.position.set(7.5, 0.59, lz); scene.add(rail); dividerRails.push(rail);
     }
-    // Fast-lane rail bridge: raised slab (+0.45) with support posts.
-    const fastRail = bx(6.6, 0.1, 0.7, steelMat); fastRail.position.set(7.5, 0.9, -0.55); scene.add(fastRail);
+    // Fast-lane rail bridge: thick raised slab (+0.45) with support posts
+    // and a bright emissive front edge, so the raised lane reads as a
+    // structure, not a grey strip.
+    const fastRail = bx(6.6, 0.16, 0.7, steelMat); fastRail.position.set(7.5, 0.87, -0.55); scene.add(fastRail);
+    const bridgeEdge = bx(6.6, 0.05, 0.08, std(0xfbbf24, { em: 0xfbbf24, emi: 1.4 }));
+    bridgeEdge.position.set(7.5, 0.97, -0.22); scene.add(bridgeEdge);
     for (const px of [4.8, 6.7, 8.6, 10.3]) {
       const post = bx(0.08, 0.4, 0.08, steelMat); post.position.set(px, 0.65, -0.55); scene.add(post);
     }
-    // Slow-lane trough beside the belt: floor slab + low lips + legs.
+    // Slow-lane trough beside the belt: floor slab + TALL glowing lips +
+    // legs. The old 0.08 steel lips vanished against the dark floor.
     // It runs clear of the carousel plinth (shrunk below) and passes under
     // the discard chute, which crosses it at y~0.5.
-    const troughFloor = bx(6.6, 0.06, 0.9, darkMat); troughFloor.position.set(7.5, 0.22, 1.3); scene.add(troughFloor);
+    const troughFloor = bx(6.6, 0.06, 0.9, std(0x33415e, { metal: 0.3, rough: 0.5 })); troughFloor.position.set(7.5, 0.22, 1.3); scene.add(troughFloor);
     for (const lz of [0.85, 1.75]) {
-      const lip = bx(6.6, 0.08, 0.06, steelMat); lip.position.set(7.5, 0.29, lz); scene.add(lip);
+      const lip = bx(6.6, 0.16, 0.08, std(0xfbbf24, { em: 0xfbbf24, emi: 1.2 })); lip.position.set(7.5, 0.33, lz); scene.add(lip);
     }
     for (const px of [4.8, 6.0, 9.8]) {
       const leg = bx(0.08, 1.95, 0.08, darkMat); leg.position.set(px, -0.72, 1.3); scene.add(leg);
     }
     m.debugState = () => ({
       tabWidth: discs[0].tab.geometry.parameters.width,
-      fastRailTopY: fastRail.position.y + 0.05,
+      fastRailTopY: fastRail.position.y + 0.08,
       troughFloorTopY: troughFloor.position.y + 0.03,
       dividerHeight: dividerRails[0].geometry.parameters.height,
+      bridgeSlabThickness: fastRail.geometry.parameters.height,
+      bridgeEdgeEmissive: bridgeEdge.material.emissiveIntensity,
+      troughLipHeight: 0.16,
       laneYs: [0.99, 0.5, 0.3], laneZs: [-0.55, 0, 1.3],
     });
     finishModule(m);
@@ -875,7 +884,7 @@ export function createStoryScene(container, callbacks = {}) {
       const a = (i / 10) * Math.PI * 2;
       const div = bx(0.06, 0.28, 1.15, steelMat);
       div.position.set(Math.cos(a) * 0.8, 0.2, Math.sin(a) * 0.8); div.rotation.y = -a; platformGroup.add(div);
-      const low = i === 0 || i === 5;
+      const low = i === 0 || i === 3 || i === 5 || i === 8;
       const mesh = new THREE.Mesh(
         new THREE.CylinderGeometry(0.26, 0.26, low ? 0.08 : 0.3, 20),
         std(low ? 0x475569 : SLOT_COLORS[i % 5], { rough: 0.3, metal: 0.2 }),
@@ -887,12 +896,21 @@ export function createStoryScene(container, callbacks = {}) {
     }
     // Glowing arc spanning the swapping pair while it moves. Rotation order
     // YXZ: the flat lay-down applies first, then the Y spin positions the arc.
-    // THICK (0.1 tube) and HIGH (y=1.0, clearing the platform edge): the old
-    // 0.06 tube at y=0.75 sat under the lid and read as a small pink arrow.
-    const swapArc = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.1, 8, 24, 0.66), std(0xf472b6, { em: 0xf472b6, emi: 2.2 }));
+    // THICK (0.12 tube) and HIGH (y=1.45, near the discs' mid-rise): the old
+    // 0.1 tube at y=1.0 sat well below the pair once the lift was raised.
+    const swapArc = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.12, 8, 24, 0.66), std(0xf472b6, { em: 0xf472b6, emi: 2.2 }));
     swapArc.rotation.order = "YXZ"; swapArc.rotation.x = Math.PI / 2;
-    swapArc.position.y = 1.0; swapArc.visible = false;
+    swapArc.position.y = 1.45; swapArc.visible = false;
     platformGroup.add(swapArc);
+    // Exchange-slot markers: two short glowing posts flanking the front of
+    // the platform, so the viewer's eye is already on the slot where the
+    // pair rises. Static (children of the module group, not the platform),
+    // standing on the platform rim just outside the discs' swept annulus
+    // (discs sweep r 0.69–1.21; the posts sit at r 1.30).
+    for (const px of [-0.5, 0.5]) {
+      const post = bx(0.07, 0.5, 0.07, std(0xf472b6, { em: 0xf472b6, emi: 1.6 }));
+      post.position.set(px, 1.28, 1.2); m.group.add(post);
+    }
     // Freshness spring at the front edge: compresses and releases.
     const springPost = bx(0.08, 1.2, 0.08, steelMat); springPost.position.set(0, 0.6, 1.5); m.group.add(springPost);
     const springGroup = new THREE.Group(); springGroup.position.set(0, 1.35, 1.5); m.group.add(springGroup);
@@ -914,18 +932,25 @@ export function createStoryScene(container, callbacks = {}) {
     const kicker = bx(0.36, 0.55, 0.06, std(0xfb7185, { em: 0xfb7185, emi: 0.6 }));
     kicker.position.y = -0.28; kickerPivot.add(kicker);
     kickerPivot.rotation.x = 1.5;
-    // Drop bin under the bar: LIGHT interior walls + a TALL pink rim, so it
-    // reads as a 3D container, not flat pink rings painted on the floor.
+    // Drop bin under the bar: BIG (1.1 wide) and GROUNDED — a plinth runs
+    // from the bin down to the ground plane, so it reads as a container
+    // standing on the floor, not a dark box floating in mid-air (the old
+    // 0.8 bin floated 0.65 above the ground and read as a flat grey slab).
+    // Bright emissive interior floor + walls, and a TALL thick pink rim,
+    // so the open top reads from the chapter camera.
     const dropBin = new THREE.Group(); dropBin.position.set(0, 0, 1.9);
-    const dbb = bx(0.8, 0.08, 0.8, darkMat); dbb.position.y = -1.05; dropBin.add(dbb);
-    const binWallMat = std(0x94a3b8, { metal: 0.2, rough: 0.6 });
-    for (const [wx, wz, ww, wd] of [[0, -0.4, 0.8, 0.08], [0, 0.4, 0.8, 0.08], [-0.4, 0, 0.08, 0.8], [0.4, 0, 0.08, 0.8]]) {
-      const w = bx(ww, 0.5, wd, binWallMat); w.position.set(wx, -0.8, wz); dropBin.add(w);
+    const binPlinth = bx(1.3, 0.5, 1.1, darkMat); binPlinth.position.set(0, -1.45, 0); dropBin.add(binPlinth);
+    const binFloorMat = std(0xe2e8f0, { metal: 0.1, rough: 0.5, em: 0xe2e8f0, emi: 0.5 });
+    const binFloor = bx(1.0, 0.06, 0.8, binFloorMat); binFloor.position.y = -1.17; dropBin.add(binFloor);
+    const binWallMat = std(0x94a3b8, { metal: 0.2, rough: 0.6, em: 0x94a3b8, emi: 0.25 });
+    for (const [wx, wz, ww, wd] of [[0, -0.41, 1.1, 0.08], [0, 0.41, 1.1, 0.08], [-0.51, 0, 0.08, 0.74], [0.51, 0, 0.08, 0.74]]) {
+      const w = bx(ww, 0.85, wd, binWallMat); w.position.set(wx, -0.775, wz); dropBin.add(w);
     }
-    // Bright pink rim on the bin top, so the bin reads as a destination.
-    for (const [rx, rz, rw, rd] of [[0, -0.4, 0.84, 0.08], [0, 0.4, 0.84, 0.08], [-0.4, 0, 0.08, 0.84], [0.4, 0, 0.08, 0.84]]) {
-      const rim = bx(rw, 0.14, rd, std(0xf472b6, { em: 0xf472b6, emi: 0.8 }));
-      rim.position.set(rx, -0.48, rz); dropBin.add(rim);
+    // Tall thick pink rim on the bin top, so the bin reads as a destination.
+    const binRimMat = std(0xf472b6, { em: 0xf472b6, emi: 1.2 });
+    for (const [rx, rz, rw, rd] of [[0, -0.41, 1.14, 0.12], [0, 0.41, 1.14, 0.12], [-0.53, 0, 0.12, 0.94], [0.53, 0, 0.12, 0.94]]) {
+      const rim = bx(rw, 0.2, rd, binRimMat);
+      rim.position.set(rx, -0.28, rz); dropBin.add(rim);
     }
     m.group.add(dropBin);
     // Open discard chute: sloped trough from the platform front edge down to
@@ -936,17 +961,27 @@ export function createStoryScene(container, callbacks = {}) {
     for (const sx of [-0.32, 0.32]) { const rail = bx(0.06, 0.18, 2.1, steelMat); rail.position.set(sx, 0.09, 0); chuteGroup.add(rail); }
     // A disc staged on the chute at rest: the drop mechanism is visible even
     // between drops — the chute is never empty. (Hidden while a real fall
-    // slides past it, so the two never overlap.)
-    const stagedDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.08, 20), std(0xf472b6, { rough: 0.3, metal: 0.2, em: 0xf472b6, emi: 0.8 }));
+    // slides past it, so the two never overlap.) GOLD, not pink: a pink disc
+    // on the pink chute floor was camouflaged; gold reads against it.
+    const stagedDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.08, 20), std(0xfbbf24, { rough: 0.3, metal: 0.2, em: 0xfbbf24, emi: 0.8 }));
     stagedDisc.position.set(0, 0.08, -0.6); chuteGroup.add(stagedDisc);
-    // Bright pink fall disc: the drop must be unmistakable, not a small grey
-    // disc vanishing below the belt line.
-    const fallDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.08, 20), std(0xf472b6, { rough: 0.3, metal: 0.2, em: 0xf472b6, emi: 0.8 }));
-    fallDisc.visible = false; scene.add(fallDisc);
+    // Gold fall disc, same contrast reason. It is a CHILD OF THE MODULE
+    // GROUP (not the scene): its whole path is then in module-local space
+    // and stays glued to the chute when the group scales/lifts on expansion.
+    const fallDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.08, 20), std(0xfbbf24, { rough: 0.3, metal: 0.2, em: 0xfbbf24, emi: 0.8 }));
+    fallDisc.visible = false; m.group.add(fallDisc);
     const fallStart = new THREE.Vector3();
-    // Chute path in world coords: the fall slides down the open trough.
-    const chuteTopW = new THREE.Vector3(m.group.position.x, 1.08, 1.06);
-    const chuteBotW = new THREE.Vector3(m.group.position.x, -0.82, 1.9);
+    // Chute endpoints in MODULE-LOCAL space, derived from the chute's own
+    // transform — never hand-written world coords. The module group scales
+    // (1.3x) and lifts (+0.45) on chapter expansion, so any world-space
+    // constant goes stale the moment the chapter settles; local coords stay
+    // glued to the chute in every state. (Round 4: the old hand-written
+    // "world" endpoints sent the fall disc diagonally into the platform and
+    // behind the bin, so no fall was ever seen.)
+    const chuteTopL = m.group.worldToLocal(chuteGroup.localToWorld(new THREE.Vector3(0, 0.08, -1.0)));
+    const chuteEndL = m.group.worldToLocal(chuteGroup.localToWorld(new THREE.Vector3(0, 0.08, 1.0)));
+    // The fall ends resting in the bin, just above its bright interior floor.
+    const binRestL = new THREE.Vector3(0, -1.08, 1.9);
     // Carousel lid is a RING (annulus), not a solid disc: from the 28°
     // chapter camera a solid lid hides the whole platform; through the
     // ring's hole (and past its outer edge) the platform stays visible at
@@ -964,7 +999,11 @@ export function createStoryScene(container, callbacks = {}) {
     const transfer = { phase: "approach", t: 0, theta: Math.PI };
     // Event timing (seconds): slow enough to be seen by a still-based
     // viewer — a 0.35 s kicker and a 1.4 s fall are over before they register.
-    const SWAP_DUR = 2.5, SWAP_LIFT = 1.3, KICK_DUR = 0.8, FALL_DUR = 2.0;
+    // Swap every ~6 s (3 s rotate + 3 s swap, 50% duty) with a 1.7 lift: the
+    // pair clears the ring plane by 0.88 world units at rest (1.14 expanded),
+    // a full disc-height above the lid — the old 2.5 s / 1.3 lift was never
+    // caught on camera in 12 dense frames.
+    const SWAP_DUR = 3.0, SWAP_LIFT = 1.7, KICK_DUR = 0.8, FALL_DUR = 2.0;
     let swapTimer = 0, swapping = false, swapT = 0, swapA = 0, swapB = 1, drops = 0;
     let fallT = 0, kickT = 99, barPulse = 0;
     for (const sd of slotDiscs) if (sd.low) { sd.prevW = 0; sd.dropCd = 0; sd.hiddenT = 0; }
@@ -974,7 +1013,7 @@ export function createStoryScene(container, callbacks = {}) {
       // Swap trigger FIRST: pick the adjacent pair nearest the front
       // (world angle π/2), so the exchange happens facing the chapter camera.
       swapTimer += dt;
-      if (swapTimer > 4.0 && !swapping) {
+      if (swapTimer > 3.0 && !swapping) {
         swapping = true; swapT = 0;
         let best = 0, bestD = 1e9;
         for (let i = 0; i < 10; i++) {
@@ -997,8 +1036,9 @@ export function createStoryScene(container, callbacks = {}) {
         const aA = slotDiscs[swapA].baseAngle, aB = slotDiscs[swapB].baseAngle;
         slotDiscs[swapA].angle = lerp(aA, aB, e);
         slotDiscs[swapB].angle = lerp(aB, aA, e);
-        // The lift clears the platform by 1.3 — the exchanging discs rise
-        // well above the ring lid (y=2.0), visible even over it.
+        // The lift clears the ring plane by 0.88 world units at rest
+        // (1.14 expanded) — the exchanging discs rise a full disc-height
+        // above the lid, visible even over it.
         const lift = Math.sin(e * Math.PI) * SWAP_LIFT;
         // The glow arc tracks the swapping pair.
         swapArc.visible = true;
@@ -1025,7 +1065,10 @@ export function createStoryScene(container, callbacks = {}) {
         if (!sd.low) continue;
         const w = (((sd.angle - platformGroup.rotation.y) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         if (!swapping && sd.prevW > Math.PI / 2 && w <= Math.PI / 2 && sd.mesh.visible && sd.dropCd <= 0) {
+          // fallStart in MODULE-LOCAL space: the fall disc is a child of
+          // the module group, so its path is local throughout.
           sd.mesh.getWorldPosition(fallStart);
+          m.group.worldToLocal(fallStart);
           fallDisc.position.copy(fallStart); fallDisc.visible = true; fallT = 0; fallDisc.rotation.set(0, 0, 0);
           sd.mesh.visible = false; sd.hiddenT = 8; sd.dropCd = 2.5; drops++;
           kickT = 0; barPulse = 1;
@@ -1043,9 +1086,11 @@ export function createStoryScene(container, callbacks = {}) {
       if (fallDisc.visible) {
         fallT += dt / FALL_DUR;
         const k = Math.min(1, fallT);
-        // Down the open chute, not a straight fall: onto the trough, then sliding.
-        if (k < 0.2) fallDisc.position.lerpVectors(fallStart, chuteTopW, k / 0.2);
-        else fallDisc.position.lerpVectors(chuteTopW, chuteBotW, (k - 0.2) / 0.8);
+        // Three legs, all in module-local space: hop onto the chute top,
+        // slide down the open trough, tip off the end into the bin.
+        if (k < 0.15) fallDisc.position.lerpVectors(fallStart, chuteTopL, k / 0.15);
+        else if (k < 0.85) fallDisc.position.lerpVectors(chuteTopL, chuteEndL, (k - 0.15) / 0.7);
+        else fallDisc.position.lerpVectors(chuteEndL, binRestL, (k - 0.85) / 0.15);
         fallDisc.rotation.x += dt * 7; // tumble down the chute
         if (k >= 1) fallDisc.visible = false;
       }
@@ -1078,15 +1123,36 @@ export function createStoryScene(container, callbacks = {}) {
         if (k >= 1) { transfer.phase = "approach"; transfer.t = 0; transferDisc.material.opacity = 1; }
       }
     };
-    m.debugState = () => ({
-      swapping, swapMaxY: Math.max(...slotDiscs.map((sd) => sd.mesh.position.y)),
-      arcVisible: swapArc.visible, rotationY: platformGroup.rotation.y,
-      fallVisible: fallDisc.visible, drops, kickAngle: kickerPivot.rotation.x,
-      lidInnerRadius: ring.geometry.parameters.innerRadius,
-      arcTube: swapArc.geometry.parameters.tube, arcY: swapArc.position.y,
-      swapDuration: SWAP_DUR, swapLift: SWAP_LIFT, kickDuration: KICK_DUR, fallDuration: FALL_DUR,
-      stagedDiscVisible: stagedDisc.visible,
-    });
+    const _dbgV = new THREE.Vector3();
+    m.debugState = () => {
+      const s = m.group.scale.x, gy = m.group.position.y, gx = m.group.position.x;
+      const ringY = ringGroup.getWorldPosition(_dbgV).y;
+      let maxWY = -1e9;
+      for (const sd of slotDiscs) maxWY = Math.max(maxWY, sd.mesh.getWorldPosition(_dbgV).y);
+      return {
+        swapping, swapMaxY: Math.max(...slotDiscs.map((sd) => sd.mesh.position.y)),
+        arcVisible: swapArc.visible, rotationY: platformGroup.rotation.y,
+        fallVisible: fallDisc.visible, fallK: Math.min(1, fallT), drops, kickAngle: kickerPivot.rotation.x,
+        lidInnerRadius: ring.geometry.parameters.innerRadius,
+        arcTube: swapArc.geometry.parameters.tube, arcY: swapArc.position.y,
+        swapDuration: SWAP_DUR, swapLift: SWAP_LIFT, kickDuration: KICK_DUR, fallDuration: FALL_DUR,
+        stagedDiscVisible: stagedDisc.visible,
+        // World-space facts for the harness: the fall must track the chute's
+        // TRUE world line, and the swap must clear the ring in world units.
+        fallWorld: fallDisc.visible ? fallDisc.getWorldPosition(_dbgV).toArray() : null,
+        fallLocal: fallDisc.visible ? fallDisc.position.toArray() : null,
+        chuteTopWorld: chuteGroup.localToWorld(_dbgV.set(0, 0.08, -1.0)).toArray(),
+        chuteEndWorld: chuteGroup.localToWorld(_dbgV.set(0, 0.08, 1.0)).toArray(),
+        chuteTopLocal: chuteTopL.toArray(), chuteEndLocal: chuteEndL.toArray(), binRestLocal: binRestL.toArray(),
+        ringWorldY: ringY, swapMaxWorldY: maxWY, swapClearanceWorld: maxWY - ringY,
+        binWorld: {
+          x: gx, z: 1.9 * s, topY: -0.18 * s + gy, floorY: -1.14 * s + gy,
+          x0: gx - 0.55 * s, x1: gx + 0.55 * s, z0: 1.45 * s, z1: 2.35 * s,
+          width: 1.1, floorEmissive: binFloorMat.emissiveIntensity, rimEmissive: binRimMat.emissiveIntensity,
+          plinthBottomY: -1.7 * s + gy,
+        },
+      };
+    };
     finishModule(m);
   }
 
@@ -1124,15 +1190,19 @@ export function createStoryScene(container, callbacks = {}) {
     // Shallow walls (rim at y=1.0) + a packing riser inside: the 10 discs
     // sit on the riser and their tops clear the rim by 0.30 at rest, so the
     // packed crate reads as heaped with goods from the chapter camera —
-    // the old 0.85 walls buried the discs 0.56 below the rim.
-    const riser = bx(1.7, 0.67, 1.0, crateMat); riser.position.set(0, 0.885, 0); crateGroup.add(riser);
+    // the old 0.85 walls buried the discs 0.56 below the rim. The riser is
+    // NARROWER than the crate (1.2 vs 2.0): the crate's front corners stay
+    // open, so the front reads as an opening, not a solid brown wall.
+    const riser = bx(1.2, 0.67, 1.0, crateMat); riser.position.set(0, 0.885, 0); crateGroup.add(riser);
     const backWall = bx(2.0, 0.45, 0.08, crateMat); backWall.position.set(0, 0.775, -0.56); crateGroup.add(backWall);
-    // Front wall is PERMANENTLY folded down: the open side faces the chapter
-    // camera in the settled view, not just on dive. (The lid is gone — see
-    // below — so the front wall is the crate's opening.)
+    // Front wall is a VISIBLE wooden drawbridge, permanently folded down:
+    // an opaque ramp jutting from the crate front toward the viewer. The
+    // old folded glass panel was invisible, so the crate front read as a
+    // solid brown wall (the riser face). (The lid is gone — see below — so
+    // the front wall is the crate's opening.)
     const frontWallPivot = new THREE.Group(); frontWallPivot.position.set(0, 0.55, 0.56); crateGroup.add(frontWallPivot);
-    const frontWall = bx(2.0, 0.45, 0.08, glassMat); frontWall.position.y = 0.225; frontWallPivot.add(frontWall);
-    frontWallPivot.rotation.x = 1.5;
+    const frontWall = bx(2.0, 0.55, 0.08, crateMat); frontWall.position.y = 0.275; frontWallPivot.add(frontWall);
+    frontWallPivot.rotation.x = 1.45;
     for (const wx of [-0.96, 0.96]) {
       const wall = bx(0.08, 0.45, 1.12, glassMat); wall.position.set(wx, 0.775, 0); crateGroup.add(wall);
     }
@@ -1198,7 +1268,7 @@ export function createStoryScene(container, callbacks = {}) {
       }
       // Stamp: rest 2.4, press 1.38 — a 1.02-unit stroke ending ON the top
       // disc (tops at 1.30). The real stamp event presses fast (0.6 s); the
-      // demo beat is a slow 2 s cosine whenever the crate holds discs or
+      // demo beat is a 1.5 s cosine whenever the crate holds discs or
       // is open, so the press is always seen in motion.
       const STAMP_REST = 2.4, STAMP_PRESS = 1.38;
       if (serving.state === "filling" && serving.fill >= 10 && m.openK < 0.5) {
@@ -1223,7 +1293,7 @@ export function createStoryScene(container, callbacks = {}) {
         }
       } else {
         if (m.openK > 0.5 || serving.fill > 0) {
-          const ph = (t % 2.0) / 2.0;
+          const ph = (t % 1.5) / 1.5;
           stampHead.position.y = STAMP_REST - (STAMP_REST - STAMP_PRESS) * (0.5 - 0.5 * Math.cos(2 * Math.PI * ph));
         } else stampHead.position.y = STAMP_REST;
         stampPlaneMat.opacity = serving.stamped ? 1 : 0;
@@ -1238,6 +1308,8 @@ export function createStoryScene(container, callbacks = {}) {
       chuteDiscVisible: chuteDisc.visible, chuteDiscZ: chuteDisc.position.z,
       crateDiscsVisible: crateDiscs.filter((d) => d.visible).length,
       frontWallAngle: frontWallPivot.rotation.x,
+      frontWallOpaque: frontWall.material.opacity >= 1, frontWallLength: frontWall.geometry.parameters.height,
+      riserWidth: riser.geometry.parameters.width, stampBeat: 1.5,
       stampRestY: 2.4, stampPressY: 1.38,
       discTopY: crateDiscs[0].position.y + 0.03,
       rimY: backWall.position.y + 0.225,

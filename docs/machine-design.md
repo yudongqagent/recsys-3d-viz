@@ -77,7 +77,12 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
   itself onto STEPPED lanes — the best ride a raised rail bridge (+0.45,
   with supports), mid stays on the belt, the slowest run in a lowered side
   trough (−0.2, beside the belt: the belt is solid, so a trough cannot run
-  through it). Tall emissive divider rails (0.18 high) separate the lanes.
+  through it). Tall emissive divider rails (0.28 high, emissive 1.6)
+  separate the lanes; the bridge is a thick 0.16 slab with a bright
+  emissive front edge, and the trough has tall 0.16 glowing yellow lips and
+  a mid-grey floor — the round-3 rails (0.18, emissive 0.9) read as thin
+  bars and the trough vanished against the dark floor, so a browser tester
+  mistook the Candidate pipes for the lanes.
   The chapter camera is reframed to centre the lane stretch (target x≈6.5),
   not just the arch. Ranking removes nothing (33 in, 33 out); the cut
   happens later, at Re-ranking.
@@ -105,13 +110,29 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
   floor bar (minimum-height bar) rejects discs below it.
 - **Mechanism visible:** carousel rotation; the rotation PAUSES during each
   swap so the exchange is readable, and the swap always happens at the
-  FRONT — the two discs rise 1.3 (clearly above the ring) along a thick
-  bright arc (0.1 tube, y=1.0) over a SLOW 2.5 s, every 4 s. The floor bar
-  at the front rim with a big kicker paddle (0.8 s swing) visibly flicks
-  short discs off down a pink open discard chute into a light-walled bin
-  with a tall pink rim (a drop roughly every ~5 s, bright pink, tumbling
-  over 2 s); a disc is always staged on the chute, so the drop mechanism
-  is visible even between drops. A freshness spring pulses.
+  FRONT — the two discs rise 1.7 (clearing the ring plane by 0.88 world
+  units at rest, 1.14 expanded — a full disc-height above the lid) along a
+  thick bright arc (0.12 tube, y=1.45) over a SLOW 3 s, every ~6 s (3 s
+  rotate + 3 s swap, 50% duty). Two glowing posts flank the front slot so
+  the eye is already there when the pair rises. Four of the ten slots hold
+  short grey discs below the bar (not two), so a drop comes roughly every
+  ~10 s of sim time. The floor bar at the front rim with a big kicker
+  paddle (0.8 s swing) visibly flicks short discs off down an open discard
+  chute into a BIG grounded bin (1.1 wide, on a plinth down to the floor,
+  bright emissive interior, tall thick pink rim); the fall is GOLD (a pink
+  disc on the pink chute was camouflaged), slides the whole open trough
+  over 2 s, and lands inside the bin. A gold disc is always staged on the
+  chute, so the drop mechanism is visible even between drops. A freshness
+  spring pulses.
+  **Coordinate-space lesson (round 4):** the fall disc used to be a child
+  of the scene with hand-written "world" chute endpoints — but the module
+  group scales 1.3x and lifts +0.45 on chapter expansion, so those numbers
+  were module-local values masquerading as world coords, and the fall dived
+  into the platform and behind the bin, invisible. NEVER hand-write world
+  coords for anything inside a scaled/lifted module group: the fall disc
+  is now a child of the module group, its path is module-local throughout,
+  and the chute endpoints are derived from the chute's own transform
+  (`chuteGroup.localToWorld` → `m.group.worldToLocal`) at build time.
 - **Open up:** the ring lid lifts to show the slots, swap arms and floor bar.
 - **Viewer should conclude:** "the order is rearranged for variety and
   freshness, and anything below the bar is dropped."
@@ -124,19 +145,22 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
   The return pipe leaves from here back to Ingestion.
 - **Mechanism visible:** crate packing in a SHALLOW open crate — walls
   only 0.45 high, the 10 discs sit on a packing riser and their tops clear
-  the rim by 0.30 at rest, and the front wall is permanently folded down
-  facing the chapter camera, so the packed crate reads as heaped with goods
-  from the settled view (the old 0.85 walls buried the discs below the rim,
-  visible only through 0.28-opacity glass). There is NO crate lid: the
-  discs protrude, so a lid would rest on them and the stamp head would pass
-  through it. The stamp presses on a slow 2 s beat with a 1.02-unit stroke
-  (rest 2.4, press 1.38), travelling visibly down ONTO the top disc on a
-  telescoping piston under a taller frame; a big gold disc loops down the
-  dispatch chute in one continuous 2.5 s slide (no static hold, no fade
-  mid-chute), and a green token loops up the return pipe, so both flows are
-  seen in motion.
+  the rim by 0.30 at rest, and the front wall is a VISIBLE wooden
+  drawbridge permanently folded down facing the chapter camera, so the
+  packed crate reads as heaped with goods from the settled view (the old
+  0.85 walls buried the discs below the rim, visible only through
+  0.28-opacity glass; and the round-3 folded GLASS front wall was invisible,
+  so the crate front read as a solid brown wall — the riser face). The
+  riser is narrower than the crate (1.2 vs 2.0), so the front corners stay
+  open. There is NO crate lid: the discs protrude, so a lid would rest on
+  them and the stamp head would pass through it. The stamp presses on a
+  1.5 s beat with a 1.02-unit stroke (rest 2.4, press 1.38), travelling
+  visibly down ONTO the top disc on a telescoping piston under a taller
+  frame; a big gold disc loops down the dispatch chute in one continuous
+  2.5 s slide (no static hold, no fade mid-chute), and a green token loops
+  up the return pipe, so both flows are seen in motion.
 - **Open up:** the crate is already open (no lid, front wall down); dive
-  flies in close while the stamp keeps pressing on its 2 s beat.
+  flies in close while the stamp keeps pressing on its 1.5 s beat.
 - **Viewer should conclude:** "the finished ten are packed, stamped and
   shipped; clicks flow back to the start."
 
@@ -170,3 +194,28 @@ different? Test in the browser: show each module closed, then open, and ask
 what it does; then trace one disc through the whole line and ask what
 changed at each step. Pass = the geometry alone gives the right answer.
 Report per-module pass/fail with what the viewer said, not just a score.
+
+## Round 4 (2026-12-03, ?v=17) — the fall path was in the wrong coordinate space
+- Ground truth before this round: a dense 1 s screenshot burst proved the
+  loop runs live (rotation, stamp, chute disc, belt all move), and a Node
+  harness running the real scene.js proved swaps/drops fire in code — so
+  the missing swap/drop were real geometry bugs, not sampling artifacts.
+- Re-ranking: the fall disc is now a module-group child with a
+  module-local path whose endpoints come from the chute's own transform;
+  gold staged + fall discs (pink-on-pink was camouflage); bin rebuilt
+  bigger (1.1), grounded on a plinth, bright emissive interior, tall thick
+  rim; swap 3 s / lift 1.7 / every ~6 s with glowing exchange-slot posts;
+  4 short discs instead of 2, so drops come ~2x as often.
+- Ranking: divider rails 0.28 high at emissive 1.6, bridge slab 0.16 with
+  a bright emissive front edge, trough lips 0.16 glowing yellow, mid-grey
+  trough floor.
+- Serving: front wall is an opaque wooden drawbridge (the folded glass
+  panel was invisible); riser narrowed to 1.2; stamp beat 2 s → 1.5 s.
+- Smoke: 43/43 assertions in /tmp/smoke/smoke4.mjs, run in BOTH the rest
+  state and the expanded (chapter-settled) state — the fall disc's world
+  position tracks the chute's true world line with 0.000 deviation, swaps
+  clear the ring by 0.88 (rest) / 1.14 (expanded) world units, every fall
+  ends inside the bin footprint. Lesson: never hand-write world coords
+  for objects inside a scaled/lifted group — derive them from the
+  transform, and assert world-space behaviour in both rest and expanded
+  states, because the harness at rest cannot see expansion bugs.
