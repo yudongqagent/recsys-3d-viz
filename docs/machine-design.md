@@ -87,49 +87,47 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
 - **Form:** the belt passes under a scanning arch. A big analog gauge
   needle swings to each disc's real score; a large high-contrast stamp
   (at the arch's LEFT edge, world x 2.0) prints the score on a tag on the
-  disc; past the arch the stream re-sorts itself onto STEPPED lanes — the
-  best ride a raised rail bridge (1.15, +0.65 above the belt, with tall
-  supports), mid stays on the belt, the slowest run in a DEEP side trough
-  (lane heights 1.15 / 0.5 / 0.05, beside the belt: the belt is solid, so
-  a trough cannot run through it). The lane stretch runs x 2.0–5.1
-  (3.1 units, from the stamp to the carousel): the carousel platform's
-  left edge is at world x 5.62, and the tab hide zone is the platform
-  span widened by half a tab plus a margin (left 4.77, right 9.23), so no
-  tab ever draws over the rim. Tall emissive divider rails separate the
-  lanes — the fast/mid rail is 0.55 high (spanning the whole fast–mid
-  gap) with a continuous emissive strip (2.5) along the top edge, the
-  mid/slow rail is 0.35 (it sits in front of the mid discs, and a taller
-  rail would hide them) — so the rails read from the chapter camera. The
-  bridge is a thick 0.16 slab (top 1.15) with a bright emissive front
-  edge, and the trough has tall 0.16 glowing yellow lips and a mid-grey
-  floor — the round-3 rails (0.18, emissive 0.9) read as thin bars and
-  the trough vanished against the dark floor, so a browser tester mistook
-  the Candidate pipes for the lanes. The chapter camera frames TIGHTLY
-  on the stretch (pos [-1.0, 8.0, 13.0], target [3.55, 0.6, 0]) with the
-  Re-ranking carousel at the right edge, its screen rect clear of the
-  lane span AND the tab zone in full 2D. Ranking removes nothing (33 in,
-  33 out); the cut happens later, at Re-ranking.
+  disc; past the arch the stream re-sorts itself onto three lanes that
+  FAN OUT from the arch like a sorting yard (round 12): fast rises to
+  y 1.3 and back to z −2.6, mid stays on the belt (y 0.5, z 0), slow
+  drops to y 0.0 and forward to z +2.2, over x 2.0–6.2, then all three
+  rejoin before the carousel. The lanes are WIDE (1.2, twice the 0.6
+  disc) solid decks in distinct colours — fast brass/amber, slow slate
+  teal (round 13) — with transverse slats and open dark space between
+  them, so each reads as its own track, not a line. The fast deck stands
+  on three thick bright posts at its camera-facing edge (fan z +0.7);
+  the slow deck has two legs to the floor. Ranking removes nothing
+  (33 in, 33 out); the cut happens later, at Re-ranking. The chapter
+  and Dive cameras are DIAGONAL from the front-right (round 13):
+  chapter [10.5, 8.5, 10.5] → [4.1, 0.7, 0], Dive [12, 9, 10] →
+  [5, 1, 0] — a frontal camera looked ALONG the fan's divergence axis,
+  so the Z spread foreshortened into depth and the fan read as one belt
+  + a raised platform + a side loop; from the diagonal the Z divergence
+  projects as lateral spread (fast–slow centreline spread 0.16 of
+  screen width at mid-fan, 0.10 of it in screen X). The arch cover is
+  SHORT (0.74 tall, bottom local 1.58) so no score tab sits on it, and
+  the score tabs stagger in two rows (0.55 / 1.05 above the disc).
 - **Mechanism visible:** scanner arch + gauge + telescoping stamp piston
   (the head is never a floating cube) + score tabs (0.70 wide, thick
   bright border, tilted up, depthTest OFF so no module can cover them —
   every scored disc carries one: a dim "—" placeholder from the moment
   it is scored at the arch, printed with the real score at the stamp;
   "—" means not-yet-stamped, never a score the disc doesn't have; a disc
-  being packed into the crate hides its tab) + stepped-lane re-sort as a
-  POSITIONAL PULL (round 8): every disc rides at the same belt speed and
-  its display position is its slot plus a sine bump over the stretch —
-  the best rides up to +0.5 ahead mid-stretch, the slowest −0.5 behind,
-  returning to its slot at both ends — so the uniform 1.05-unit spacing
-  never compresses. The old speed split (1.6× / 1.0× / 0.6×) bunched
-  discs and piled the tabs into one strip. Height separation reads from
-  the front camera; a Z split foreshortens to ~0.28 units on screen while
-  discs are ~0.55 wide, so three Z lanes collapse into one visible file.
+  being packed into the crate hides its tab) + the fan re-sort
+  (round 12): the sort is dealt in tercile rotation (top, mid, bottom…)
+  so all three lanes are populated at once, and the lanes diverge in Z
+  and Y together — the fan reads as three tracks spreading apart only
+  from a diagonal camera (round 13), where the Z divergence projects
+  as lateral spread. The old speed split (1.6× / 1.0× / 0.6×) bunched
+  discs and piled the tabs into one strip; the sort is now a positional
+  pull at uniform belt speed (round 8), so the uniform 1.05-unit spacing
+  never compresses.
   Inside the arch, the scoring formula is a physical balance beam with
   three brass weights: 0.65 CF, 0.15 popularity, 0.20 quality, lit by an
   interior light when the cover opens.
 - **Open up:** the arch cover opens to show the balance beam and weights.
 - **Viewer should conclude:** "every candidate is measured and stamped;
-  the best pull ahead on a high rail, the slowest drop into a trough;
+  the best fan out onto a high deck, the slowest onto a low deck;
   nothing is removed here."
 
 ### 5. Re-ranking — the Arranging Carousel
@@ -978,3 +976,146 @@ frame, and the Ranking dwell flash was never observed. The fixes:
   crate-tab Serving-hold stress, tag arc). The run went 214 passed / 4
   failed -> 216/2 -> 217/1 -> 218/0 as the four raycast gotchas were
   found and fixed in turn.
+
+## Round 13 — the fan was there; the camera was looking along it (2026-12-03, ?v=26)
+
+Evaluation #13 (commit 45cafc8, ?v=25, polish 6/10, flat) passed Trace
+(agreement, first frame, ending), Recommendations, Serving, Navigation,
+Re-ranking and Regression — but the lanes STILL failed on the headline
+fix: "The geometry still reads as ONE horizontal belt + a raised
+pink-ring platform + a short lower loop/U-turn — not three full-length
+strips fanning out from the arch. The only diverging element is a dashed
+yellow line from the arch down to the pink ring; it is a dashed line, not
+a track carrying discs." Two sub-items were NOT CONFIRMED (not failed):
+the Feature Store tag flight (stages 2-3 never caught — sampling 3-6
+s/frame vs 2-3 s stages) and the Ranking lead-tab flash ("in every
+Ranking frame all five tabs were lit equally"). One ambiguity: a 0.949
+tab over the black stamp box with no clearly visible disc beneath it.
+The fixes:
+
+- **The camera was the bug, not the geometry.** The fan diverges in Z
+  (fast -2.6, slow +2.2) over x 2.0-6.2, and the chapter/Dive cameras
+  ([4.1, 8.5, 12.0] and [4.1, 9.0, 13.5]) looked straight along -z —
+  ALONG the fan's divergence axis. Z divergence foreshortens into depth
+  and cannot read as lateral spread from that angle; the Y differences
+  alone (1.3/0.5/0.0) read as a small step. Probe-measured: from the
+  frontal camera the mid-fan fast-slow spread was 0.15 of screen width
+  but ALL vertical (x-part 0.00). The fix is a DIAGONAL camera from the
+  front-right, looking back-left along the belt: chapter [10.5, 8.5,
+  10.5] -> [4.1, 0.7, 0], Dive [12, 9, 10] -> [5, 1, 0]. Probe-measured
+  from the new cameras: mid-fan spread 0.16 (x-part 0.10), bands
+  0.38/0.51/0.63 (gaps 0.13/0.12) in the chapter view; Dive spread 0.16
+  (x-part 0.11), bands 0.39/0.51/0.62 (gaps 0.12/0.11). The fan profile
+  is sin(pi*k), so it peaks at mid-fan (x ~4.1) and reconverges at x1 —
+  spread must be measured at mid-fan, not the fan's end. A 2D
+  bounding-rect overlap between the carousel and the lane span does NOT
+  mean occlusion from a diagonal view (the fast lane's far-z points
+  project right even at x 4.5); the harness now checks lane visibility
+  by raycast instead of 2D rects for the chapter view.
+- **Decks rebuilt as tracks, not lines.** Belt discs are 0.3 radius
+  (0.6 diameter); the decks were 0.7 wide — only 0.05 wider than a disc
+  per side, so the deck surface was barely visible and the deck read as
+  a line under the disc, and the fast deck's gold front-edge accent +
+  slats read as "a dashed yellow line". Now `DECK_W = 1.2` (twice the
+  disc), with distinct solid surfaces: fast deck solid brass
+  (0xa97a24, emissive 0.3), slats 0x8a5f1a; slow deck solid slate teal
+  (0x2e6b66, emissive 0.3), slats 0x235454; the gold/steel edge-accent
+  strips are gone. The mid lane IS the main belt, so it dominates —
+  the distinct deck colours are what separate the three lanes. Fast
+  posts moved to z +0.7 (the 1.2-wide segment's corner reach at 55 deg
+  is ~0.51, so +0.7 is 0.19 clear of the corner and 0.1 outside the
+  deck's front edge +0.6).
+- **The camera choice is a knife-edge, and the arch post decides it.**
+  A more diagonal camera ([12, 8.5, 9]) puts the arch's right post
+  (world x 3.77, z 0, y 1.03-3.63) in the sightline to fast-lane discs
+  at x ~2.7: 5/32 fast-lane disc-top raycasts blocked over a lap. The
+  post is a real structure, but it leaves their (depthTest:false) tabs
+  floating with no disc beneath — the same failure the tester reported
+  over the stamp box. [11, 8.5, 10] and [10, 8.5, 11] are worse (7/28,
+  9/34); [10.5, 8.5, 10.5] clears the post's edge: 0/35 blocked over
+  two laps on different belt phases, spread 0.16, bands 0.13/0.12. The
+  Dive camera [12, 9, 10] still has 8/34 fast-disc blocks at x ~2.7
+  (it looks more downward and its target is further right) — accepted:
+  the Dive's subject is the deck at x 4-5, which the tester confirmed
+  visible in every Dive frame of evaluation #13, and the x 2.7 discs
+  are transiently behind the post, not the Dive's subject. Two more
+  accepted diagonal-view occlusions, recorded rather than fixed: the
+  outer fast-deck posts are blocked by marginal grazes (the arch post's
+  corner clip at x 3.88, a carousel exchange rod clip at x 6.69) — the
+  mid post + the open gap still read, and the harness requires only the
+  mid post; and mid-lane belt discs at x 3.5-3.7 are transiently hidden
+  behind the arch's right post (9/88 samples) — the belt is visible on
+  either side of the post and the disc reappears past it.
+- **Lead-tab flash: NOT a shared material — the tag glows were washing
+  it out.** Code reading: each batch disc has its OWN flash
+  SpriteMaterial (created per disc in the loop); during the Ranking
+  dwell only the lead disc's flash is 1.00, the other four are 0.00.
+  But `tagGlow` was 0.50 on ALL FIVE discs (2.2-scale white glow
+  sprites, sustained after the clip at Feature Store) — five overlapping
+  2.2-unit glows wash the whole batch into one bright band and drown
+  the lead flash (1.2-scale). Fix: the flash sprite is now 1.45 scale,
+  and the tag glows DIM to 0.2 during the Ranking dwell only (a new
+  per-disc `tagGlowDim`, lerped with a ~0.22 s time constant, target
+  0.2 exactly at k = 0.694, 1 otherwise — so the flight glow (1.0)
+  and the end-of-trace glow (0.5, the "clipped tags stay glowing"
+  check) are unaffected). Harness sampling over the dwell: maxTagGlow
+  0.10, minLeadFlash 1.00, non-lead flash 0.00, flash scale 1.45, and
+  the rest of the band dark/calm (trail 0.00, halo 0.10, halo light 2).
+  The tester in evaluation #13 saw BELT tabs (0.955/0.861/0.899/0.949/
+  0.955 — duplicate 0.955 and 0.861 cannot come from the batch's top
+  scores), so the "all five lit equally" read may have been the belt
+  tabs, not the batch.
+- **Floating tab over the stamp box: the cover was too tall and the
+  odd tab row too high.** The arch cover is a dark 1.9 x 1.0 panel at
+  local (0, 1.82, 0.42) in the ranking module group (expanded 1.3x,
+  lifted +0.45 in the chapter view) — and in the CHAPTER view the cover
+  stays CLOSED (openTarget is only set by focusStage and by the trace
+  for Serving), so the tester's "black stamp box" is the closed cover.
+  A belt disc near the stamp with an odd-row tab (1.3 above the disc)
+  projected to screen-y ~0.39, INSIDE the cover's rect (0.32-0.42) —
+  the tab sat on the dark cover while its disc was ~0.10 screen-units
+  below. Fix: cover shortened 1.9 x 1.0 -> 1.9 x 0.74 (bottom local
+  1.32 -> 1.58) and the odd tab row lowered 1.3 -> 1.05 (rows now
+  0.55/1.05; 0.5 gap vs 0.36-tall tabs leaves a 0.14 gap). Verified
+  over a 30 s lap: worst tab/cover overlap 0.0005 (one fast-lane tab
+  at x ~2.33, a corner graze), tab/stamp-head worst 0.0000, and every
+  near-stamp FAST disc visible beneath its tab (disc-top raycast, box
+  occluders only — a ray to the TAB is the wrong proxy, since tabs are
+  depthTest:false and draw on top regardless; a ray to the disc centre
+  grazes its own deck). Raycast gotchas, recorded so the next round
+  does not re-find them: the slow deck segment itself grazes a ray to
+  a slow-lane disc's top (exclude the disc's own deck segment); the
+  stamp head pressed down onto a disc is a real (transient) block of
+  the TAB ray, not of the disc-top ray.
+- **Tag flight still fires.** Harness asserts the round-10/11
+  parameters over a full trace: arc bulge >= 1.5, glow >= 0.9, scale
+  >= 1.1, 1.8 s duration, stagger 0.15 s, last clips 6.9 s, never
+  behind the pill, tags clip on and stay glowing >= 0.4 at the end.
+- Smoke: 224/224 assertions in smoke13.mjs (all previous assertions
+  kept, + round-13 assertions: diagonal chapter + Dive cameras,
+  mid-fan spread >= 0.15 with x-part >= 0.08 and larger than at the
+  fan's start, three distinct screen bands with gaps in chapter AND
+  Dive, wide solid distinct decks (1.2, brass vs teal, emissive 0.3),
+  lane raycast visibility, tab-disc alignment, no tab on the cover /
+  stamp head over a 30 s lap, every near-stamp fast disc visible
+  beneath its tab, tag glows dimmed during the Ranking dwell). The run
+  went 222/224 -> 223/224 -> 224/224 as the three raycast gotchas were
+  found and fixed in turn (the tab-sightline raycast, the 2D carousel
+  rect in a diagonal view, and the arch-post occlusion of fast-lane
+  discs — which moved the camera from [12, 8.5, 9] to
+  [10.5, 8.5, 10.5]).
+
+## Known limitations
+
+- **Text dependence (evaluation #13, open design question, not a fix
+  item).** "From the 3D shapes alone the scene reads as generic factory
+  machinery (funnel, belt, arch, ring, crate), not a recommender
+  pipeline. The floating score tabs are the main shape-level signal."
+  Honest assessment: the FLOW (ingest -> features -> candidates ->
+  ranking -> re-rank -> serve) is what carries the recommender meaning
+  — each machine's form follows its function, and the trace follows one
+  request through the whole line — but from geometry alone the machines
+  are generic factory equipment. The score tabs are the main
+  shape-level signal that this is a scoring pipeline rather than a
+  factory. No new text or labels were added to the scene for this in
+  round 13; it is recorded here as an open question for a future round.
