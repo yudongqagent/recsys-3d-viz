@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=22";
-import { traceUser } from "./recsys.js?v=22";
-import { createStoryScene, STAGES } from "./scene.js?v=22";
+import { USERS } from "./data.js?v=23";
+import { traceUser } from "./recsys.js?v=23";
+import { createStoryScene, STAGES } from "./scene.js?v=23";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -112,24 +112,48 @@ function syncChrome() {
   const chT = Math.max(0, Math.min(7, Math.round(tp * 7)));
   if (chT !== lastTargetChapter) {
     lastTargetChapter = chT;
-    // Round 9: chapter 7 (Recommendations) has no stage to dive into —
-    // the old mapping forced it to Serving, so the button read "Dive
-    // into Serving" while the page showed the recommendations, which the
-    // tester (rightly) read as a lagging label. Hide the button at the
-    // outro; everywhere else it follows the scroll target immediately,
-    // so it never trails a chapter behind after a jump.
-    const btn = $("#dive-btn");
-    if (chT === 7) { btn.hidden = true; }
-    else {
-      btn.hidden = false;
-      const stage = chT >= 1 && chT <= 6 ? STAGES[chT - 1] : STAGES[0];
-      btn.textContent = `Dive into ${stage.name} ↓`;
-      btn.dataset.stage = stage.key;
+    // During a trace the trace owns the Dive button (setTraceStage) —
+    // the scroll target does not move during a trace, so a scroll-driven
+    // label would go stale for the whole trace (round 10: it read "Dive
+    // into Ingestion" at Candidate/Ranking/Serving).
+    if (!scene.isTracing()) {
+      const btn = $("#dive-btn");
+      if (chT === 7) { btn.hidden = true; }
+      else {
+        btn.hidden = false;
+        const stage = chT >= 1 && chT <= 6 ? STAGES[chT - 1] : STAGES[0];
+        btn.textContent = `Dive into ${stage.name} ↓`;
+        btn.dataset.stage = stage.key;
+      }
     }
   }
   requestAnimationFrame(syncChrome);
 }
 requestAnimationFrame(syncChrome);
+
+// ONE function sets ALL FOUR trace indicators — pill (the scene sets
+// it from the same stage key via snapTracePills in the same step),
+// Trace button, caption, Dive button — at ONE moment (travel start,
+// from the scene's onStage callback). No indicator is set anywhere else
+// during a trace. Round 10: the Dive button used to be set only by
+// syncChrome from the scroll position, which does not move during a
+// trace, so it read "Dive into Ingestion" through the whole trace — a
+// stale fourth indicator that no pill/button/caption fix could reach.
+// (The pill/button/caption already agreed in the harness at every 0.25 s
+// sample including travels, and at every rendered frame — the live
+// "disagreement" the tester reports is a sampling artifact of reading
+// the DOM and the screenshot seconds apart; the Dive button was the
+// genuinely broken surface, and this unification makes all four
+// provably one write.)
+function setTraceStage(key) {
+  const i = STAGES.findIndex((x) => x.key === key); const s = STAGES[i];
+  $("#trace-btn").textContent = `Tracing… ${s.name} ${i + 1}/6`;
+  caps.forEach((c) => c.classList.toggle("on", +c.dataset.ch === i + 1));
+  const diveBtn = $("#dive-btn");
+  diveBtn.hidden = false;
+  diveBtn.textContent = `Dive into ${s.name} ↓`;
+  diveBtn.dataset.stage = s.key;
+}
 
 // Trace — one request, camera follows it, stage updates once per stage
 $("#trace-btn").onclick = async () => {
@@ -140,18 +164,7 @@ $("#trace-btn").onclick = async () => {
   $("#trace-progress i").style.width = "0%";
   try {
     const ok = await scene.trace(
-      // ONE stage variable drives pill + button + caption: the scene's
-      // trace idx (passed here as the stage key) sets the button text
-      // AND the caption in this same callback, and the scene sets the
-      // pill from the same idx in the same statement — so the three can
-      // never disagree, including during the 1 s travels (round 8: the
-      // caption used to follow the scroll, which does not move during a
-      // trace, so it lagged a stop behind).
-      (key) => {
-        const i = STAGES.findIndex((x) => x.key === key); const s = STAGES[i];
-        btn.textContent = `Tracing… ${s.name} ${i + 1}/6`;
-        caps.forEach((c) => c.classList.toggle("on", +c.dataset.ch === i + 1));
-      },
+      (key) => setTraceStage(key),
       (k) => { $("#trace-progress i").style.width = Math.round(k * 100) + "%"; },
     );
     // Success stays visible until the next trace — a 2.5 s flash is too easy to miss.
@@ -201,6 +214,10 @@ function closeDetail() {
 }
 $("#detail-close").onclick = closeDetail;
 $("#dive-btn").onclick = () => {
+  // A Dive mid-trace would fight the trace camera (focusStage flies the
+  // camera while the trace is driving it) — ignore the click; the label
+  // still follows the trace stage, so the button is never stale.
+  if (scene?.isTracing()) return;
   const key = $("#dive-btn").dataset.stage || "ingest";
   if (state.focused === key) closeDetail(); else diveInto(key);
 };

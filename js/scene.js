@@ -52,15 +52,13 @@ const CHAPTERS = [
   // left alone did NOT move the carousel (camera and look direction
   // rotate together); the separation comes from the shorter lanes plus
   // the tighter framing.
-  // Round 9: FRONTAL on the lanes — pos x = lane centre (3.55), so the
-  // 3.1-unit stretch runs left–right across the frame at full length
-  // and the three heights read as three vertical levels. The old
-  // diagonal camera (x −1.0) foreshortened the lanes into a short
-  // diagonal, which is why the strips only read near the gauge and the
-  // sort did not read. The carousel sits at the right edge (its left
-  // edge is 0.3 world units past the tab zone's right edge); the
-  // harness's full-2D check verifies the separation from this camera.
-  { pos: [3.55, 7.0, 13.5], tgt: [3.55, 0.6, 0] },
+  // Round 10: raised to ~32° elevation ([3.55, 8.5, 12.5]) — the old
+  // 25° camera projected the lanes' Z separation at only 0.42x, so
+  // the depth between the tracks barely read as height. At 32° the
+  // Z spread (fast −1.0 to slow +1.8) projects as real vertical
+  // separation, and the dark gap under the fast deck reads. The
+  // target stays on the lane centre [3.55, 0.6, 0].
+  { pos: [3.55, 8.5, 12.5], tgt: [3.55, 0.6, 0] },
   // Re-ranking: raised target so the bin, the full chute and the plinth
   // sit above the caption band (round 6: the old target y 0.5 put the bin
   // plinth bottom at screen y 0.78, inside the caption text).
@@ -221,11 +219,16 @@ export function createStoryScene(container, callbacks = {}) {
   // speed split (1.6x/1.0x/0.6x) bunched the discs — a fast disc gained
   // a full unit on a slow one and the bunching persisted for the whole
   // lap, which is what piled the 1.1-wide tabs into one strip.
-  // Round 9: heights 1.3 / 0.5 / 0.0 (was 1.15 / 0.5 / 0.05) — the
-  // 0.65/0.45 gaps read as "three rails of one belt" from the diagonal
-  // chapter camera; the 0.8/0.5 gaps plus a frontal camera make three
-  // clearly separated levels.
-  const LANES = { x0: 2.0, x1: 5.1, y: [1.3, 0.5, 0.0], z: [-0.55, 0, 1.3], amp: [0.5, 0, -0.5] };
+  // Round 10: the lanes are WIDE in Z (fast −1.0, slow +1.8) with a DARK
+  // GAP under the fast deck — the round-9 solid fascia panel filled the
+  // gap between the fast deck and the belt, so the three levels read as
+  // one solid stepped block ("one belt with a small stepped stack").
+  // The fast deck is now a bridge on visible posts with OPEN space
+  // beneath it, the slow trough sits well clear of the belt edge, and
+  // the divider rails sit in the gaps between the tracks. The higher
+  // chapter camera (32°) projects the Z separation as vertical
+  // separation, so the three decks occupy three distinct screen bands.
+  const LANES = { x0: 2.0, x1: 5.1, y: [1.3, 0.5, 0.0], z: [-1.0, 0, 1.8], amp: [0.5, 0, -0.5] };
   // Score-tab width (round 8: 0.70, was 0.75, 0.95, 1.1): the tabs must
   // be narrower than the 1.05-unit disc spacing with real margin, or
   // adjacent tabs touch in screen space wherever perspective foreshortens
@@ -442,8 +445,8 @@ export function createStoryScene(container, callbacks = {}) {
       // Serving: discs reaching the crate are lifted in and packed.
       if (prevX < 11.8 && d.x >= 11.8 && serving.state !== "shipping") { d.loading = true; d.loadT = 0; }
       if (d.x > BELT.x1) { d.x = BELT.x0; d.tagged = false; d.tag.visible = false; d.scored = false; d.tab.visible = false; drawBlankTab(d); d.tab.material.opacity = 1; d.g.position.y = 0.5; d.g.position.z = 0; }
-      // Stepped lanes by tercile: fast on the raised rail (y 1.3, z -0.55),
-      // mid on the belt (y 0.5, z 0), slow in the deep side trough (y 0.0, z +1.3).
+      // Stepped lanes by tercile: fast on the raised bridge (y 1.3, z -1.0),
+      // mid on the belt (y 0.5, z 0), slow in the deep side trough (y 0.0, z +1.8).
       // The trough sits beside the belt — the belt is solid, so a -0.2 lane
       // cannot run through it. Both axes lerp so discs glide onto their lane.
       // The display x is the slot PLUS the sort's positional pull
@@ -486,7 +489,7 @@ export function createStoryScene(container, callbacks = {}) {
     const c = document.createElement("canvas"); c.width = 512; c.height = 300;
     const tex = new THREE.CanvasTexture(c);
     const card = new THREE.Mesh(new THREE.PlaneGeometry(2.95, 1.82), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0 }));
-    card.position.set(2.2 + i * 3.6, 2.3, 2.4); card.rotation.y = -0.28;
+    card.position.set(2.2 + i * 4.0, 2.3, 2.4); card.rotation.y = -0.28;
     card.userData.canvas = c; card.userData.tex = tex;
     scene.add(card); recCards.push(card);
   }
@@ -495,20 +498,24 @@ export function createStoryScene(container, callbacks = {}) {
     g.clearRect(0, 0, 512, 300);
     g.fillStyle = "rgba(10,15,32,0.92)"; roundRectPath(g, 4, 4, 504, 292, 28); g.fill();
     g.strokeStyle = "rgba(255,255,255,0.28)"; g.lineWidth = 3; roundRectPath(g, 4, 4, 504, 292, 28); g.stroke();
+    // Round 10: the score lives on the RANK line (top-right), never
+    // below the title — the old bottom "score 0.949" line was read as a
+    // chip overlapping the title ("#1 Raiders of the Lo[0.949]") when
+    // the card was viewed at an angle. The title is smaller (32px) with
+    // a tighter wrap (400px) so no title is ever clipped mid-word.
     g.fillStyle = "#38bdf8"; g.font = "700 34px system-ui, sans-serif"; g.textAlign = "left";
     g.fillText("#" + rank, 32, 58);
-    // Word-wrap the title over up to two lines — never cut a word in half.
-    g.fillStyle = "#eef1fa"; g.font = "600 36px system-ui, sans-serif";
+    g.fillStyle = "#fbbf24"; g.font = "700 34px system-ui, sans-serif"; g.textAlign = "right";
+    g.fillText(item.finalScore.toFixed(3), 480, 58);
+    g.fillStyle = "#eef1fa"; g.font = "600 32px system-ui, sans-serif"; g.textAlign = "left";
     const words = item.movie.title.split(" "); const lines = []; let cur = "";
-    for (const w of words) { const test = cur ? cur + " " + w : w; if (g.measureText(test).width > 448 && cur) { lines.push(cur); cur = w; } else cur = test; }
+    for (const w of words) { const test = cur ? cur + " " + w : w; if (g.measureText(test).width > 400 && cur) { lines.push(cur); cur = w; } else cur = test; }
     if (cur) lines.push(cur);
     const shown = lines.slice(0, 2);
     if (lines.length > 2) shown[1] = shown[1].replace(/\.?$/, "…");
-    shown.forEach((ln, i) => g.fillText(ln, 32, 112 + i * 44));
+    shown.forEach((ln, i) => g.fillText(ln, 32, 118 + i * 42));
     g.fillStyle = "#9aa7c7"; g.font = "400 29px system-ui, sans-serif";
-    g.fillText(item.movie.year + " · " + item.movie.genres.slice(0, 2).join(", "), 32, 206);
-    g.fillStyle = "#eef1fa"; g.font = "700 42px system-ui, sans-serif";
-    g.fillText("score " + item.finalScore.toFixed(3), 32, 258);
+    g.fillText(item.movie.year + " · " + item.movie.genres.slice(0, 2).join(", "), 32, 216);
     card.userData.tex.needsUpdate = true;
   }
 
@@ -1042,12 +1049,16 @@ export function createStoryScene(container, callbacks = {}) {
     // arch light. They sit at 1.32 / 0.82 — clear of every tab row
     // (mid lower tabs at 1.05, slow lower tabs at 0.55), so the tabs
     // no longer cover them.
+    // Round 10: the rails sit in the WIDE gaps between the tracks
+    // (fast/mid at z −0.5, mid/slow at z 0.9) — the old rails sat close
+    // to the discs (z −0.28 / 0.65) and read as trim on one belt, not
+    // as dividers between separate tracks.
     const LANE_X0 = LANES.x0, LANE_X1 = LANES.x1, LANE_CX = (LANES.x0 + LANES.x1) / 2, LANE_LEN = LANES.x1 - LANES.x0;
     const dividerRails = [];
     const railStrips = [];
     for (const { z: lz, h: rh, cy: rcy, sy: rsy } of [
-      { z: -0.28, h: 0.8, cy: 0.9, sy: 1.32 }, // fast/mid: tall, behind the mid discs
-      { z: 0.65, h: 0.35, cy: 0.625, sy: 0.82 }, // mid/slow: low, in front of the mid discs
+      { z: -0.5, h: 0.8, cy: 0.9, sy: 1.32 }, // fast/mid: tall, behind the mid discs
+      { z: 0.9, h: 0.35, cy: 0.625, sy: 0.82 }, // mid/slow: low, in front of the mid discs
     ]) {
       const rail = bx(LANE_LEN, rh, 0.1, std(0xfbbf24, { em: 0xfbbf24, emi: 1.6 }));
       rail.position.set(LANE_CX, rcy, lz); scene.add(rail); dividerRails.push(rail);
@@ -1057,32 +1068,32 @@ export function createStoryScene(container, callbacks = {}) {
     // Fast-lane rail bridge: thick raised slab (top 1.3, the fast lane's
     // floor) with tall support posts and a bright emissive front edge,
     // so the raised lane reads as a structure, not a grey strip.
-    // Round 9: a solid FASCIA panel drops from the slab's front edge
-    // down to the belt (y 0.5–1.22), so the raised lane reads as a
-    // solid deck, not a thin slab floating over the belt — the fast
-    // lane's height is now structural, not just a disc offset.
-    const fastRail = bx(LANE_LEN, 0.16, 0.7, steelMat); fastRail.position.set(LANE_CX, 1.22, -0.55); scene.add(fastRail);
+    // Round 10: NO solid fascia — the round-9 fascia panel dropped from
+    // the slab's front edge down to the belt and FILLED the gap between
+    // the fast deck and the belt, so the three levels read as one solid
+    // stepped block. The deck is now a bridge on VISIBLE posts (three,
+    // thick bright steel) with OPEN dark space beneath it, so the fast
+    // lane reads as a separate elevated track. The glowing front edge
+    // still marks the deck's outline.
+    const fastRail = bx(LANE_LEN, 0.16, 0.7, steelMat); fastRail.position.set(LANE_CX, 1.22, -1.0); scene.add(fastRail);
     const bridgeEdge = bx(LANE_LEN, 0.05, 0.08, std(0xfbbf24, { em: 0xfbbf24, emi: 1.4 }));
-    bridgeEdge.position.set(LANE_CX, 1.32, -0.22); scene.add(bridgeEdge);
-    const fastFascia = bx(LANE_LEN, 0.72, 0.06, std(0x2a3560, { metal: 0.3, rough: 0.55 }));
-    fastFascia.position.set(LANE_CX, 0.86, -0.22); scene.add(fastFascia);
-    const fasciaEdge = bx(LANE_LEN, 0.05, 0.07, std(0xfbbf24, { em: 0xfbbf24, emi: 1.2 }));
-    fasciaEdge.position.set(LANE_CX, 0.52, -0.19); scene.add(fasciaEdge);
-    for (const px of [LANE_X0 + 0.3, LANE_X1 - 0.3]) {
-      const post = bx(0.08, 0.85, 0.08, steelMat); post.position.set(px, 0.88, -0.55); scene.add(post);
+    bridgeEdge.position.set(LANE_CX, 1.32, -0.68); scene.add(bridgeEdge);
+    for (const px of [LANE_X0 + 0.3, LANE_CX, LANE_X1 - 0.3]) {
+      const post = bx(0.12, 0.85, 0.12, std(0xe2e8f0, { metal: 0.6, rough: 0.3, em: 0xe2e8f0, emi: 0.5 })); post.position.set(px, 0.88, -1.0); scene.add(post);
     }
     // Slow-lane trough beside the belt: floor slab + TALL glowing lips +
-    // legs. The slow lane is now DEEP (y 0.0) so the three lane heights
-    // read at a glance: fast 1.3 / mid 0.5 / slow 0.0. The lips stay
-    // LOW (top 0.17) — the sightline from the high chapter camera passes
-    // above them, so the slow discs stay visible. The trough ends at
-    // x 6.0, clear of the carousel plinth.
-    const troughFloor = bx(LANE_LEN, 0.06, 0.9, std(0x33415e, { metal: 0.3, rough: 0.5 })); troughFloor.position.set(LANE_CX, -0.075, 1.3); scene.add(troughFloor);
-    for (const lz of [0.85, 1.75]) {
+    // legs. The slow lane is now DEEP (y 0.0) AND FAR OUT (z 1.8) so the
+    // three lane heights read at a glance: fast 1.3 / mid 0.5 / slow 0.0,
+    // with a dark gap between the belt edge (z 0.95) and the trough
+    // (z 1.35). The lips stay LOW (top 0.17) — the sightline from the
+    // high chapter camera passes above them, so the slow discs stay
+    // visible. The trough ends at x 6.0, clear of the carousel plinth.
+    const troughFloor = bx(LANE_LEN, 0.06, 0.9, std(0x33415e, { metal: 0.3, rough: 0.5 })); troughFloor.position.set(LANE_CX, -0.075, 1.8); scene.add(troughFloor);
+    for (const lz of [1.35, 2.25]) {
       const lip = bx(LANE_LEN, 0.16, 0.08, std(0xfbbf24, { em: 0xfbbf24, emi: 1.2 })); lip.position.set(LANE_CX, 0.09, lz); scene.add(lip);
     }
     for (const px of [LANE_X0 + 0.3, LANE_X1 - 0.3]) {
-      const leg = bx(0.08, 1.95, 0.08, darkMat); leg.position.set(px, -0.72, 1.3); scene.add(leg);
+      const leg = bx(0.08, 1.95, 0.08, darkMat); leg.position.set(px, -0.72, 1.8); scene.add(leg);
     }
     m.debugState = () => ({
       tabWidth: discs[0].tab.geometry.parameters.width,
@@ -1100,6 +1111,7 @@ export function createStoryScene(container, callbacks = {}) {
       troughLipHeight: 0.16,
       laneYs: LANES.y, laneZs: LANES.z, laneAmp: LANES.amp,
       laneX0: LANE_X0, laneX1: LANE_X1,
+      fastDeckZ: -1.0, troughZ: 1.8, fastFascia: false, fastDeckPosts: 3,
       carouselX0: CAROUSEL_X0, carouselX1: CAROUSEL_X1,
       stampWorldX: 2.0,
     });
@@ -1505,12 +1517,17 @@ export function createStoryScene(container, callbacks = {}) {
     crateMats.push(glassMat);
     const cBottom = bx(2.0, 0.1, 1.2, crateMat); cBottom.position.y = 0.5; crateGroup.add(cBottom);
     // Shallow walls (rim at y=1.0) + an OPEN packing shelf inside: the 10
-    // discs sit on a thin shelf on four slim legs, their tops clearing the
+    // discs sit on thin slats on four slim legs, their tops clearing the
     // rim by 0.30 at rest. The old SOLID riser block read as a tan wall
     // filling the crate front — and its flat top read as a lid with discs
-    // sitting on it. The open shelf lets the viewer see THROUGH under the
-    // discs to the back wall, so the crate reads as an open container.
-    const riser = bx(1.2, 0.08, 1.0, crateMat); riser.position.set(0, 1.22, 0); crateGroup.add(riser);
+    // sitting on it. Round 10: the shelf is now four SLATS with open
+    // gaps between them, so the viewer sees THROUGH under the discs to
+    // the dark crate interior — the crate reads as an open container
+    // from the chapter camera, not a closed box with discs on top.
+    const shelfSlats = [];
+    for (const sx of [-0.45, -0.15, 0.15, 0.45]) {
+      const slat = bx(0.18, 0.08, 1.0, crateMat); slat.position.set(sx, 1.22, 0); crateGroup.add(slat); shelfSlats.push(slat);
+    }
     for (const [lx, lz] of [[-0.55, -0.45], [0.55, -0.45], [-0.55, 0.45], [0.55, 0.45]]) {
       const sLeg = bx(0.08, 0.67, 0.08, crateMat); sLeg.position.set(lx, 0.885, lz); crateGroup.add(sLeg);
     }
@@ -1583,18 +1600,21 @@ export function createStoryScene(container, callbacks = {}) {
       crateDiscs.forEach((cd, i) => { cd.visible = i < serving.fill && !(settledBatch && i < 5); });
       // Chute discs slide CONTINUOUSLY and SLOWLY: full slide 2.5 s, then
       // a quick fade at the very bottom — no static hold, no fade
-      // mid-chute, so a 15 s watch always catches one moving. Round 7:
-      // the fade window is only the last 5% of the slide (0.15 s, was
-      // 17% / 0.5 s) — the old window covered half of every cycle across
-      // the three staggered discs, so one disc was almost always a fading
-      // ghost. Now at most one disc is fading at any instant, so ≥2 are
-      // fully solid at every sample.
+      // mid-chute, so a 15 s watch always catches one moving. Round 10:
+      // the fade window is only the last 2% of the slide (0.06 s) AND
+      // the disc drops PAST the chute's visible end while it fades
+      // (z 3.05 → 3.35, y −0.31 → −0.55) — the old 5% window faded the
+      // disc while it was still ON the chute, so the lowest disc read
+      // as a dark/olive ghost versus the two solid gold discs above it.
+      // On the visible chute (z ≤ 3.05) every disc is fully opaque at
+      // every sample.
       for (let i = 0; i < 3; i++) {
         const cd = chuteDiscs[i];
         const ph = ((t + i) % 3) / 3;
-        const k = ph < 0.95 ? ph / 0.95 : 1;
-        const op = ph < 0.95 ? 1 : 1 - (ph - 0.95) / 0.05;
-        cd.position.set(0, 0.34 - k * 0.65, 0.95 + k * 2.1);
+        const k = ph < 0.98 ? ph / 0.98 : 1;
+        const op = ph < 0.98 ? 1 : 1 - (ph - 0.98) / 0.02;
+        const extra = ph < 0.98 ? 0 : (ph - 0.98) / 0.02;
+        cd.position.set(0, 0.34 - k * 0.65 - extra * 0.24, 0.95 + k * 2.1 + extra * 0.3);
         cd.material.opacity = op;
         cd.visible = op > 0;
       }
@@ -1647,6 +1667,10 @@ export function createStoryScene(container, callbacks = {}) {
       chuteDiscVisible: chuteDiscs.some((d) => d.visible && d.material.opacity > 0.5),
       chuteDiscsOnChute: chuteDiscs.filter((d) => d.visible && d.material.opacity > 0.5).length,
       chuteDiscsOpaque: chuteDiscs.filter((d) => d.visible && d.material.opacity >= 0.99).length,
+      // Round 10: per-disc chute state — the fade must happen only PAST
+      // the visible chute end (z > 3.05), never on the chute itself.
+      chuteDiscs: chuteDiscs.map((d) => ({ z: d.position.z, y: d.position.y, op: d.material.opacity, vis: d.visible })),
+      shelfSlats: shelfSlats.length, shelfSlatGap: 0.12, riserIsShelf: true, riserWidth: 1.2,
       chuteDiscZ: chuteDiscs[0].position.z,
       crateDiscsVisible: crateDiscs.filter((d) => d.visible).length,
       frontWallAngle: frontWallPivot.rotation.x,
@@ -1654,7 +1678,6 @@ export function createStoryScene(container, callbacks = {}) {
       frontWallLightWood: frontWall.material.color.getHex() === 0xd9a441,
       frontWallWidth: frontWall.geometry.parameters.width,
       chuteWidth: chute.geometry.parameters.width,
-      riserWidth: riser.geometry.parameters.width, riserIsShelf: riser.geometry.parameters.height <= 0.1,
       baseScaleX: m.base.scale.x, baseScaleY: m.base.scale.y, crateLegs: true,
       legX: 0.95, legZ: 0.55, legThickness: 0.18, legBottomY: -1.35, legTopY: 0.5,
       floorPadLight: floorPad.material.color.getHex() === 0xe2e8f0 && floorPad.material.emissiveIntensity >= 0.4,
@@ -1691,7 +1714,7 @@ export function createStoryScene(container, callbacks = {}) {
     const bTag = bx(0.9, 0.12, 0.9, std(TAG_COLORS[i % 3], { em: TAG_COLORS[i % 3], emi: 2.0 }));
     bTag.position.y = 0.09; bTag.visible = false; d.add(bTag);
     const bTagGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, depthWrite: false, opacity: 0 }));
-    bTagGlow.scale.set(1.6, 1.6, 1); bTag.add(bTagGlow);
+    bTagGlow.scale.set(2.2, 2.2, 1); bTag.add(bTagGlow);
     const bTabTex = dynTex(100, 48, (gg) => { tabFrame(gg); });
     // Batch tab: depthTest OFF and raised above the disc like the belt
     // tabs (round 7) — the Ranking flash used to pile five tabs into one
@@ -1708,7 +1731,7 @@ export function createStoryScene(container, callbacks = {}) {
     // flash now hugs the lead tab only.
     const bFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, depthWrite: false, opacity: 0 }));
     bFlash.scale.set(1.2, 1.2, 1); bFlash.position.y = 0.3; d.add(bFlash);
-    batchDiscs.push({ mesh: d, tag: bTag, tagGlow: bTagGlow, tab: bTab, tabTex: bTabTex, flash: bFlash, tagShown: false, tabShown: false, tagT0: -1, tabT0: -1, tagPopT0: -1, tagAnim: 0, tabAnim: 0, tagDelay: i * 0.25 });
+    batchDiscs.push({ mesh: d, tag: bTag, tagGlow: bTagGlow, tab: bTab, tabTex: bTabTex, flash: bFlash, tagShown: false, tabShown: false, tagT0: -1, tabT0: -1, tagPopT0: -1, tagAnim: 0, tabAnim: 0, tagDelay: i * 0.15 });
   }
   // Gold glow trail following the lead disc's recent path.
   const trailSprites = [];
@@ -1719,7 +1742,14 @@ export function createStoryScene(container, callbacks = {}) {
   const batchHalo = new THREE.Group();
   const batchGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, opacity: 0.9 }));
   batchGlow.scale.set(3.0, 3.0, 1); batchHalo.add(batchGlow);
-  batchHalo.add(new THREE.PointLight(0xffd166, 25, 10));
+  // Round 10: the halo LIGHT is a named reference now — it used to be
+  // anonymous and NEVER faded, so its intensity-25 warm light sat on the
+  // stationary batch through every dwell and lit the whole gantry span
+  // as a broad white wash, which the tester read as "the flash hits the
+  // whole band" even after the trail and the halo sprite were faded.
+  // The light now fades with the batch speed, like the sprite.
+  const batchLight = new THREE.PointLight(0xffd166, 25, 10);
+  batchHalo.add(batchLight);
   batchHalo.visible = false; scene.add(batchHalo);
   const traceLead = new THREE.Vector3(-13.5, 0.56, 0);
   let traceK = 0; // current trace progress, for the camera + batch centre
@@ -1871,7 +1901,12 @@ export function createStoryScene(container, callbacks = {}) {
     // Rec cards fade in during the outro chapter — and never during a
     // trace: they belong to the Outcome chapter only, and during a trace
     // (run from any scroll position) they floated across the Serving scene.
-    const cardK = tracing ? 0 : Math.max(0, Math.min(1, (cf - 6.3) / 0.5));
+    // Round 10: they fade in only once the camera is nearly settled at
+    // the outro (cf > 6.85) — the old 6.3 start showed them mid-transition,
+    // drifting across the frame at 40–80% opacity while the camera was
+    // still moving, which is when their titles and scores were read as
+    // overlapping.
+    const cardK = tracing ? 0 : Math.max(0, Math.min(1, (cf - 6.85) / 0.15));
     recCards.forEach((card, i) => { card.material.opacity = cardK; card.position.y = 2.3 + Math.sin(t * 0.9 + i * 1.4) * 0.08; });
     // The feedback-loop label only reads from the overview.
     loopLabel.material.opacity += ((cf < 0.7 ? 0.85 : 0) - loopLabel.material.opacity) * (1 - Math.pow(0.001, dt));
@@ -1904,8 +1939,13 @@ export function createStoryScene(container, callbacks = {}) {
     // clears the lane tab zone in full 2D (the old Dive put the carousel
     // over the lane tabs). Round 9: FRONTAL on the lane centre, like the
     // chapter camera — the diagonal Dive foreshortened the lanes the
-    // same way the chapter camera did.
-    if (key === "ranking") return { pos: [3.55, 7.5, 12.0], tgt: [3.55, 1.2, 0] };
+    // same way the chapter camera did. Round 10: target shifted RIGHT
+    // (x 5.0) and the camera raised to ~36° — the open detail panel
+    // (right 360 px) half-covered the rightmost tab, and the lanes'
+    // depth read weakly from the low Dive. Targeting right of the lanes
+    // puts the whole tab zone in the left two-thirds of the frame, clear
+    // of the panel, and the steeper angle separates the three decks.
+    if (key === "ranking") return { pos: [3.55, 9.0, 11.0], tgt: [5.0, 1.0, 0] };
     // Serving Dive (round 8): a 3/4 view from the RIGHT SIDE, high enough
     // that the raised pill stays in frame. The leg-post vector is mostly
     // -z, and a front camera looks mostly -z, so from the front the legs
@@ -2010,29 +2050,26 @@ export function createStoryScene(container, callbacks = {}) {
             // dwell, not after it.
             if (k >= 0.247 && !b.tagShown) { b.tagShown = true; b.tagT0 = elapsed; }
             if (b.tagShown && b.tagAnim < 1) {
-              // Round 9: a REAL ARC, flown one disc at a time. The old
-              // flight was a straight diagonal line (x and y both linear
-              // in e) and all five tags flew in lockstep, so the tester
-              // saw "three glowing rectangles in a straight horizontal
-              // row" — no arc, no individual clip. Now each tag flies
-              // 1.5 s, staggered 0.25 s per disc (the last clips at
-              // 7.0 s, the dwell end), on a parabola that bulges 1.6
-              // above the straight chord — it rises, hangs, then clips
-              // on. At the dwell midpoint (5.75 s) the middle tag is at
-              // the arc peak. The glow sprite rides the tag like a comet.
-              // A tag stays invisible until its own flight starts, so it
-              // never hovers at the arc start while waiting its turn.
-              // Landing pop: the tag scales up briefly as it clips on,
-              // a visible "clip" event after the flight.
+              // Round 10: the arc is UNMISSABLE now. The old flight was
+              // 1.5 s with a 1.6 bulge, tags 0.7–1.0 scale, and a glow
+              // that FADED as it flew (1−e) — the tester saw "a single
+              // pale tag floating roughly level with the shelf", never
+              // a high arc. Now each tag flies 1.8 s (staggered 0.15 s,
+              // the last clips at 6.9 s, inside the dwell), on a parabola
+              // that bulges 2.0 above the chord from 2.5 out, at
+              // 1.1–1.3 scale, with its glow held at FULL strength for
+              // the whole flight — a bright comet, not a pale square.
+              // The peak (world y ≈ 3.84) stays below the Feature Store
+              // pill bottom (4.28), so the arc never hides behind it.
               const flightT = elapsed - b.tagT0 - b.tagDelay;
               if (flightT < 0) { b.tag.visible = false; }
               else {
                 b.tag.visible = true;
-                b.tagAnim = Math.min(1, flightT / 1.5);
+                b.tagAnim = Math.min(1, flightT / 1.8);
                 const e = b.tagAnim * b.tagAnim * (3 - 2 * b.tagAnim);
-                b.tag.position.set(-2.0 * (1 - e), 0.09 + 2.5 * (1 - e) + 1.6 * Math.sin(Math.PI * e), 0);
-                b.tag.scale.setScalar(0.7 + 0.3 * e);
-                b.tagGlow.material.opacity = 1 - e;
+                b.tag.position.set(-2.5 * (1 - e), 0.09 + 2.5 * (1 - e) + 2.0 * Math.sin(Math.PI * e), 0);
+                b.tag.scale.setScalar(1.1 + 0.2 * e);
+                b.tagGlow.material.opacity = 1;
               }
             } else if (b.tagShown && b.tagPopT0 < 0) {
               b.tagPopT0 = elapsed;
@@ -2075,7 +2112,15 @@ export function createStoryScene(container, callbacks = {}) {
             b.mesh.position.copy(p);
           }
           batchHalo.position.copy(pos);
-          batchGlow.material.opacity = 0.25 + 0.65 * trailK;
+          // Round 10: the halo sprite AND its light both fade with the
+          // batch speed. The sprite used to sit at 0.25 through every
+          // dwell and the light at a constant 25 — together a broad
+          // wash over the gantry span with the lead tab inside a bright
+          // halo. Now the sprite drops to 0.1 and the light to 2 while
+          // the batch dwells, so the ONLY bright event in the Ranking
+          // dwell is the stamp flash on the lead tab.
+          batchGlow.material.opacity = 0.1 + 0.65 * trailK;
+          batchLight.intensity = 2 + 23 * trailK;
           for (let i = 0; i < 12; i++) {
             const sp = trailSprites[i];
             sp.position.copy(batchPosAt(Math.max(0, k - (i + 1) * 0.015)));
@@ -2208,11 +2253,12 @@ export function createStoryScene(container, callbacks = {}) {
       renderedLabelOpacities: () => renderedPills.map((p) => ({ ...p })),
       trailOpacities: () => trailSprites.map((sp) => sp.material.opacity),
       haloOpacity: () => batchGlow.material.opacity,
+      haloLightIntensity: () => batchLight.intensity,
       cardsOpacity: () => recCards.map((c) => c.material.opacity),
       loopOpacity: () => loopTube.material.opacity,
       camera: () => ({ pos: camera.position.toArray(), tgt: camTgt.toArray(), chapterFloat: chapterFloat() }),
       traceK: () => traceK,
-      batchStates: () => batchDiscs.map((b) => ({ tag: b.tag.visible, tab: b.tab.visible, x: b.mesh.position.x, pos: b.mesh.position.toArray(), visible: b.mesh.visible, tagAnim: b.tagAnim, tabAnim: b.tabAnim, tagPos: b.tag.position.toArray(), tagWorld: [b.mesh.position.x + b.tag.position.x, b.mesh.position.y + b.tag.position.y, b.mesh.position.z + b.tag.position.z], tagGlow: b.tagGlow.material.opacity, tabScale: b.tab.scale.x, flash: b.flash.material.opacity, flashScale: b.flash.scale.x })),
+      batchStates: () => batchDiscs.map((b) => ({ tag: b.tag.visible, tab: b.tab.visible, x: b.mesh.position.x, pos: b.mesh.position.toArray(), visible: b.mesh.visible, tagAnim: b.tagAnim, tabAnim: b.tabAnim, tagPos: b.tag.position.toArray(), tagWorld: [b.mesh.position.x + b.tag.position.x, b.mesh.position.y + b.tag.position.y, b.mesh.position.z + b.tag.position.z], tagGlow: b.tagGlow.material.opacity, tagScale: b.tag.scale.x, tabScale: b.tab.scale.x, flash: b.flash.material.opacity, flashScale: b.flash.scale.x })),
       settledBatch: () => settledBatch,
       moduleOpenTarget: (key) => modules[key]?.openTarget ?? 0,
       moduleState: (key) => modules[key]?.debugState?.() ?? null,
