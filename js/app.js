@@ -1,18 +1,18 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=13";
-import { traceUser } from "./recsys.js?v=13";
-import { createStoryScene, STAGES } from "./scene.js?v=13";
+import { USERS } from "./data.js?v=14";
+import { traceUser } from "./recsys.js?v=14";
+import { createStoryScene, STAGES } from "./scene.js?v=14";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
 
 const STAGE_INFO = {
-  ingest: { how: "A hopper funnels event chips in; a grate filters the misshapen ones and a dedup arm flicks duplicates aside — one clean stream reaches the belt.", checks: ["Every event carries user, item, timestamp", "Duplicates removed before they reach the store"] },
+  ingest: { how: "A hopper funnels event chips in through a grate that checks them — the intake drops nothing, so one clean, checked stream reaches the belt.", checks: ["Every event carries user, item, timestamp", "No events dropped at intake"] },
   features: { how: "A picker crane rides the rack, takes a feature part from the bin matching the event's time, and clips a tag onto each disc.", checks: ["Genre vector refreshed < 5 min ago", "No null embeddings in this trace"] },
   candidates: { how: "Three pipes — collaborative filtering, content, popularity — pour into one basin; the merge gate lets a shortlist through and the excess drains away.", checks: ["All 3 sources returned results", "Cold-start users fall back to popularity"] },
-  ranking: { how: "A scanning arch measures every disc: the gauge reads its score and a sorter paddle shoves low scorers into the reject bin. Inside, a balance beam weighs 0.65·CF + 0.15·popularity + 0.20·quality.", checks: ["Scores calibrated, none stuck at 0 or 1", "Model version pinned: ranker v14"] },
+  ranking: { how: "A scanning arch measures every disc: the gauge reads its real score, a stamp prints it on a tag, and the stream re-sorts itself — the best discs speed ahead in the fast lane. Nothing is removed here. Inside, a balance beam weighs 0.65·CF + 0.15·popularity + 0.20·quality.", checks: ["Scores calibrated, none stuck at 0 or 1", "Model version pinned: ranker v14"] },
   rerank: { how: "A carousel rearranges the order: swap arms exchange neighbours so no two same-genre discs sit together, a spring pushes fresh discs forward, and anything shorter than the policy floor bar is dropped.", checks: ["No genre takes more than 40% of the top 10", "Low-rated items dropped, listed below"] },
   serving: { how: "The top 10 are packed into a crate in order, stamped with the real serving latency, and sent down the dispatch chute. Clicks travel the return pipe back to ingestion.", checks: ["p99 latency inside the 120 ms SLO", "Impressions + clicks feed the next training round"] },
 };

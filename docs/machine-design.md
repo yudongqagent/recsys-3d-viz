@@ -16,8 +16,11 @@ from the geometry alone, with no text.
 Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
 - A continuous conveyor belt runs the whole line, carrying the discs.
 - Above the line, a return pipe carries feedback tokens back to the start.
-- The trace is no longer an abstract orb: a highlighted batch of discs
-  travels the line and the camera follows it.
+- The trace is no longer an abstract orb: a highlighted 5-disc gold batch
+  (large, bright, with a glow trail) travels the line, the camera frames
+  the batch centre, and each disc visibly changes state — a feature tag
+  after the rack, a score tab after the Ranking stamp, then it settles
+  into a crate slot at Serving.
 
 ## Per-module design (form = function)
 
@@ -25,12 +28,13 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
 - **Form:** a wide funnel hopper on top of the line. Event tokens (small
   chips: green = like, red = dislike, blue = view) rain in from above and
   the funnel narrows them into one orderly stream onto the belt.
-- **Mechanism visible:** a grate/filter at the funnel neck. Misshapen
-  tokens bounce off the grate; good ones pass through.
+- **Mechanism visible:** a grate at the funnel neck checks every token as
+  it passes through. The real intake drops nothing (15 in, 15 out), so
+  there is no reject stream — the dedup arm sits parked.
 - **Open up:** the hopper's front panel swings open on a hinge to reveal
-  the grate and a dedup arm that flicks duplicate tokens aside.
-- **Viewer should conclude:** "many messy inputs go in, one clean stream
-  comes out; bad ones are filtered."
+  the grate and the parked dedup arm.
+- **Viewer should conclude:** "many messy inputs go in, one clean checked
+  stream comes out; nothing is dropped here."
 
 ### 2. Feature Store — the Parts Rack
 - **Form:** a tall warehouse rack with labeled bins (genre, recency,
@@ -48,25 +52,28 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
 - **Form:** three input pipes (CF / Content / Popular) pour candidate discs
   into a wide basin. A merge gate funnels them into one stream. A counter
   gauge reads the count dropping (48 → 33).
-- **Mechanism visible:** the three pipes carry visibly different discs
-  (CF: stamped "people like you", Content: genre-colored, Popular:
-  star-marked). An overflow chute drains the excess away.
-- **Open up:** the basin cover lifts to show the three pipes joining and
-  the overflow drain.
+- **Mechanism visible:** the three pipes dip into a basin with a visible
+  green merged-liquid pool; a merge gate at the front-bottom guides the
+  shortlist out as one stream, and an open overflow trough carries the
+  excess away into a drain box.
+- **Open up:** the basin cover lifts to show the pipes joining, the pool,
+  the merge gate with discs cycling down it, and the overflow trough.
 - **Viewer should conclude:** "three sources pour in, one shortlist comes
   out, the rest drains away."
 
 ### 4. Ranking — the Sorting Scale
 - **Form:** the belt passes under a scanning arch. A big analog gauge
-  needle swings to each disc's score; a stamp prints the score on the disc.
-  Past the arch, a sorter arm shoves low-scoring discs off the belt into
-  a reject bin; high scorers continue.
-- **Mechanism visible:** scanner arch + gauge + stamp + sorter arm +
-  reject bin. Inside the arch, the scoring formula is a physical balance
-  beam with three brass weights: 0.65 CF, 0.15 popularity, 0.20 quality.
+  needle swings to each disc's real score; a stamp prints the score on a
+  tag on the disc; past the arch the stream re-sorts itself — the best
+  discs speed ahead in the far lane. Ranking removes nothing (33 in,
+  33 out); the cut happens later, at Re-ranking.
+- **Mechanism visible:** scanner arch + gauge + stamp + score tabs +
+  speed/lane re-sort. Inside the arch, the scoring formula is a physical
+  balance beam with three brass weights: 0.65 CF, 0.15 popularity,
+  0.20 quality, lit by an interior light when the cover opens.
 - **Open up:** the arch cover opens to show the balance beam and weights.
-- **Viewer should conclude:** "every candidate is measured; low scores are
-  physically removed."
+- **Viewer should conclude:** "every candidate is measured and stamped;
+  the best pull ahead; nothing is removed here."
 
 ### 5. Re-ranking — the Arranging Carousel
 - **Form:** a rotating carousel with 10 slots. Discs arrive in ranked
@@ -74,7 +81,10 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
   same-genre discs sit adjacent (diversity). A freshness spring pushes
   newer discs forward. A policy floor bar (minimum-height bar) rejects
   discs below it.
-- **Mechanism visible:** carousel rotation, slot swaps, floor bar.
+- **Mechanism visible:** carousel rotation; a glowing arc spans each
+  swapping pair (a swap every ~3.5 s); the floor bar at the front rim with
+  a kicker paddle that visibly flicks short discs off down an open discard
+  chute (a drop roughly every ~5 s); a freshness spring pulses.
 - **Open up:** the carousel lid lifts to show the slots, swap arms and
   floor bar.
 - **Viewer should conclude:** "the order is rearranged for variety and
@@ -86,8 +96,10 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
   dispatch chute toward the viewer (the recommendations). A timer dial
   shows latency. The return pipe leaves from here back to Ingestion.
 - **Mechanism visible:** crate packing + stamp + dispatch chute + timer
-  dial + return pipe.
-- **Open up:** the crate lid opens to show the 10 discs packed in order.
+  dial + return pipe. A disc loops down the dispatch chute and a green
+  token loops up the return pipe, so both flows are seen in motion.
+- **Open up:** the crate lid opens AND the front wall folds down, so the
+  10 packed discs are visible; the stamp demo-presses on a 4 s cycle.
 - **Viewer should conclude:** "the finished ten are packed, stamped and
   shipped; clicks flow back to the start."
 
