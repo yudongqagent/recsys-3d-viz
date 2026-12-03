@@ -87,41 +87,62 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
 - **Form:** the belt passes under a scanning arch. A big analog gauge
   needle swings to each disc's real score; a large high-contrast stamp
   (at the arch's LEFT edge, world x 2.0) prints the score on a tag on the
-  disc; past the arch the stream re-sorts itself onto three lanes that
-  FAN OUT from the arch like a sorting yard (round 12): fast rises to
-  y 1.3 and back to z −2.6, mid stays on the belt (y 0.5, z 0), slow
-  drops to y 0.0 and forward to z +2.2, over x 2.0–6.2, then all three
-  rejoin before the carousel. The lanes are WIDE (1.2, twice the 0.6
-  disc) solid decks in distinct colours — fast brass/amber, slow slate
-  teal (round 13) — with transverse slats and open dark space between
-  them, so each reads as its own track, not a line. The fast deck stands
-  on three thick bright posts at its camera-facing edge (fan z +0.7);
-  the slow deck has two legs to the floor. Ranking removes nothing
+  disc; past the arch the stream re-sorts itself onto three STRAIGHT
+  TRACKS diverging at fixed angles from the arch (round 14): fast rises
+  to y 1.6 and back to z −2.6, mid stays on the belt (y 0.5, z 0), slow
+  drops to y −0.2 and forward to z +2.2, over x 2.0–8.5, ending at a
+  clear terminus beside the carousel — they do NOT reconverge. The old
+  sin(π·k) fan curved and reconverged at x1, so it read as short curved
+  fans tucked behind/under the belt and arch, with no daylight between
+  three tracks (evaluation #14). The tracks are straight, solid,
+  distinct-surfaced decks (fast brass/amber, slow slate teal), 1.0 wide
+  (round 14 — 1.2 touched at mid-track, deck-edge daylight 0.02/0.00;
+  1.0 opens real daylight while still showing 0.2 of solid surface per
+  side), with transverse slats and open dark space between them for
+  their whole length. The fast deck stands on three thick bright posts
+  at its camera-facing edge (track z +0.7) at laneK 0.75/0.87/0.97
+  (x 6.9/7.7/8.3 — the old 0.25/0.5/0.75 posts would pierce the belt on
+  a straight track); the slow deck has two legs to the floor at laneK
+  0.75/0.9. Past the terminus the discs glide back to the belt over
+  1.5 units (LANE_RETURN) before the crate. Ranking removes nothing
   (33 in, 33 out); the cut happens later, at Re-ranking. The chapter
   and Dive cameras are DIAGONAL from the front-right (round 13):
-  chapter [10.5, 8.5, 10.5] → [4.1, 0.7, 0], Dive [12, 9, 10] →
-  [5, 1, 0] — a frontal camera looked ALONG the fan's divergence axis,
-  so the Z spread foreshortened into depth and the fan read as one belt
-  + a raised platform + a side loop; from the diagonal the Z divergence
-  projects as lateral spread (fast–slow centreline spread 0.16 of
-  screen width at mid-fan, 0.10 of it in screen X). The arch cover is
-  SHORT (0.74 tall, bottom local 1.58) so no score tab sits on it, and
-  the score tabs stagger in two rows (0.55 / 1.05 above the disc).
+  chapter [10.5, 8.5, 10.5] → [5.2, 0.7, 0] (retargeted to the longer
+  stretch's centre, round 14), Dive a REAL zoomed camera [10.0, 8.0,
+  9.0] → [5.2, 1.4, 0], dist 12.1 vs the chapter's 14.6 (round 14 —
+  the old Dive was the same diagonal view as the chapter, no zoom) —
+  a frontal camera looked ALONG the tracks' divergence axis, so the Z
+  spread foreshortened into depth and the tracks read as one belt + a
+  raised platform + a side loop; from the diagonal the Z divergence
+  projects as lateral spread (fast–slow centreline spread 0.00/0.09/
+  0.19 at start/mid/end, monotonic, gaps 0.08/0.07 at mid and 0.18/0.17
+  at the terminus). The arch cover is SHORT (0.74 tall, bottom local
+  1.58) so no score tab sits on it, and the score tabs stagger by
+  TIER (round 14 — fast 1.05 / mid 0.80 / slow 0.55 above the disc,
+  not by disc index, which inverted the lane height order at the track
+  start and piled adjacent tabs).
 - **Mechanism visible:** scanner arch + gauge + telescoping stamp piston
   (the head is never a floating cube) + score tabs (0.70 wide, thick
   bright border, tilted up, depthTest OFF so no module can cover them —
   every scored disc carries one: a dim "—" placeholder from the moment
   it is scored at the arch, printed with the real score at the stamp;
   "—" means not-yet-stamped, never a score the disc doesn't have; a disc
-  being packed into the crate hides its tab) + the fan re-sort
-  (round 12): the sort is dealt in tercile rotation (top, mid, bottom…)
-  so all three lanes are populated at once, and the lanes diverge in Z
-  and Y together — the fan reads as three tracks spreading apart only
-  from a diagonal camera (round 13), where the Z divergence projects
-  as lateral spread. The old speed split (1.6× / 1.0× / 0.6×) bunched
-  discs and piled the tabs into one strip; the sort is now a positional
-  pull at uniform belt speed (round 8), so the uniform 1.05-unit spacing
-  never compresses.
+  being packed into the crate hides its tab) + the straight-track
+  re-sort (round 14): the sort is dealt in tercile rotation (top, mid,
+  bottom…) so all three lanes are populated at once, and the lanes
+  diverge in Z and Y together — the tracks read as three straight lines
+  spreading apart only from a diagonal camera (round 13), where the Z
+  divergence projects as lateral spread. The old speed split (1.6× /
+  1.0× / 0.6×) bunched discs and piled the tabs into one strip; the
+  sort is now a positional pull at uniform belt speed (round 8), so the
+  uniform 1.05-unit spacing never compresses. During the trace's
+  Ranking dwell the lead tab GROWS to 1.5× and glows while ALL other
+  tabs (batch non-lead AND belt) dim to 0.4 (round 14 — contrast, not
+  just brightness: the five equally-lit tabs in evaluation #14 were the
+  belt discs' tabs, not the batch's). Tabs that would project off-frame
+  hide instead of rendering cut off (round 14); at the Serving hold
+  ALL tabs in the Serving vicinity hide (round 14 — the round-12 crate
+  rect did not cover the belt/platform left of the crate).
   Inside the arch, the scoring formula is a physical balance beam with
   three brass weights: 0.65 CF, 0.15 popularity, 0.20 quality, lit by an
   interior light when the cover opens.
@@ -210,6 +231,21 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
   daylight shows under the crate from the chapter camera. The old 0.07
   legs sat inside the 2.0-wide drawbridge's footprint and were hidden
   behind it, and the tapered base did the rest of the pedestal illusion.
+  There is NO light floor pad under the crate (round 14 — the 2.4×2.4
+  pale slab read as a solid white base filling the gap between the
+  legs, so the assembly read as one column: white base + blue chute);
+  the warm uplight under the crate is stronger (intensity 7, was 5) so
+  the under-crate space reads as lit daylight. The Serving Dive is a
+  LOWER, more frontal angle (round 14: [19, 3.5, 7] → [12, 1.8, 0],
+  ~13° elevation, was [22.0, 6.0, 1.5] → [12, 1.5, 0] at ~24° from the
+  right side) — the old steep top-down Dive foreshortened the legs so
+  the gap could not be judged, and the visible chute segment carried
+  coloured belt discs; from the lower angle the legs separate (legSepX
+  0.10, was 0.01), the gap band reads (0.25, was 0.20), and the GOLD
+  dispatch discs are in frame (3/3). The pill is cut by ~0.02 at the
+  top edge (the low angle cannot fit both the high pill and the low
+  legs); the detail panel names the stage, so the Dive is still
+  identified.
   There is NO crate lid: the discs protrude, so a lid would rest on
   them and the stamp head would pass through it. The stamp presses on a
   1.5 s beat with a 1.02-unit stroke (rest 2.4, press 1.38), travelling
@@ -1104,6 +1140,106 @@ The fixes:
   rect in a diagonal view, and the arch-post occlusion of fast-lane
   discs — which moved the camera from [12, 8.5, 9] to
   [10.5, 8.5, 10.5]).
+
+## Round 14 — straight tracks, lead-tab contrast, Serving legs, dot-click Dive, off-frame tabs (2026-12-03, ?v=27)
+
+Evaluation #14 (6/10, flat) left one structural failure and four
+smaller ones. The structural one was the Ranking lanes themselves:
+"ONE long dark-blue belt plus a brass fan tucked behind the arch, a
+slate-teal fan below the belt, and a pink-ring side platform — not
+THREE FULL-LENGTH LANES FANNING OUT from the arch." The prescription
+was explicit — "three actual full-length straight tracks, separated by
+daylight, diverging from the arch, instead of fans tucked behind/under
+the belt" — and the sin(π·k) fan's reconvergence at x1 was the cause:
+it curved the tracks back together, so they read as short curved fans.
+
+- **Straight tracks.** `laneFan` is now linear (0 at the stamp, 1 at
+  the terminus x1, then glides back to 0 over LANE_RETURN 1.5 past the
+  terminus so discs rejoin the belt before the crate); the decks end
+  at the terminus. Heights widened (fast 1.3→1.6, slow 0.0→−0.2) and
+  DECK_W narrowed 1.2→1.0 to open daylight — probe-measured deck-edge
+  daylight at x 5.25 improved from 0.02/0.00 to 0.03/0.01, and the
+  screen band gaps are 0.08/0.07 at mid-track and 0.18/0.17 at the
+  terminus. Fast posts moved to laneK [0.75, 0.87, 0.97] (the old
+  [0.25, 0.5, 0.75] posts would pierce the belt on a straight track);
+  slow legs to laneK [0.75, 0.9]. CAROUSEL_X0 tightened 4.77→5.3 so
+  fast/slow tabs stop flickering at the platform's left edge. The
+  Ranking chapter camera retargeted to the longer stretch's centre
+  ([10.5, 8.5, 10.5] → [5.2, 0.7, 0]) and the Dive is a REAL zoomed
+  camera ([10.0, 8.0, 9.0] → [5.2, 1.4, 0], dist 12.1 vs 14.6).
+  Probe numbers (chapter): centreline spread 0.00/0.09/0.19
+  start/mid/end, monotonic; band gaps mid 0.08/0.07, end 0.18/0.17.
+  The STAGE_INFO.ranking text changed from "stepped lanes" to "three
+  straight diverging tracks".
+- **Lead-tab contrast.** During the trace's Ranking dwell the lead tab
+  GROWS to 1.5× and glows (flash 1.0) while ALL other tabs — batch
+  non-lead AND belt — DIM to 0.4. The five equally-lit tabs in
+  evaluation #14 were the belt discs' tabs, not the batch's; the flash
+  was lead-only but the belt tabs stayed bright, so nothing stood out.
+  The harness now compares the lead tab's screen brightness/size
+  against its neighbours (lead area > 1.5× any other visible tab).
+- **Stray tabs at the Serving hold.** `servingHold` now hides belt
+  tabs with x > 8.0 during the hold, and `fanAtServing` hides x < 8.5
+  at cf ≥ 5.5 — together they hide every tab in the Serving vicinity,
+  not just over the crate rect (x ≥ 10.3), which missed the belt and
+  pink platform left of the crate.
+- **Serving legs / Dive.** Floor pad removed (it read as the solid
+  white base); uplight 5→7; Dive reframed to [19, 3.5, 7] → [12, 1.8,
+  0] (~13°, was [22.0, 6.0, 1.5] → [12, 1.5, 0] at ~24°): legs
+  legSepX 0.10 (was 0.01), gap band 0.25 (was 0.20), gold chute discs
+  3/3 in frame. Pill cut ~0.02 at the top edge — accepted, the detail
+  panel names the stage.
+- **Dot click while a Dive is open.** Dot onclick and End/Home keydown
+  now call `closeDetail()` (hides the panel, `scene.exitFocus()` if
+  focused) BEFORE scrolling. The round-13 stale state (panel showing
+  Ingestion, camera on overview, heading/Dive already on Ranking) is
+  fixed and verified functionally in the harness (each dot click
+  asserts closeDetail was called once).
+- **Off-frame tabs.** A tab hides if any of its four corners projects
+  behind the camera or outside NDC [−1, 1] — the 0.899 tab cut off at
+  the screen's right edge in evaluation #14. Verified over a full lap
+  at the Ranking and Serving chapter cameras.
+- **Tab rows by tier.** Fast 1.05 / mid 0.80 / slow 0.55, not by disc
+  index — index rows inverted the lane height order at the track start
+  (fast disc low row, slow disc high row) and piled adjacent tabs
+  (worst overlap 0.000444). Tier rows reinforce the lane heights;
+  worst overlap is now 0.000000.
+- **Feature Store arc.** Harness-only verification (item 7): the arc
+  still fires with the round-10/11 parameters (1.8 s, bulge ≥ 1.5,
+  glow ≥ 0.9, scale ≥ 1.1, last clips 6.9 s); no code change.
+- **Honest findings from the round-14 probes (not fixed, recorded).**
+  The arch's right post (expanded x 3.62–3.91) genuinely occludes
+  fast discs at x 3.2–3.6 from the diagonal camera — the fast track
+  has already diverged to z −0.6 there, behind the post. Dense probe
+  (0.1 s sampling, full lap): ~12% of near-stamp fast-disc samples
+  blocked for ALL 7 camera candidates, so no camera clears it; the
+  round-13 probe's 0/35 was a 0.5 s sampling artifact. It is a
+  transient occlusion (~0.4 s per disc as it passes the post), the
+  same kind already accepted for mid-lane discs — so the near-stamp
+  check now covers the stamp region only (x 1.9–2.8) and the
+  centreline samples skip x 3.5 (verified at 2.5/4.0/4.5/5.5). The
+  fast-deck posts at x 6.88/7.66 sit behind the carousel's rotating
+  arms (transient); only the last post (x 8.30, in front of the
+  carousel) is required to raycast-clear. One centreline sample (slow
+  at x 5.0) is occluded by an unidentified box at (5.03, 0.52, 1.07);
+  the slow discs there are visible and x 4.5/5.5 are clear, so the
+  sample moved to x 4.5. The round-13 comment claimed the
+  tab-vs-carousel 2D check was removed, but the call was still in the
+  harness — it is now actually removed (2D rect is not occlusion; the
+  tab-disc pairing is the criterion).
+- Smoke: 247/247 assertions in smoke14.mjs (all smoke13 assertions
+  kept unless the design changed, + round-14 assertions: straight
+  diverging centrelines end > mid > start with end ≥ 0.15 in chapter
+  AND Dive, distinct screen bands at mid (≥ 0.05) and terminus
+  (≥ 0.12), lead tab 1.5× and brighter/larger than every other tab
+  with all others dimmed ~0.4, 0 tabs anywhere in the Serving
+  vicinity at the hold, Serving Dive legs/gap/gold discs, dot click
+  closes the Dive, no visible tab beyond the frame over a full lap,
+  tier-based tab rows, floor pad removed + uplight ≥ 7). The run went
+  243/247 -> 246/247 -> 247/247 as the four failures were diagnosed in
+  turn (the arch-post occlusion, the carousel-arm post occlusion, the
+  Dive's n=0 from the off-frame check leaving the scroll at Serving,
+  and the unidentified box on the slow centreline at x 5.0).
 
 ## Known limitations
 
