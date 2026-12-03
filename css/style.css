@@ -18,7 +18,7 @@ html, body { margin:0; padding:0; background:var(--bg); color:var(--text); font:
 .cap p { margin:10px 0 0; color:var(--muted); font-size:17px; }
 /* Dock: users, actions, dots — the only chrome */
 #dock { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(14px + env(safe-area-inset-bottom)); z-index:6; display:flex; flex-direction:column; align-items:center; gap:8px; width:min(96vw,680px); pointer-events:none; }
-#dock button, #dock i { pointer-events:auto; }
+#dock button { pointer-events:auto; }
 #users { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; }
 .chip { background:rgba(10,15,32,.72); border:1px solid var(--line); color:var(--text); border-radius:999px; padding:6px 12px; cursor:pointer; font-size:13px; backdrop-filter:blur(8px); }
 .chip.active { border-color:var(--accent); background:rgba(14,42,61,.85); }
@@ -27,8 +27,11 @@ html, body { margin:0; padding:0; background:var(--bg); color:var(--text); font:
 .btn.ghost { background:rgba(10,15,32,.72); color:var(--text); border:1px solid var(--line); backdrop-filter:blur(8px); }
 .btn:disabled { opacity:.55; cursor:default; }
 #dots { display:flex; gap:7px; }
-#dots i { box-sizing:content-box; width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,.28); cursor:pointer; padding:10px 8px; background-clip:content-box; }
-#dots i.on { background:var(--accent); transform:scale(1.35); }
+/* Real <button> dots (round 8) — the old <i> never appeared in the
+   accessibility tree. Reset the button chrome, then the same 7px visual
+   dot with a 27x23px hit target via padding + background-clip. */
+#dots button { box-sizing:content-box; width:7px; height:7px; border:0; border-radius:50%; background:rgba(255,255,255,.28); cursor:pointer; padding:10px 8px; background-clip:content-box; }
+#dots button.on { background:var(--accent); transform:scale(1.35); }
 #trace-progress { width:100%; height:3px; background:rgba(255,255,255,.12); border-radius:2px; overflow:hidden; }
 #trace-progress i { display:block; height:100%; width:0%; background:var(--accent); }
 /* Dive-in detail card */

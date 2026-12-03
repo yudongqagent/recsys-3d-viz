@@ -86,41 +86,47 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
 ### 4. Ranking — the Sorting Scale
 - **Form:** the belt passes under a scanning arch. A big analog gauge
   needle swings to each disc's real score; a large high-contrast stamp
-  prints the score on a tag on the disc; past the arch the stream re-sorts
-  itself onto STEPPED lanes — the best ride a raised rail bridge (1.15,
-  +0.65 above the belt, with tall supports), mid stays on the belt, the
-  slowest run in a DEEP side trough (lane heights 1.15 / 0.5 / 0.05,
-  beside the belt: the belt is solid, so a trough cannot run through it).
-  The lane stretch is SHORT (x 3.0–4.6, 1.6 units): the carousel
-  platform's left edge is at world x 5.62 and the fast-lane tabs sit
-  inside the platform past it, so the lanes end at 4.6 and the tab zone's
-  right edge (5.15) clears the platform. Tall emissive divider rails
-  separate the lanes — the fast/mid rail is 0.55 high (spanning the whole
-  fast–mid gap) with a continuous emissive strip (2.5) along the top edge,
-  the mid/slow rail is 0.35 (it sits in front of the mid discs, and a
-  taller rail would hide them) — so the rails read from the chapter
-  camera. The bridge is a thick 0.16 slab (top 1.15) with a bright
-  emissive front edge, and the trough has tall 0.16 glowing yellow lips
-  and a mid-grey floor — the round-3 rails (0.18, emissive 0.9) read as
-  thin bars and the trough vanished against the dark floor, so a browser
-  tester mistook the Candidate pipes for the lanes.
-  The chapter camera frames TIGHTLY on the short stretch (pos
-  [-1.0, 8.0, 13.0], target [3.8, 0.6, 0]) with the Re-ranking carousel
-  at the right edge, its screen rect clear of the lane span AND the tab
-  zone in full 2D. Ranking removes nothing (33 in, 33 out); the cut
-  happens later, at Re-ranking.
+  (at the arch's LEFT edge, world x 2.0) prints the score on a tag on the
+  disc; past the arch the stream re-sorts itself onto STEPPED lanes — the
+  best ride a raised rail bridge (1.15, +0.65 above the belt, with tall
+  supports), mid stays on the belt, the slowest run in a DEEP side trough
+  (lane heights 1.15 / 0.5 / 0.05, beside the belt: the belt is solid, so
+  a trough cannot run through it). The lane stretch runs x 2.0–5.1
+  (3.1 units, from the stamp to the carousel): the carousel platform's
+  left edge is at world x 5.62, and the tab hide zone is the platform
+  span widened by half a tab plus a margin (left 4.77, right 9.23), so no
+  tab ever draws over the rim. Tall emissive divider rails separate the
+  lanes — the fast/mid rail is 0.55 high (spanning the whole fast–mid
+  gap) with a continuous emissive strip (2.5) along the top edge, the
+  mid/slow rail is 0.35 (it sits in front of the mid discs, and a taller
+  rail would hide them) — so the rails read from the chapter camera. The
+  bridge is a thick 0.16 slab (top 1.15) with a bright emissive front
+  edge, and the trough has tall 0.16 glowing yellow lips and a mid-grey
+  floor — the round-3 rails (0.18, emissive 0.9) read as thin bars and
+  the trough vanished against the dark floor, so a browser tester mistook
+  the Candidate pipes for the lanes. The chapter camera frames TIGHTLY
+  on the stretch (pos [-1.0, 8.0, 13.0], target [3.55, 0.6, 0]) with the
+  Re-ranking carousel at the right edge, its screen rect clear of the
+  lane span AND the tab zone in full 2D. Ranking removes nothing (33 in,
+  33 out); the cut happens later, at Re-ranking.
 - **Mechanism visible:** scanner arch + gauge + telescoping stamp piston
-  (the head is never a floating cube) + LARGE score tabs (1.1 wide, thick
+  (the head is never a floating cube) + score tabs (0.70 wide, thick
   bright border, tilted up, depthTest OFF so no module can cover them —
   every scored disc carries one: a dim "—" placeholder from the moment
   it is scored at the arch, printed with the real score at the stamp;
-  "—" means not-yet-stamped, never a score the disc doesn't have) +
-  stepped-lane re-sort with a decisive speed split (1.6× / 1.0× / 0.6×).
-  Height separation reads from the front camera; a Z split foreshortens
-  to ~0.28 units on screen while discs are ~0.55 wide, so three Z lanes
-  collapse into one visible file. Inside the arch, the scoring formula
-  is a physical balance beam with three brass weights: 0.65 CF, 0.15
-  popularity, 0.20 quality, lit by an interior light when the cover opens.
+  "—" means not-yet-stamped, never a score the disc doesn't have; a disc
+  being packed into the crate hides its tab) + stepped-lane re-sort as a
+  POSITIONAL PULL (round 8): every disc rides at the same belt speed and
+  its display position is its slot plus a sine bump over the stretch —
+  the best rides up to +0.5 ahead mid-stretch, the slowest −0.5 behind,
+  returning to its slot at both ends — so the uniform 1.05-unit spacing
+  never compresses. The old speed split (1.6× / 1.0× / 0.6×) bunched
+  discs and piled the tabs into one strip. Height separation reads from
+  the front camera; a Z split foreshortens to ~0.28 units on screen while
+  discs are ~0.55 wide, so three Z lanes collapse into one visible file.
+  Inside the arch, the scoring formula is a physical balance beam with
+  three brass weights: 0.65 CF, 0.15 popularity, 0.20 quality, lit by an
+  interior light when the cover opens.
 - **Open up:** the arch cover opens to show the balance beam and weights.
 - **Viewer should conclude:** "every candidate is measured and stamped;
   the best pull ahead on a high rail, the slowest drop into a trough;
@@ -434,3 +440,96 @@ Report per-module pass/fail with what the viewer said, not just a score.
   including flights, tag mid-flight at the dwell midpoint, lead-only
   flash, ≥2 fully-opaque chute discs at every sample, Serving daylight
   gap, 8 dots in the DOM with a working click.
+
+## Round 8 (2026-12-03, ?v=21) — the tab pile was structural, not tuning
+- **The pile's real root cause was the belt spacing, not the tab width.**
+  Evaluation #8 showed the tabs as one continuous overlapping gold strip
+  in nearly every frame. The round-7 fixes (wider batch spacing, one-tab
+  flash) never touched the cause: the discs themselves bunched. Two
+  mechanisms did it. (1) The lane *speed split* (1.6×/1.0×/0.6×) let a
+  fast disc gain a full unit on a slow one across the stretch, and the
+  compression persisted for the whole lap. (2) The crate-lift shortcut:
+  a disc that loads at the crate re-entered at the back 0.55 s later,
+  while a disc that passed during shipping took 2.0 s to travel
+  crate → belt end — so loading discs gained ~1.3 units of phase per lap
+  over shipping-passing discs, bunching pairs to 0.22 and opening
+  2.3-unit gaps. Both are fixed structurally. The sort is now a
+  **positional pull, not a speed change**: every disc rides at uniform
+  belt speed and its display x is its slot plus a sine bump over the lane
+  stretch (best +0.5 ahead mid-stretch, slowest −0.5 behind, returning to
+  its slot at both ends), so the uniform 1.05-unit spacing never
+  compresses. And the crate re-entry is **phase-preserving**: a loading
+  disc stays hidden for the 0.5 s lift PLUS the 2.0 s crate → belt-end
+  travel time, so it re-enters at exactly the time a non-loading disc
+  would arrive there — every disc has the same 30.2 s lap time.
+- **Tabs narrower + wider rows + the loading tab hides.** Tabs are now
+  0.70 wide (was 0.75, 0.95, 1.1) in two staggered rows 0.55 / 1.3
+  (a 0.75 gap, was 0.55 / 1.0), so adjacent tabs sit at different heights
+  with real margin in screen space under perspective foreshortening, and
+  same-row tabs are two slots apart (2.09 units). The last hairline pile
+  was the *loading* disc: while it lifts into the crate its x freezes at
+  11.8 and its follower closes to ~0.55, so the two tabs touched at the
+  crate — a disc being packed now hides its tab (it returns on the next
+  lap at the arch). The hide zone is the carousel platform span widened
+  by half a tab plus a margin on each side (left 4.77, right 9.23; the
+  left margin is 0.5 because the lane tabs end only 0.5 from the
+  platform and their screen right edge touched the carousel's left edge
+  at 0.1 margin). The lane span is measured at the carousel's depth
+  (z 0): the slow lane sits at z 1.3 toward the camera, so projecting it
+  at its own z pushed its screen x into the carousel even though it runs
+  in front of the platform and is never hidden by it.
+- **Trace unity.** The pill/button desync was the CAPTION, not the pill:
+  the pill and the button were already set from the scene's `traceStage`
+  in the same statement (the harness proved 0 mismatches in round 7),
+  but the caption followed scroll (`getChapterFloat()`) and did not move
+  during a trace. Now the trace `onStage` callback sets the button AND
+  the caption, and `syncChrome` skips captions while tracing — one stage
+  variable, three surfaces, verified at every 0.25 s sample including
+  travels. The tag flight is the full 2.5 s dwell with a glow sprite
+  riding it, and the harness now projects the tag through the trace
+  camera at the dwell midpoint (in frame, glowing) instead of trusting
+  the animation state alone. The flash sprite is 1.2 (was 3.0, which
+  covered the whole tab band) and the tab NEVER scales during the flash
+  (the old 1.5× slam made the lead tab 1.65 wide and re-formed the pile).
+  On completion the batch STAYS settled in the open crate (the crate's
+  own front-row discs hide while it is settled) and the page scrolls to
+  Serving, so the ending is actually visible; scrolling away hides it.
+  Trace duration is 21 s (harness asserts 20–23 s; the tester's 12–15 s
+  reading was sampling error).
+- **Serving Dive legs + daylight.** The front-left camera put the legs on
+  the same sightline as the gantry posts (the leg–post vector is mostly
+  −z, and a front camera looks mostly −z), and the front-right camera did
+  the same for the other leg. The Dive is now a 3/4 view from the RIGHT
+  SIDE (pos [22, 6, 1.5], target [12, 1.5, 0]): from there the leg–post
+  vector is nearly parallel to the camera's right vector, so both legs
+  read clearly BETWEEN the posts. Legs are 0.18 thick bright steel; a
+  light floor pad and a warm uplight sit under the crate so the gap reads
+  as daylight, not shadow. Verified by projecting the leg midpoints
+  against per-post screen rects in the Dive.
+- **Dots are real buttons.** The round-7 note said the click was wired;
+  it was not verifiable, and the dots had no button references in the
+  accessibility tree. They are now real `<button>` elements (`type`,
+  `aria-label="Go to chapter N: <name>"`, onclick scrolls to `(i/7) *
+  max`), with the same 7 px visual dot and 27×23 px hit target
+  (`box-sizing:content-box` + `background-clip:content-box` + `border: 0`
+  on `#dots button`). The harness now runs the ACTUAL dot-creation loop
+  from app.js in a vm sandbox and invokes each dot's onclick, asserting
+  `scrollTo` is called with `(i/7) * max` for i = 0..7.
+- **Harness rebuilt.** `/tmp` was wiped mid-round, taking the whole
+  smoke harness with it. It was rebuilt from the recorded phase specs
+  (real three r160 + faked WebGLRenderer + resolve hook + DOM stubs +
+  controlled clock + rAF pump) and is now also saved in the workspace at
+  `goals/recsys-3d-visualization-site/hidden_files/smoke8/` so the next
+  wipe does not lose it. Two rebuilt-check corrections, both from reading
+  the code rather than guessing: the exchange-clearance check is a
+  REST-only property (when the module opens, the ring lid lifts above the
+  exchange discs, so the clearance legitimately goes negative — Phase 1
+  checks it closed), and the feedback loop intentionally reads only from
+  the overview (it fades out past chapterFloat 0.7 so it never crosses a
+  stage pill) — Phase 4 now checks the loop at the overview and the
+  cards at chapter 7.
+- Smoke: 142/142 assertions in smoke8.mjs (rebuilt), plus a 360-sample
+  tab-overlap stress (Ranking chapter + Dive, every 0.5 s for 180 s): 0
+  overlapping pairs. The tab pile is gone by construction (uniform
+  spacing + 0.70 tabs + 0.75 row gap + loading tab hidden), not by
+  sampling luck.

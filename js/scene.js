@@ -33,7 +33,7 @@ const CHAPTERS = [
   { pos: [-12, 6.8, 12], tgt: [-12, 0.5, 0] },
   { pos: [-7.2, 6.8, 12], tgt: [-7.2, 0.5, 0] },
   { pos: [-2.4, 6.8, 12], tgt: [-2.4, 0.5, 0] },
-  // Ranking chapter is reframed to centre the lane stretch (x 3.0–4.6),
+  // Ranking chapter is reframed to centre the lane stretch (x 2.0–5.1),
   // not just the arch: pulled back, shifted left and raised, so the
   // Re-ranking carousel (x 7.2) sits right of centre and shrinks instead
   // of covering the middle/right of the lanes. (Round 5: the old
@@ -52,7 +52,9 @@ const CHAPTERS = [
   // left alone did NOT move the carousel (camera and look direction
   // rotate together); the separation comes from the shorter lanes plus
   // the tighter framing.
-  { pos: [-1.0, 8.0, 13.0], tgt: [3.8, 0.6, 0] },
+  // Round 8: the lanes run 2.0–5.1 (centre 3.55) from the stamp to the
+  // carousel — the target follows the lane centre.
+  { pos: [-1.0, 8.0, 13.0], tgt: [3.55, 0.6, 0] },
   // Re-ranking: raised target so the bin, the full chute and the plinth
   // sit above the caption band (round 6: the old target y 0.5 put the bin
   // plinth bottom at screen y 0.78, inside the caption text).
@@ -181,12 +183,48 @@ export function createStoryScene(container, callbacks = {}) {
   };
   const crane = { x: 0.35, arm: 0, tagHeld: false, bin: 0, tagColor: 0x34d399, dipping: false };
   const serving = { fill: 0, state: "filling", stampT: 0, shipT: 0, stamped: false };
+  // The trace batch stays settled in the crate after a completed trace
+  // (round 8) instead of vanishing: it occupies the front-row crate
+  // slots, so the crate's own front-row discs hide while it is settled.
+  let settledBatch = false;
   function servingLoad() { if (serving.state === "filling") serving.fill = Math.min(10, serving.fill + 1); }
 
   const nodeMeshes = [];
 
   // ---- The conveyor belt (one segment per module, so clicks map to modules) ----
   const BELT = { x0: -13.6, x1: 13.6, top: 0.45, speed: 0.9 };
+  // Sorting-lane geometry (shared by updateDiscs and the Ranking module
+  // block — one source of truth, so the discs' lane logic and the lane
+  // structures can never drift apart). Round 8: the lanes run from the
+  // stamp (x 2.0, at the arch's left edge) to x 5.1, clear of the
+  // carousel platform (left edge 5.75) — a 3.1-unit run, twice the old
+  // 1.6. `amp` is the sort's positional pull: the best disc rides up to
+  // +0.5 ahead of its slot mid-stretch, the slowest −0.5 behind, and
+  // both return to their slot at the lane end (a sine bump, 0 at both
+  // ends) — so the stream re-sorts WITHOUT changing any disc's base
+  // speed, and the uniform 1.05-unit spacing never compresses. The old
+  // speed split (1.6x/1.0x/0.6x) bunched the discs — a fast disc gained
+  // a full unit on a slow one and the bunching persisted for the whole
+  // lap, which is what piled the 1.1-wide tabs into one strip.
+  const LANES = { x0: 2.0, x1: 5.1, y: [1.15, 0.5, 0.05], z: [-0.55, 0, 1.3], amp: [0.5, 0, -0.5] };
+  // Score-tab width (round 8: 0.70, was 0.75, 0.95, 1.1): the tabs must
+  // be narrower than the 1.05-unit disc spacing with real margin, or
+  // adjacent tabs touch in screen space wherever perspective foreshortens
+  // the belt (the Dive showed hairline corner touches at 0.95 and 0.75).
+  const TAB_W = 0.70;
+  // The carousel platform spans x 5.75–8.65: belt discs pass UNDER it,
+  // so their score tabs are hidden while inside the machine (the
+  // carousel has its own display) and reappear on exit. Tabs are
+  // depthTest-off, so without this they would draw OVER the platform
+  // rim and read as crossing it. The hide zone is the platform span
+  // widened by half a tab plus a margin on each side: a tab whose
+  // CENTRE is just past the platform still has its leading edge over
+  // the rim — round 8's Dive caught a tab at x 8.79 (past the old 8.78
+  // edge) drawing over the platform's right edge. The LEFT margin is
+  // larger (0.5): the lane tabs end at x 5.1, only 0.5 from the platform,
+  // and in the chapter view their screen right edge touched the
+  // carousel's left edge at 0.1 margin.
+  const CAROUSEL_X0 = 5.62 - TAB_W / 2 - 0.5, CAROUSEL_X1 = 8.78 + TAB_W / 2 + 0.1;
   const beltMat = std(0x1a2242, { metal: 0.3, rough: 0.6 });
   const steelMat = std(0x8fa3c7, { metal: 0.7, rough: 0.35 });
   const darkMat = std(0x121830, { metal: 0.4, rough: 0.5 });
@@ -216,6 +254,23 @@ export function createStoryScene(container, callbacks = {}) {
   }
 
   // ---- The goods: movie discs riding the belt ----
+  // Score-tab drawing helpers (function declarations — hoisted, so the
+  // disc-creation loop below can call them before their source position).
+  // Tab canvas is 100x48 (aspect 2.08; the 0.70x0.36 plane is 1.94, so
+  // the texture stretches ~7% horizontally — imperceptible at this size,
+  // and it keeps the "0.955" text at a legible 28px).
+  function tabFrame(gg) {
+    gg.fillStyle = "rgba(8,12,26,0.95)"; gg.fillRect(0, 0, 100, 48);
+    gg.strokeStyle = "#fbbf24"; gg.lineWidth = 6; gg.strokeRect(3, 3, 94, 42);
+  }
+  function tabScoreText(gg, text) {
+    gg.fillStyle = "#fbbf24"; gg.font = "700 28px system-ui, sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
+    gg.fillText(text, 50, 25);
+  }
+  // The "—" placeholder as a THICK BAR, not a text glyph: the em-dash
+  // rendered as an empty gold-outlined box at chapter distance (round 8)
+  // — a solid bar reads unambiguously as "not yet stamped".
+  function tabDash(gg) { gg.fillStyle = "#fbbf24"; gg.fillRect(32, 20, 36, 8); }
   const DISC_COLORS = [0x38bdf8, 0xa78bfa, 0x34d399, 0xfbbf24, 0xf472b6, 0xfb7185, 0x7dd3fc, 0xfda4af];
   const TAG_COLORS = [0x34d399, 0xfbbf24, 0x38bdf8];
   const discs = [];
@@ -225,23 +280,25 @@ export function createStoryScene(container, callbacks = {}) {
     m.castShadow = true; g.add(m);
     const tag = bx(0.17, 0.07, 0.17, std(TAG_COLORS[i % 3], { em: TAG_COLORS[i % 3], emi: 0.5 }));
     tag.position.y = 0.08; tag.visible = false; g.add(tag);
-    // Score tab: rides clearly ABOVE the disc (y 0.55, tilted up toward
-    // the camera) with depthTest OFF, like the pills — no module
-    // (carousel, arch, crate) can ever cover it. The plane is LARGE
-    // (1.1 wide) with a thick bright border. Round 7: clipped/piled
-    // tabs were the single biggest remaining flaw, and discs left of
-    // the arch had no tab at all — so every disc now shows a dim "—"
-    // placeholder from the moment it is scored (x 1.8), and the stamp
-    // overwrites it with the real score at x 3.9. Honest: "—" means
-    // not-yet-stamped, never a score the disc doesn't have.
-    const tabTex = dynTex(128, 48, (gg) => {
-      gg.fillStyle = "rgba(8,12,26,0.95)"; gg.fillRect(0, 0, 128, 48);
-      gg.strokeStyle = "#fbbf24"; gg.lineWidth = 6; gg.strokeRect(3, 3, 122, 42);
-      gg.fillStyle = "#fbbf24"; gg.font = "700 34px system-ui, sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
-      gg.fillText("—", 64, 25);
-    });
-    const tab = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.4), new THREE.MeshBasicMaterial({ map: tabTex.tex, transparent: true, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
-    tab.position.set(0, 0.55, 0); tab.rotation.x = -0.5; tab.visible = false; g.add(tab);
+    // Score tab: rides clearly ABOVE the disc, tilted up toward the
+    // camera, depthTest OFF like the pills — no module (carousel, arch,
+    // crate) can ever cover it. Round 8: the plane is 0.70 wide (was
+    // 0.75, 0.95, 1.1 before that) — a full 0.35 narrower than the
+    // 1.05-unit disc spacing — and the tabs STAGGER in two rows (even
+    // discs at y 0.55, odd discs at y 1.3, a 0.75 gap), so even where the
+    // sort's positional pull compresses neighbouring discs' display
+    // spacing, adjacent tabs sit at different heights and can never pile
+    // into a strip, and the wide row gap keeps them apart in screen space
+    // under perspective foreshortening too. Same-row tabs are two slots
+    // apart (2.09 units) and their display spacing never drops below
+    // ~1.5 — the pile is impossible by construction, not by tuning.
+    // Every disc shows a dim "—" placeholder from the moment it is
+    // scored (x 1.8), and the stamp overwrites it with the real score
+    // at x 2.0. Honest: "—" means not-yet-stamped, never a score the
+    // disc doesn't have.
+    const tabTex = dynTex(100, 48, (gg) => { tabFrame(gg); tabDash(gg); });
+    const tab = new THREE.Mesh(new THREE.PlaneGeometry(TAB_W, 0.36), new THREE.MeshBasicMaterial({ map: tabTex.tex, transparent: true, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+    tab.position.set(0, i % 2 === 0 ? 0.55 : 1.3, 0); tab.rotation.x = -0.5; tab.visible = false; g.add(tab);
     const x = BELT.x0 + (i / 26) * (BELT.x1 - BELT.x0);
     g.position.set(x, 0.5, 0);
     scene.add(g); nodeMeshes.push(m);
@@ -254,7 +311,7 @@ export function createStoryScene(container, callbacks = {}) {
     if (x >= 1.8) {
       const d0 = discs[discs.length - 1];
       d0.scored = true; d0.score = S.scores[i % S.scores.length]; d0.tab.visible = true;
-      if (x >= 3.9) { drawScoreTab(d0); d0.tab.material.opacity = 1; }
+      if (x >= 2.0) { drawScoreTab(d0); d0.tab.material.opacity = 1; }
       else d0.tab.material.opacity = 0.55;
     }
   }
@@ -269,22 +326,12 @@ export function createStoryScene(container, callbacks = {}) {
     return score >= hi ? 0 : score >= lo ? 1 : 2;
   }
   function drawScoreTab(d) {
-    d.tabTex.redraw((gg) => {
-      gg.fillStyle = "rgba(8,12,26,0.95)"; gg.fillRect(0, 0, 128, 48);
-      gg.strokeStyle = "#fbbf24"; gg.lineWidth = 6; gg.strokeRect(3, 3, 122, 42);
-      gg.fillStyle = "#fbbf24"; gg.font = "700 34px system-ui, sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
-      gg.fillText(d.score.toFixed(3), 64, 25);
-    });
+    d.tabTex.redraw((gg) => { tabFrame(gg); tabScoreText(gg, d.score.toFixed(3)); });
   }
   // Redraw the honest "—" placeholder (not yet stamped) so a recycled
   // disc never shows a stale score from its previous lap.
   function drawBlankTab(d) {
-    d.tabTex.redraw((gg) => {
-      gg.fillStyle = "rgba(8,12,26,0.95)"; gg.fillRect(0, 0, 128, 48);
-      gg.strokeStyle = "#fbbf24"; gg.lineWidth = 6; gg.strokeRect(3, 3, 122, 42);
-      gg.fillStyle = "#fbbf24"; gg.font = "700 34px system-ui, sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
-      gg.fillText("—", 64, 25);
-    });
+    d.tabTex.redraw((gg) => { tabFrame(gg); tabDash(gg); });
   }
 
   function updateDiscs(dt) {
@@ -303,40 +350,57 @@ export function createStoryScene(container, callbacks = {}) {
         d.loadT += dt / 0.5;
         const k = Math.min(1, d.loadT);
         d.g.position.set(11.8 + k * 0.2, 0.55 + Math.sin(k * Math.PI) * 0.85 + k * 0.4, 0);
-        if (k >= 1) { d.g.visible = false; d.hiddenT = 0.05; servingLoad(); }
+        // The score tab goes away as the disc is packed: while it lifts,
+        // its x is frozen at the crate and the follower closes to ~0.55,
+        // so the two tabs (different rows) touch in screen space at the
+        // crate — the last hairline pile. A disc being packed has no
+        // score to show; its tab returns on the next lap at the arch.
+        d.tab.visible = false;
+        if (k >= 1) {
+          d.g.visible = false;
+          // Phase-preserving re-entry: a loading disc is off the belt
+          // for the 0.5 s lift PLUS the time a non-loading disc takes to
+          // travel crate -> belt end (1.8 units at 0.9 = 2.0 s), so it
+          // re-enters at the back at exactly the time a non-loading disc
+          // would arrive there. Every disc then has the same 30.2 s lap
+          // time, so the uniform 1.05-unit spacing can never compress.
+          // The old 0.05 s hid let loading discs gain ~1.3 units of
+          // phase per lap over discs that passed during shipping, which
+          // bunched pairs to 0.22 and opened 2.3-unit gaps — and bunched
+          // tabs pile no matter how narrow the tabs are.
+          d.hiddenT = (BELT.x1 - 11.8) / BELT.speed - 0.5;
+          servingLoad();
+        }
         continue;
       }
       const prevX = d.x;
       const tier = d.scored ? scoreTier(d.score) : 1;
-      // After the arch the stream re-sorts by score tercile — STEPPED lanes:
-      // the best ride a raised rail (1.15, +0.65 above the belt), mid stays
-      // on the belt (0.5), the slowest run in a DEEP side trough (0.05,
-      // −0.45 below the belt). Height separation is decisive at a glance
-      // from the front camera, where a Z split foreshortens to nothing.
-      // Speeds split too (1.6x / 1.0x / 0.6x) so the best visibly pull
-      // ahead. The lane stretch is x 3.0–4.6 (1.6 units): short, because
-      // the carousel platform's left edge is at world x 5.62 and the
-      // fast-lane tabs would sit inside the platform past it — the lanes
-      // end at 4.6 so the tab zone (right edge 5.15) clears the platform.
-      // Discs rejoin the belt before the carousel and are back on it
-      // before the crate lift at 11.8. The slow speed is 0.6x (was 0.45x):
-      // a tier-2 disc takes 3.0s to cross the stretch, tier-2 discs
-      // arrive every ~3.5s, so at most one is in the trough at a time —
-      // no pile-up.
-      const inLanes = d.scored && d.x > 3.0 && d.x < 4.6;
-      const speed = BELT.speed * (inLanes ? [1.6, 1.0, 0.6][tier] : 1);
-      d.x += speed * dt;
+      // The sort is a POSITIONAL PULL, not a speed change: every disc
+      // rides at the same base belt speed, so the uniform 1.05-unit
+      // spacing never compresses. Inside the lane stretch a disc's
+      // DISPLAY position is its slot plus a sine bump — the best rides
+      // up to +0.5 ahead of its slot mid-stretch, the slowest −0.5
+      // behind — and the bump returns to 0 at both ends, so the disc
+      // rejoins its slot exactly. The old speed split (1.6x/1.0x/0.6x)
+      // let a fast disc gain a full unit on a slow one and the bunching
+      // persisted for the whole lap, which is what piled the tabs into
+      // one strip. The sort still reads: the best visibly pulls ahead
+      // in the raised lane while the slowest drops behind in the trough.
+      const inLanes = d.scored && d.x > LANES.x0 && d.x < LANES.x1;
+      d.x += BELT.speed * dt;
+      const laneK = Math.max(0, Math.min(1, (d.x - LANES.x0) / (LANES.x1 - LANES.x0)));
+      const laneOffset = LANES.amp[tier] * Math.sin(Math.PI * laneK);
       // Score advance: a new disc entering the scanning arch gets the next real score.
       // The tab appears HERE as a dim "—" placeholder (not yet stamped) so
       // every scored disc carries a tab from the arch onward — discs left
       // of the arch are unscored and honestly tab-less.
       if (prevX < 1.8 && d.x >= 1.8) { S.scoreIdx = (S.scoreIdx + 1) % S.scores.length; d.scored = true; d.score = S.scores[S.scoreIdx]; d.tab.visible = true; d.tab.material.opacity = 0.55; }
       if (Math.abs(d.x - 2.4) < 0.6) archActive = true;
-      if (Math.abs(d.x - 3.9) < 0.3) stampActive = true;
+      if (Math.abs(d.x - 2.0) < 0.3) stampActive = true;
       // Stamp: the score tab is printed (redrawn with the fresh score) at
       // full opacity on the disc as it passes the stamp — every scored
       // disc carries one, and the stamp visibly puts tabs on discs.
-      if (prevX < 3.9 && d.x >= 3.9 && d.scored) { drawScoreTab(d); d.tab.visible = true; d.tab.material.opacity = 1; }
+      if (prevX < 2.0 && d.x >= 2.0 && d.scored) { drawScoreTab(d); d.tab.visible = true; d.tab.material.opacity = 1; }
       // Feature Store: the crane tags the disc only while it is dipping at the belt.
       if (prevX < -7.2 && d.x >= -7.2 && !d.tagged && crane.dipping) {
         d.tagged = true;
@@ -350,12 +414,20 @@ export function createStoryScene(container, callbacks = {}) {
       // mid on the belt (y 0.5, z 0), slow in the deep side trough (y 0.05, z +1.3).
       // The trough sits beside the belt — the belt is solid, so a -0.2 lane
       // cannot run through it. Both axes lerp so discs glide onto their lane.
-      const laneY = inLanes ? [1.15, 0.5, 0.05][tier] : 0.5;
-      const laneZ = inLanes ? [-0.55, 0, 1.3][tier] : 0;
+      // The display x is the slot PLUS the sort's positional pull
+      // (laneOffset); the logical x (triggers, recycling) is the slot.
+      const laneY = inLanes ? LANES.y[tier] : 0.5;
+      const laneZ = inLanes ? LANES.z[tier] : 0;
       const lk = 1 - Math.pow(0.001, dt);
       d.g.position.z += (laneZ - d.g.position.z) * lk;
       d.g.position.y += (laneY - d.g.position.y) * lk;
-      d.g.position.set(d.x, d.g.position.y, d.g.position.z);
+      d.g.position.set(d.x + laneOffset, d.g.position.y, d.g.position.z);
+      // Tab visibility, one rule for every path (spawn, arch, stamp,
+      // recycle): a scored disc shows its tab everywhere EXCEPT inside
+      // the carousel, where the disc is under the platform and the tab
+      // would draw over the rim. The tab's opacity (dim "—" vs printed
+      // score) is still set by the arch/stamp triggers above.
+      d.tab.visible = d.scored && !(d.x > CAROUSEL_X0 && d.x < CAROUSEL_X1);
       // Clicking a disc dives into the module it is passing through.
       let nearest = STAGES[0];
       for (const s of STAGES) if (Math.abs(d.x - s.x) < Math.abs(d.x - nearest.x)) nearest = s;
@@ -887,9 +959,13 @@ export function createStoryScene(container, callbacks = {}) {
     // Stamp: presses down on each disc as it passes. The piston is a
     // telescoping rod: it always spans from the bar down to the stamp head,
     // so the head never reads as a cube floating in mid-air.
-    const stampBar = bx(0.8, 0.1, 0.1, steelMat); stampBar.position.set(1.5, 2.1, 0); m.group.add(stampBar);
-    const stampPiston = cy(0.08, 0.08, 0.5, steelMat, 10); stampPiston.position.set(1.5, 2.3, 0); m.group.add(stampPiston);
-    const stampHead = bx(0.42, 0.3, 0.42, accent); stampHead.position.set(1.5, 1.35, 0); m.group.add(stampHead);
+    // Round 8: the stamp sits at the arch's LEFT edge (local −0.4, world
+    // 2.0) instead of its right (world 3.9), so the lanes start the
+    // moment the score is printed and run 3.1 units to the carousel
+    // instead of 1.6. It still hangs from the arch beam.
+    const stampBar = bx(0.8, 0.1, 0.1, steelMat); stampBar.position.set(-0.4, 2.1, 0); m.group.add(stampBar);
+    const stampPiston = cy(0.08, 0.08, 0.5, steelMat, 10); stampPiston.position.set(-0.4, 2.3, 0); m.group.add(stampPiston);
+    const stampHead = bx(0.42, 0.3, 0.42, accent); stampHead.position.set(-0.4, 1.35, 0); m.group.add(stampHead);
     m.update = (dt, t) => {
       void t;
       coverPivot.rotation.x = -m.openK * 1.9;
@@ -909,24 +985,16 @@ export function createStoryScene(container, callbacks = {}) {
     };
     // Stepped-lane structures (scene-level, not in the module group: the
     // group lifts/scales when the chapter expands, the belt must not).
-    // They span x 3.0–4.6 ONLY. The old 6.6-long run (x 4.2–10.8) crossed
-    // the carousel platform at x=7.2, so the platform hid the middle of
-    // the lanes from every camera (round 6); round 7 first tried
-    // x 3.0–6.0, but the platform's left edge is at world x 5.62 and the
-    // fast-lane tabs (world y 1.7) sit INSIDE the platform's volume past
-    // it — the "0.85…" clipping the tester saw. So the lanes end at 4.6:
-    // the tab zone's right edge (4.6 + 0.55 tab half-width = 5.15) clears
-    // the platform edge by ~0.5 world units, and the discs glide back to
-    // the belt (y 0.5) well before the platform. The sort is told on the
-    // arch→carousel stretch; past the carousel the discs ride the belt.
-    // Round 7: the stretch is SHORT but the height separation is
-    // DECISIVE — fast 1.15 / mid 0.5 / slow 0.05, gaps of 0.65 and 0.45
-    // world units, so the three levels read at a glance from the chapter
-    // camera. The fast/mid divider rail is TALL (0.55, spanning the whole
-    // fast–mid gap) with its glowing strip at the top of the gap; the
-    // mid/slow rail stays 0.35 — it sits in FRONT of the mid discs
+    // They span LANES.x0–x1 (2.0–5.1). The old 1.6-long run (x 3.0–4.6)
+    // was too short to read as a sort and too close to the carousel;
+    // the lanes now start at the stamp and run the full free stretch to
+    // the carousel platform (left edge 5.75), so the tab zone's right
+    // edge (5.1 + 0.48 tab half-width = 5.58) clears the platform.
+    // Round 8: the fast/mid divider rail is TALL (0.55, spanning the
+    // whole fast–mid gap) with its glowing strip at the top of the gap;
+    // the mid/slow rail stays 0.35 — it sits in FRONT of the mid discs
     // (z 0.65), and a taller rail would hide them.
-    const LANE_X0 = 3.0, LANE_X1 = 4.6, LANE_CX = (LANE_X0 + LANE_X1) / 2, LANE_LEN = LANE_X1 - LANE_X0;
+    const LANE_X0 = LANES.x0, LANE_X1 = LANES.x1, LANE_CX = (LANES.x0 + LANES.x1) / 2, LANE_LEN = LANES.x1 - LANES.x0;
     const dividerRails = [];
     const railStrips = [];
     for (const { z: lz, h: rh, cy: rcy, sy: rsy } of [
@@ -964,6 +1032,7 @@ export function createStoryScene(container, callbacks = {}) {
       tabWidth: discs[0].tab.geometry.parameters.width,
       tabDepthTest: discs[0].tab.material.depthTest,
       tabY: discs[0].tab.position.y,
+      tabRowYs: [discs[0].tab.position.y, discs[1].tab.position.y],
       fastRailTopY: fastRail.position.y + 0.08,
       troughFloorTopY: troughFloor.position.y + 0.03,
       dividerHeightFast: dividerRails[0].geometry.parameters.height,
@@ -973,8 +1042,10 @@ export function createStoryScene(container, callbacks = {}) {
       bridgeSlabThickness: fastRail.geometry.parameters.height,
       bridgeEdgeEmissive: bridgeEdge.material.emissiveIntensity,
       troughLipHeight: 0.16,
-      laneYs: [1.15, 0.5, 0.05], laneZs: [-0.55, 0, 1.3],
+      laneYs: LANES.y, laneZs: LANES.z, laneAmp: LANES.amp,
       laneX0: LANE_X0, laneX1: LANE_X1,
+      carouselX0: CAROUSEL_X0, carouselX1: CAROUSEL_X1,
+      stampWorldX: 2.0,
     });
     finishModule(m);
   }
@@ -1333,10 +1404,20 @@ export function createStoryScene(container, callbacks = {}) {
     // 2.0-wide drawbridge's footprint and were hidden behind it; the
     // tapered base did the rest of the pedestal illusion.
     m.base.scale.set(0.75, 0.5, 0.75);
-    const legMat = std(0xc7d3ea, { metal: 0.6, rough: 0.3, em: 0xc7d3ea, emi: 0.25 });
+    // Round 8: the legs are THICKER (0.18, was 0.12) and BRIGHTER
+    // (pale steel, emissive 0.5) — the old 0.12 legs vanished behind the
+    // thick black gantry posts in the Dive close-up.
+    const legMat = std(0xe2e8f0, { metal: 0.6, rough: 0.3, em: 0xe2e8f0, emi: 0.5 });
     for (const [lx, lz] of [[-0.95, -0.55], [0.95, -0.55], [-0.95, 0.55], [0.95, 0.55]]) {
-      const leg = bx(0.12, 1.85, 0.12, legMat); leg.position.set(lx, -0.425, lz); m.group.add(leg);
+      const leg = bx(0.18, 1.85, 0.18, legMat); leg.position.set(lx, -0.425, lz); m.group.add(leg);
     }
+    // Light floor pad + warm uplight under the crate (round 8): the gap
+    // under the crate read as dark shadow in Dive — the ground plate is
+    // dark and nothing lights the under-crate space. A pale stone pad
+    // and an uplight make the gap read as daylight, not shadow.
+    const floorPad = bx(2.4, 0.06, 2.4, std(0xe2e8f0, { metal: 0.1, rough: 0.5, em: 0xe2e8f0, emi: 0.4 }));
+    floorPad.position.y = -1.32; floorPad.receiveShadow = true; m.group.add(floorPad);
+    const underLight = new THREE.PointLight(0xfff3c4, 5, 4); underLight.position.set(0, -0.9, 0); m.group.add(underLight);
     // TALL frame (4.0): the stamp head rests at y=2.4 and presses a full
     // 1.02 units down onto the top disc — the old 3.2 frame capped the
     // stroke at 0.3, so the press was never seen.
@@ -1441,7 +1522,9 @@ export function createStoryScene(container, callbacks = {}) {
     const returnToken = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), returnTokenMat);
     m.group.add(returnToken);
     m.update = (dt, t) => {
-      crateDiscs.forEach((cd, i) => { cd.visible = i < serving.fill; });
+      // The settled trace batch occupies the front-row crate slots, so
+      // the crate's own front-row discs hide while it is settled (round 8).
+      crateDiscs.forEach((cd, i) => { cd.visible = i < serving.fill && !(settledBatch && i < 5); });
       // Chute discs slide CONTINUOUSLY and SLOWLY: full slide 2.5 s, then
       // a quick fade at the very bottom — no static hold, no fade
       // mid-chute, so a 15 s watch always catches one moving. Round 7:
@@ -1517,7 +1600,10 @@ export function createStoryScene(container, callbacks = {}) {
       chuteWidth: chute.geometry.parameters.width,
       riserWidth: riser.geometry.parameters.width, riserIsShelf: riser.geometry.parameters.height <= 0.1,
       baseScaleX: m.base.scale.x, baseScaleY: m.base.scale.y, crateLegs: true,
-      legX: 0.95, legThickness: 0.12, legBottomY: -1.35, legTopY: 0.5,
+      legX: 0.95, legZ: 0.55, legThickness: 0.18, legBottomY: -1.35, legTopY: 0.5,
+      floorPadLight: floorPad.material.color.getHex() === 0xe2e8f0 && floorPad.material.emissiveIntensity >= 0.4,
+      underLight: true, underLightIntensity: underLight.intensity,
+      gantryPostX: 1.15, gantryPostZ: 1.15, gantryPostTopY: 3.0, gantryPostBottomY: -1.0,
       // Module-local corners for the harness's screen-space daylight-gap
       // check: the drawbridge panel (hinge edge + tip edge, pivot at
       // (0, 0.55, 0.56), rotation.x 1.75) and the chute top surface
@@ -1540,30 +1626,32 @@ export function createStoryScene(container, callbacks = {}) {
     const d = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.1, 24), std(0xfbbf24, { em: 0xf59e0b, emi: 1.6, rough: 0.3 }));
     d.castShadow = true; d.visible = false; scene.add(d);
     // State changes along the line: a feature tag after the rack, a score
-    // tab after the Ranking stamp — both ride on the disc. BIG: the tag is
-    // 0.7 (was 0.5) with emissive 1.5, and the tab 1.1 wide, so the
-    // clip/stamp actions read from the trace camera instead of as tiny
-    // squares. Round 7: the tag flight is 2.0 s (was 1.5 s) so it is
-    // mid-flight at the dwell midpoint — catchable in a 1 s-sampled watch.
-    const bTag = bx(0.7, 0.1, 0.7, std(TAG_COLORS[i % 3], { em: TAG_COLORS[i % 3], emi: 1.5 }));
+    // tab after the Ranking stamp — both ride on the disc. Round 8: the
+    // tag is BIG (0.9, was 0.7) with emissive 2.0, and it carries its own
+    // glow sprite while it flies — the old flat green 0.7 tag was never
+    // caught on camera in three trace runs, and a pixel sample at the
+    // dwell midpoint found no spike. The flight is now the full 2.5 s
+    // dwell with a bright comet trail, so it cannot be missed.
+    const bTag = bx(0.9, 0.12, 0.9, std(TAG_COLORS[i % 3], { em: TAG_COLORS[i % 3], emi: 2.0 }));
     bTag.position.y = 0.09; bTag.visible = false; d.add(bTag);
-    const bTabTex = dynTex(128, 48, (gg) => {
-      gg.fillStyle = "rgba(8,12,26,0.95)"; gg.fillRect(0, 0, 128, 48);
-      gg.strokeStyle = "#fbbf24"; gg.lineWidth = 6; gg.strokeRect(3, 3, 122, 42);
-      gg.fillStyle = "#fbbf24"; gg.font = "700 34px system-ui, sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
-      gg.fillText("—", 64, 25);
-    });
+    const bTagGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, depthWrite: false, opacity: 0 }));
+    bTagGlow.scale.set(1.6, 1.6, 1); bTag.add(bTagGlow);
+    const bTabTex = dynTex(100, 48, (gg) => { tabFrame(gg); tabDash(gg); });
     // Batch tab: depthTest OFF and raised above the disc like the belt
     // tabs (round 7) — the Ranking flash used to pile five tabs into one
     // unreadable stack; only the LEAD disc flashes now (see step()).
-    const bTab = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.4), new THREE.MeshBasicMaterial({ map: bTabTex.tex, transparent: true, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+    // Round 8: 0.70 wide (was 0.75) — the 1.15-unit batch spacing leaves
+    // a 0.45 gap between neighbouring batch tabs.
+    const bTab = new THREE.Mesh(new THREE.PlaneGeometry(TAB_W, 0.36), new THREE.MeshBasicMaterial({ map: bTabTex.tex, transparent: true, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
     bTab.position.set(0, 0.45, 0); bTab.rotation.x = -0.5; bTab.visible = false; d.add(bTab);
     // Stamp flash: a white glow that bursts when the score tab stamps on.
-    // BIG (scale 3.0, full opacity): the old 1.6/0.9 flash was invisible
-    // against the bright tab.
+    // SMALL (scale 1.2): the old 3.0-scale sprite covered the whole tab
+    // band and lit all five tabs at once (~9x brightness jump), which
+    // is what the tester read as "the flash hits the whole band". The
+    // flash now hugs the lead tab only.
     const bFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, depthWrite: false, opacity: 0 }));
-    bFlash.scale.set(3.0, 3.0, 1); bFlash.position.y = 0.3; d.add(bFlash);
-    batchDiscs.push({ mesh: d, tag: bTag, tab: bTab, tabTex: bTabTex, flash: bFlash, tagShown: false, tabShown: false, tagT0: -1, tabT0: -1, tagAnim: 0, tabAnim: 0 });
+    bFlash.scale.set(1.2, 1.2, 1); bFlash.position.y = 0.3; d.add(bFlash);
+    batchDiscs.push({ mesh: d, tag: bTag, tagGlow: bTagGlow, tab: bTab, tabTex: bTabTex, flash: bFlash, tagShown: false, tabShown: false, tagT0: -1, tabT0: -1, tagPopT0: -1, tagAnim: 0, tabAnim: 0 });
   }
   // Gold glow trail following the lead disc's recent path.
   const trailSprites = [];
@@ -1742,9 +1830,17 @@ export function createStoryScene(container, callbacks = {}) {
     // pulled back and left, target on the lane centre, so the carousel
     // clears the lane tab zone in full 2D (the old Dive put the carousel
     // over the lane tabs).
-    return key === "ranking"
-      ? { pos: [0.0, 8.0, 12.5], tgt: [3.5, 1.5, 0] }
-      : { pos: [s.x, 5.8, 11.5], tgt: [s.x, 1.6, 0] };
+    // Serving Dive (round 8): a 3/4 view from the RIGHT SIDE, high enough
+    // that the raised pill stays in frame. The leg-post vector is mostly
+    // -z, and a front camera looks mostly -z, so from the front the legs
+    // collapse onto the posts' sightline (both the front-left and the
+    // front-right cameras hid one leg behind its post). From the right
+    // side the leg-post vector is nearly parallel to the camera's right
+    // vector, so both legs read clearly BETWEEN the posts, and the
+    // under-crate gap is seen from the side.
+    if (key === "ranking") return { pos: [0.0, 8.0, 12.5], tgt: [3.55, 1.5, 0] };
+    if (key === "serving") return { pos: [22.0, 6.0, 1.5], tgt: [12, 1.5, 0] };
+    return { pos: [s.x, 5.8, 11.5], tgt: [s.x, 1.6, 0] };
   }
 
   function flyTo(pos, tgt, dur = 1.0, done) {
@@ -1763,13 +1859,14 @@ export function createStoryScene(container, callbacks = {}) {
   ];
   async function trace(onStage, onProgress) {
     if (tracing) return;
-    tracing = true; traceStage = -1;
+    tracing = true; traceStage = -1; settledBatch = false;
     for (const m of moduleList) m.openTarget = 0;
     for (const b of batchDiscs) {
       b.mesh.visible = true; b.tag.visible = false; b.tab.visible = false;
       b.tagShown = false; b.tabShown = false;
-      b.tagT0 = -1; b.tabT0 = -1; b.tagAnim = 0; b.tabAnim = 0;
+      b.tagT0 = -1; b.tabT0 = -1; b.tagPopT0 = -1; b.tagAnim = 0; b.tabAnim = 0;
       b.tag.position.set(0, 0.09, 0); b.tag.scale.setScalar(1);
+      b.tagGlow.material.opacity = 0;
       b.tab.scale.setScalar(1); b.flash.material.opacity = 0;
     }
     batchHalo.visible = true;
@@ -1825,46 +1922,46 @@ export function createStoryScene(container, callbacks = {}) {
             // dwell, not after it.
             if (k >= 0.247 && !b.tagShown) { b.tagShown = true; b.tagT0 = elapsed; b.tag.visible = true; }
             if (b.tagShown && b.tagAnim < 1) {
-              // 2.0 s flight (was 1.5 s), BIGGER arc: in from 1.5 to the
-              // side and 2.2 up, growing as it comes — the old hop read as
-              // a square already sitting on the disc (round 6: the flight
-              // was never seen in either trace run). The flight runs
-              // 4.5–6.5 s inside the 4.5–7.0 s dwell, so it is mid-flight
-              // at the dwell midpoint (5.75 s) — catchable in a
-              // 1 s-sampled watch, and the camera has settled by then.
-              b.tagAnim = Math.min(1, (elapsed - b.tagT0) / 2.0);
+              // 2.5 s flight (the FULL dwell, was 2.0 s), BIGGER arc: in
+              // from 2.0 to the side and 2.5 up, growing as it comes, with
+              // a glow sprite riding the tag like a comet — the old hop
+              // read as a square already sitting on the disc (round 6)
+              // and was never seen in three trace runs (round 8). The
+              // flight runs 4.5–7.0 s, the whole dwell, so it is
+              // mid-flight at the dwell midpoint (5.75 s) — catchable in
+              // a 1 s-sampled watch, and the camera has settled by then.
+              // Landing pop: the tag scales up briefly as it clips on,
+              // a visible "clip" event after the flight.
+              b.tagAnim = Math.min(1, (elapsed - b.tagT0) / 2.5);
               const e = b.tagAnim * b.tagAnim * (3 - 2 * b.tagAnim);
-              b.tag.position.set(-1.5 * (1 - e), 0.09 + 2.2 * (1 - e), 0);
+              b.tag.position.set(-2.0 * (1 - e), 0.09 + 2.5 * (1 - e), 0);
               b.tag.scale.setScalar(0.7 + 0.3 * e);
+              b.tagGlow.material.opacity = 1 - e;
+            } else if (b.tagShown && b.tagPopT0 < 0) {
+              b.tagPopT0 = elapsed; b.tagGlow.material.opacity = 0;
+            }
+            if (b.tagShown && b.tagPopT0 >= 0) {
+              const pk = (elapsed - b.tagPopT0) / 0.4;
+              b.tag.scale.setScalar(pk < 1 ? 1 + 0.25 * Math.sin(Math.PI * pk) : 1);
             }
             if (k >= 0.694 && !b.tabShown) {
               b.tabShown = true; b.tabT0 = elapsed;
               const sc = S.scores[i % S.scores.length] ?? 0.9;
-              b.tabTex.redraw((gg) => {
-                gg.fillStyle = "rgba(8,12,26,0.95)"; gg.fillRect(0, 0, 128, 48);
-                gg.strokeStyle = "#fbbf24"; gg.lineWidth = 6; gg.strokeRect(3, 3, 122, 42);
-                gg.fillStyle = "#fbbf24"; gg.font = "700 34px system-ui, sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
-                gg.fillText(sc.toFixed(3), 64, 25);
-              });
+              b.tabTex.redraw((gg) => { tabFrame(gg); tabScoreText(gg, sc.toFixed(3)); });
               b.tab.visible = true;
             }
             if (b.tabShown && b.tabAnim < 1) {
-              // 1.5 s flash (was 0.5 s — a sub-second flash hides between
-              // samples and a live viewer misses it too): the tab slams on
-              // to 1.5x scale, holds full-white flash for the first half,
-              // then eases back to 1.0x as the flash fades. Round 7: the
-              // flash + scale animation run on the LEAD disc ONLY — five
-              // simultaneous 3.0-scale white sprites piled into one big
-              // blob and made the Ranking flash unreadable. The other
-              // discs' tabs appear at scale 1 with no flash.
+              // 1.5 s flash: the small white glow bursts on the LEAD
+              // disc's tab only. Round 8: the tab itself NEVER scales —
+              // the old 1.5x slam made the lead tab 1.65 wide, overlapping
+              // its neighbours and re-forming the pile. The flash is the
+              // signal, and it is small (1.2) so it cannot cover the band.
               if (i === 0) {
                 b.tabAnim = Math.min(1, (elapsed - b.tabT0) / 1.5);
                 const a = b.tabAnim;
-                const sc = a < 0.3 ? 0.15 + (1.5 - 0.15) * (a / 0.3) : 1.5 - 0.5 * ((a - 0.3) / 0.7);
-                b.tab.scale.setScalar(sc);
                 b.flash.material.opacity = a < 0.5 ? 1.0 : 1 - (a - 0.5) / 0.5;
-              } else { b.tabAnim = 1; b.flash.material.opacity = 0; b.tab.scale.setScalar(1); }
-            } else if (b.tabShown) { b.flash.material.opacity = 0; b.tab.scale.setScalar(1); }
+              } else { b.tabAnim = 1; b.flash.material.opacity = 0; }
+            } else if (b.tabShown) { b.flash.material.opacity = 0; }
             if (k > 0.94) {
               // Settle into crate slots instead of just lifting.
               const bk = (k - 0.94) / 0.06;
@@ -1910,7 +2007,15 @@ export function createStoryScene(container, callbacks = {}) {
       requestAnimationFrame(step);
     });
     tracing = false;
-    for (const b of batchDiscs) b.mesh.visible = false;
+    // Round 8: on a COMPLETED trace the batch STAYS settled in the open
+    // crate (the crate's own front-row discs hide while it is settled —
+    // see the Serving update) instead of vanishing the moment the trace
+    // ends, so the ending — "the discs settled in the crate" — is
+    // actually visible. The batch hides again when the user scrolls away
+    // from Serving (setScrollProgress) or starts a new trace. On a
+    // failed trace it hides as before.
+    if (completed) settledBatch = true;
+    else for (const b of batchDiscs) b.mesh.visible = false;
     batchHalo.visible = false;
     for (const sp of trailSprites) sp.visible = false;
     for (const m of moduleList) m.openTarget = 0;
@@ -1919,7 +2024,17 @@ export function createStoryScene(container, callbacks = {}) {
   }
 
   return {
-    setScrollProgress: (p) => { targetP = Math.max(0, Math.min(1, p)); },
+    setScrollProgress: (p) => {
+      targetP = Math.max(0, Math.min(1, p));
+      // The settled trace batch hides when the user scrolls away from
+      // Serving (round 8): it is the trace's ending, not a permanent
+      // part of the scene. Scrolling back to Serving does not bring it
+      // back — a new trace does.
+      if (settledBatch && Math.round(targetP * 7) !== 6) {
+        settledBatch = false;
+        for (const b of batchDiscs) b.mesh.visible = false;
+      }
+    },
     getChapterFloat: () => chapterFloat(),
     getChapter: () => Math.round(chapterFloat()),
     setCountSprite,
@@ -1964,7 +2079,7 @@ export function createStoryScene(container, callbacks = {}) {
     // visible states the clarity evaluation depends on).
     _debug: {
       moduleOpen: (key) => modules[key]?.openK ?? 0,
-      discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible, tabX: d.g.position.x, tabY: d.g.position.y + 0.55, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabDepthTest: d.tab.material.depthTest })),
+      discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible, tabX: d.g.position.x, tabY: d.g.position.y + d.tab.position.y, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabDepthTest: d.tab.material.depthTest, loading: d.loading, visible: d.g.visible })),
       labelInfo: () => STAGES.map((s) => {
         const lab = modules[s.key].label;
         const sc = s.labelScale ?? 0.73, w = 5.75 * sc, h = w * (252 / 640);
@@ -1978,7 +2093,8 @@ export function createStoryScene(container, callbacks = {}) {
       loopOpacity: () => loopTube.material.opacity,
       camera: () => ({ pos: camera.position.toArray(), tgt: camTgt.toArray(), chapterFloat: chapterFloat() }),
       traceK: () => traceK,
-      batchStates: () => batchDiscs.map((b) => ({ tag: b.tag.visible, tab: b.tab.visible, x: b.mesh.position.x, visible: b.mesh.visible, tagAnim: b.tagAnim, tabAnim: b.tabAnim, tagPos: b.tag.position.toArray(), tabScale: b.tab.scale.x, flash: b.flash.material.opacity })),
+      batchStates: () => batchDiscs.map((b) => ({ tag: b.tag.visible, tab: b.tab.visible, x: b.mesh.position.x, pos: b.mesh.position.toArray(), visible: b.mesh.visible, tagAnim: b.tagAnim, tabAnim: b.tabAnim, tagPos: b.tag.position.toArray(), tagWorld: [b.mesh.position.x + b.tag.position.x, b.mesh.position.y + b.tag.position.y, b.mesh.position.z + b.tag.position.z], tagGlow: b.tagGlow.material.opacity, tabScale: b.tab.scale.x, flash: b.flash.material.opacity, flashScale: b.flash.scale.x })),
+      settledBatch: () => settledBatch,
       moduleOpenTarget: (key) => modules[key]?.openTarget ?? 0,
       moduleState: (key) => modules[key]?.debugState?.() ?? null,
       traceInfo: () => ({ dur: TRACE_DUR, waypoints: TRACE_WAYPOINTS }),

@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=20";
-import { traceUser } from "./recsys.js?v=20";
-import { createStoryScene, STAGES } from "./scene.js?v=20";
+import { USERS } from "./data.js?v=21";
+import { traceUser } from "./recsys.js?v=21";
+import { createStoryScene, STAGES } from "./scene.js?v=21";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -52,13 +52,19 @@ function renderUsers() {
   }
 }
 
-// Dots (8 chapters). The <i> stays 7px visually, but the hit target is
-// 27px tall / 23px wide via padding + background-clip: content-box in
-// css/style.css — the old 7px target was nearly unclickable (round 6:
-// dot clicks at (1000, 978) did not move the page).
+// Dots (8 chapters) — REAL <button> elements (round 8): the old <i>
+// elements had an onclick but no button role, so they never appeared in
+// the accessibility tree and the browser test's clicks did nothing —
+// they behaved as decorative scroll indicators. A button is focusable,
+// announced, and clickable. The <button> stays 7px visually, but the
+// hit target is 27px tall / 23px wide via padding + background-clip:
+// content-box in css/style.css.
+const CHAPTER_NAMES = ["Overview", ...STAGES.map((s) => s.name), "Recommendations"];
 const dotsWrap = $("#dots");
 for (let i = 0; i < 8; i++) {
-  const d = document.createElement("i");
+  const d = document.createElement("button");
+  d.type = "button";
+  d.setAttribute("aria-label", `Go to chapter ${i + 1}: ${CHAPTER_NAMES[i]}`);
   d.onclick = () => {
     const max = document.documentElement.scrollHeight - window.innerHeight;
     window.scrollTo({ top: (i / 7) * max, behavior: "smooth" });
@@ -94,7 +100,11 @@ function syncChrome() {
   const ch = Math.max(0, Math.min(7, Math.round(scene.getChapterFloat())));
   if (ch !== lastChapter) {
     lastChapter = ch;
-    caps.forEach((c) => c.classList.toggle("on", +c.dataset.ch === ch));
+    // Captions follow the SCROLL chapter — except during a trace, when
+    // the trace's onStage callback owns them (round 8): the scroll
+    // chapter does not move during a trace, so the scroll-driven caption
+    // lagged a stop behind the pill and the button.
+    if (!scene.isTracing()) caps.forEach((c) => c.classList.toggle("on", +c.dataset.ch === ch));
     [...dotsWrap.children].forEach((d, i) => d.classList.toggle("on", i === ch));
   }
   const max = document.documentElement.scrollHeight - window.innerHeight;
@@ -119,12 +129,30 @@ $("#trace-btn").onclick = async () => {
   $("#trace-progress i").style.width = "0%";
   try {
     const ok = await scene.trace(
-      (key) => { const i = STAGES.findIndex((x) => x.key === key); const s = STAGES[i]; btn.textContent = `Tracing… ${s.name} ${i + 1}/6`; },
+      // ONE stage variable drives pill + button + caption: the scene's
+      // trace idx (passed here as the stage key) sets the button text
+      // AND the caption in this same callback, and the scene sets the
+      // pill from the same idx in the same statement — so the three can
+      // never disagree, including during the 1 s travels (round 8: the
+      // caption used to follow the scroll, which does not move during a
+      // trace, so it lagged a stop behind).
+      (key) => {
+        const i = STAGES.findIndex((x) => x.key === key); const s = STAGES[i];
+        btn.textContent = `Tracing… ${s.name} ${i + 1}/6`;
+        caps.forEach((c) => c.classList.toggle("on", +c.dataset.ch === i + 1));
+      },
       (k) => { $("#trace-progress i").style.width = Math.round(k * 100) + "%"; },
     );
     // Success stays visible until the next trace — a 2.5 s flash is too easy to miss.
-    if (ok) btn.textContent = "✓ Trace complete";
-    else btn.textContent = "▶ Trace one request";
+    if (ok) {
+      btn.textContent = "✓ Trace complete";
+      // Hold the camera at Serving (round 8): the trace used to end back
+      // at whatever chapter the page was scrolled to (often Ranking), so
+      // the discs settled in the open crate were never seen. Scrolling
+      // to Serving keeps the settled batch in view until the user scrolls.
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      window.scrollTo({ top: (6 / 7) * max, behavior: "smooth" });
+    } else btn.textContent = "▶ Trace one request";
   } finally {
     btn.disabled = false;
   }
