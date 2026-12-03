@@ -533,3 +533,98 @@ Report per-module pass/fail with what the viewer said, not just a score.
   overlapping pairs. The tab pile is gone by construction (uniform
   spacing + 0.70 tabs + 0.75 row gap + loading tab hidden), not by
   sampling luck.
+
+## Round 9 (2026-12-03, ?v=22) — the rendered frame was one frame behind the button
+- **The trace pill lag was a render-order bug, not a stage-variable bug.**
+  Evaluation #9 caught the pill a full stage behind the button through
+  every travel, yet the harness passed — because it sampled the live
+  opacity values, not the presented frame. The cause: `animate()` is
+  registered first in the rAF queue, so it renders BEFORE the trace
+  `step()` runs. The button is DOM, set synchronously in step, so it
+  leads; the pill sprite only updates on the NEXT animate() render —
+  a one-frame lag that reads as ~1 s at the cloud browser's low frame
+  rate. Fix: the trace step calls `renderFrame()` (a new wrapper that
+  renders and snapshots the pill opacities) AFTER updating state, so
+  the presented frame matches the button; `animate()` also renders
+  through the same wrapper. New `_debug.renderedLabelOpacities()` hook
+  exposes the snapshot. The harness now pumps per-frame (1/60 s) and
+  asserts the RENDERED pill == button == caption stage at EVERY frame.
+  Negative control: disabling the step's `renderFrame()` call fails the
+  check with exactly 6/1260 violations — one per stage transition —
+  then re-enabling passes. Lesson: a harness that samples state at
+  0.1 s cannot see a one-frame render lag; sample what was rendered.
+- **The tag flight was a straight diagonal, and all five tags flew in
+  lockstep.** The path interpolated x and y linearly, so it read as a
+  horizontal row at funnel height; and the tag faded out 0.4 s after
+  landing, so no clip was ever seen. Now it is a real parabolic arc:
+  `y = 0.09 + 2.5·(1−e) + 1.6·sin(π·e)`, a 1.6-unit bulge above the
+  straight chord, with 1.5 s flights staggered 0.25 s per disc (the
+  last clips at 7.0 s, the dwell end) and the middle tag at its arc
+  peak at the dwell midpoint. After landing, the tag stays clipped on
+  and glowing (tagGlow 0.5 sustained, after a 0.4 s pop to 1.0) for the
+  rest of the trace. The harness projects the tag through the trace
+  camera at the dwell midpoint and asserts it is ≥0.8 above the chord,
+  in frame, and glowing at the peak; at the end all five tags are
+  clipped (tagAnim ≥ 1) with glow ≥ 0.4.
+- **The Ranking flash wash was the trail + halo, not the flash.**
+  The 12 trail sprites (up to 2.2 units, opacity up to 0.55) and the
+  3.0-unit batch halo (opacity 0.9) blazed at full strength through
+  every dwell, piled on a stationary batch — the 1.2 flash sprite was
+  innocent. Trail/halo opacity is now ∝ batch speed (`trailK =
+  min(1, speed/0.15)`; travel speed ~0.19 k/s, dwell speed 0), so the
+  trail fades to 0 during dwells and the halo dims to 0.25. The harness
+  asserts trail < 0.05 and halo ≤ 0.4 during the Ranking dwell and
+  that the divider strips' emissive is unchanged (3.0) through the
+  flash — only the lead tab's glow changes.
+- **Tabs swallowed by the gantry was transparent-pass ordering.**
+  depthTest:false alone does not beat transparent geometry: a
+  transparent object rendering after the tab in the transparent pass
+  (sorted by origin distance) paints over it. The loop drop discs,
+  pipe discs, and transfer disc all used `transparent: true,
+  opacity: 1` and rendered after the tabs. Fix: belt + batch tabs
+  `renderOrder = 999`, pills `renderOrder = 1000` (in `makeLabel`),
+  and the pipe discs are now opaque (they never fade — visibility is
+  toggled). The loop/transfer discs still fade, so they stay
+  transparent and rely on the renderOrder fix. Verified by the
+  renderOrder assertions and the pairwise tab checks.
+- **The "—" placeholder is dropped.** It only ever showed in the
+  0.2-unit arch→stamp window (~0.22 s) and at spawn, so no tester ever
+  saw it; when it rendered it read as an empty gold box. Scoring now
+  happens at the stamp trigger (x 2.0: score + printed tab together,
+  one moment); the old 1.8 trigger is deleted; spawn code only scores
+  discs at x ≥ 2.0; `tabDash` is gone and `drawBlankTab` draws an empty
+  frame used only as a reset (tabs are invisible until scored).
+  Unscored discs honestly carry no tab.
+- **Lanes read as "three rails of one belt" — the diagonal camera and
+  the strips coinciding with the tab rows.** The chapter camera looked
+  at the lanes diagonally, foreshortening them into a short diagonal,
+  and the divider strips ran at the same heights as the tab rows.
+  Now the chapter camera is FRONTAL on the lane centre ([3.55, 7.0,
+  13.5] → [3.55, 0.6, 0]) and the Dive too ([3.55, 7.5, 12.0] →
+  [3.55, 1.2, 0]), so the lanes run left–right at full length. Heights
+  are 1.3 / 0.5 / 0.0 (gaps 0.8 / 0.5); the fast/mid divider is 0.8 tall
+  with its strip at 1.32 (clear of every tab row: mid lower tabs at
+  1.05, slow lower tabs at 0.55), strips 0.08 thick emissive 3.0; a
+  solid fascia panel under the fast slab (y 0.5–1.22) makes the raised
+  lane read as a solid deck, and the trough floor is lowered to
+  −0.075. The harness checks the frontal camera (pos x ≈ tgt x) and
+  the three distinct screen-Y bands over the full 2.0–5.1 stretch.
+- **Candidates pill regression.** The three pipes rose to world y 5.52
+  at full expansion (local 3.9–4.0 × 1.3 + 0.45 lift) and showed
+  through the pill's 82%-opaque fill. Pipe tops are now local y 2.4
+  (world 3.57, a full 1.0 below the pill bottom; they still rise 0.9
+  above the basin rim and read as pouring in) and the pipeBar follows;
+  the pill is labelY 4.8 / scale 0.6 and its fill is now fully opaque
+  (`rgba(8,12,26,1)`). The harness projects the pipes' screen rect
+  (endpoints + 0.26 tube radius) against the pill's and asserts no
+  intersection, plus a world-space pipeTopWorldY check.
+- **Dive button label lag.** Chapter 7 (Recommendations) has no stage
+  to dive into — the old mapping forced it to Serving. The Dive button
+  is now hidden at chT 7 (`btn.hidden = true`); elsewhere it follows
+  the scroll target immediately.
+- Smoke: 162/162 assertions in smoke9.mjs (harness rebuilt for the
+  per-frame rendered-pill check, the arc bulge, the dwell fade, the
+  pipe/pill screen-rect check, and the Dive-button static checks),
+  plus a 360-sample tab-overlap stress: 0 overlapping pairs.
+  Negative control verified: disabling the trace step's `renderFrame()`
+  fails the rendered-pill check 6/1260 (one per stage transition).
