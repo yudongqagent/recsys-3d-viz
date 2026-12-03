@@ -24,6 +24,11 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
   white flash during the Ranking dwell, then it settles into a crate slot
   at Serving with the crate open on arrival. The actions are animated, not
   pre-attached: a ~15px square that is already there teaches nothing.
+  During a trace ONLY the current stop's pill is shown (all other pills
+  and all movie cards are forced hidden for the whole trace), the tag
+  flight is big (rises to 1.59, arcs over ~1 s) and the stamp flash fills
+  the tab at opacity 1.0 for ~0.5 s — micro-events are invisible in a
+  still, so trace actions are sized to be seen in a single frame.
 
 ## Per-module design (form = function)
 
@@ -45,7 +50,9 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
 - **Mechanism visible:** as each disc passes, the crane picks a feature
   "part" from the matching bin and clips a colored tag onto the disc.
   A clock dial on the rack shows point-in-time: the arm picks the bin
-  matching the event's timestamp.
+  matching the event's timestamp. The stage pill sits high (labelY 4.6)
+  and the dial low (2.52) so the pill never covers the shelves, and the
+  thin green feedback arc runs behind the shelves, never through a pill.
 - **Open up:** the rack door opens to show the bins inside, each with its
   feature name, and the crane's rail.
 - **Viewer should conclude:** "each item gets extra information attached
@@ -76,16 +83,19 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
   prints the score on a tag on the disc; past the arch the stream re-sorts
   itself onto STEPPED lanes — the best ride a raised rail bridge (+0.45,
   with supports), mid stays on the belt, the slowest run in a lowered side
-  trough (−0.2, beside the belt: the belt is solid, so a trough cannot run
-  through it). Tall emissive divider rails (0.28 high, emissive 1.6)
-  separate the lanes; the bridge is a thick 0.16 slab with a bright
-  emissive front edge, and the trough has tall 0.16 glowing yellow lips and
-  a mid-grey floor — the round-3 rails (0.18, emissive 0.9) read as thin
-  bars and the trough vanished against the dark floor, so a browser tester
-  mistook the Candidate pipes for the lanes.
-  The chapter camera is reframed to centre the lane stretch (target x≈6.5),
-  not just the arch. Ranking removes nothing (33 in, 33 out); the cut
-  happens later, at Re-ranking.
+  trough (lane heights 0.99 / 0.5 / 0.12, beside the belt: the belt is
+  solid, so a trough cannot run through it). Tall emissive divider rails
+  (0.35 high) separate the lanes, each with a continuous emissive strip
+  (2.5) along the top edge, so the rails read from the chapter camera.
+  The bridge is a thick 0.16 slab with a bright emissive front edge, and
+  the trough has tall 0.16 glowing yellow lips and a mid-grey floor — the
+  round-3 rails (0.18, emissive 0.9) read as thin bars and the trough
+  vanished against the dark floor, so a browser tester mistook the
+  Candidate pipes for the lanes.
+  The chapter camera is reframed to centre the lane stretch (pos
+  [3.0, 8.6, 15.5], target [6.8, 0.45, 0]) with the Re-ranking carousel
+  out of the lane stretch, not just the arch. Ranking removes nothing
+  (33 in, 33 out); the cut happens later, at Re-ranking.
 - **Mechanism visible:** scanner arch + gauge + telescoping stamp piston
   (the head is never a floating cube) + LARGE score tabs (1.1 wide, thick
   bright border, tilted up — every scored disc carries one) + stepped-lane
@@ -108,22 +118,40 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
   spacing arms swap slots so no two same-genre discs sit adjacent
   (diversity). A freshness spring pushes newer discs forward. A policy
   floor bar (minimum-height bar) rejects discs below it.
-- **Mechanism visible:** carousel rotation; the rotation PAUSES during each
-  swap so the exchange is readable, and the swap always happens at the
-  FRONT — the two discs rise 1.7 (clearing the ring plane by 0.88 world
-  units at rest, 1.14 expanded — a full disc-height above the lid) along a
-  thick bright arc (0.12 tube, y=1.45) over a SLOW 3 s, every ~6 s (3 s
-  rotate + 3 s swap, 50% duty). Two glowing posts flank the front slot so
-  the eye is already there when the pair rises. Four of the ten slots hold
-  short grey discs below the bar (not two), so a drop comes roughly every
-  ~10 s of sim time. The floor bar at the front rim with a big kicker
-  paddle (0.8 s swing) visibly flicks short discs off down an open discard
-  chute into a BIG grounded bin (1.1 wide, on a plinth down to the floor,
-  bright emissive interior, tall thick pink rim); the fall is GOLD (a pink
-  disc on the pink chute was camouflaged), slides the whole open trough
-  over 2 s, and lands inside the bin. A gold disc is always staged on the
-  chute, so the drop mechanism is visible even between drops. A freshness
-  spring pulses.
+- **Mechanism visible (continuous, not episodic — round 5):** the carousel
+  rotates SLOWLY and continuously, never pausing — pauses read as frozen
+  to a still viewer. At the front slot a PERMANENT exchange is always in
+  progress: two discs (pink and gold) ride a raised exchange bridge over a
+  thick bright arc (torus r 1.0, tube 0.09, y 2.55) and trade places on a
+  slow 4 s loop, sitting a full disc-height above the platform AT REST
+  (clearance 0.55 world units at rest, 0.72 expanded) so any single frame
+  shows them elevated. Two glowing posts flank the front slot so the eye
+  is already there. Four of the ten slots hold short grey discs below the
+  bar (not two). The floor bar at the front rim with a big kicker paddle
+  (0.8 s swing) visibly flicks short discs off down an open discard
+  chute into a BIG grounded bin (1.1 wide, on a stepped stone plinth down
+  to the floor, bright emissive interior, tall thick pink rim, a real
+  PointLight inside); the fall is GOLD (a pink disc on the pink chute was
+  camouflaged), slides the whole open trough over 2 s, and lands inside
+  the bin. The discard is CONTINUOUS too: two gold discs loop the chute
+  (3 s cycle, 0.5 s offset, fading in/out at the ends) so a disc is always
+  sliding down the open trough — the chute has no side walls/rails (they
+  made it read as a closed pink tube), its widened floor is visible with
+  the gold disc on it. A gold disc is always staged on the chute, so the
+  drop mechanism is visible even between kicks. A freshness spring pulses.
+  **Why continuous (round 5):** rounds 1–4 made the swap and the drop
+  episodic events (3 s swap every ~6 s, drops on a kicker timer). The
+  deploy was verified correct (live ?v=17 scene.js SHA-matched local,
+  SWAP_DUR 3.0 / SWAP_LIFT 1.7, the Node harness proved 6 swaps/40 s with
+  lift 1.53, dense bursts proved the live loop runs) — yet evaluation #5
+  still never saw a swap in 10 frames over ~22 s and called the bin a dark
+  box. An event that exists for 3 s out of 6 is invisible to a visitor who
+  looks for 2 s, and a still-based viewer cannot tell a paused carousel
+  from a frozen one. So every mechanism must be visible in EVERY frame:
+  the exchange never stops, the chute is never empty, the rotation never
+  pauses. The harness asserts it by construction: in EVERY 0.5 s sim
+  sample over 30 s (rest AND expanded), a disc is elevated ≥0.5 world
+  units above the platform AND a disc is on the chute.
   **Coordinate-space lesson (round 4):** the fall disc used to be a child
   of the scene with hand-written "world" chute endpoints — but the module
   group scales 1.3x and lifts +0.45 on chapter expansion, so those numbers
@@ -151,14 +179,22 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
   0.85 walls buried the discs below the rim, visible only through
   0.28-opacity glass; and the round-3 folded GLASS front wall was invisible,
   so the crate front read as a solid brown wall — the riser face). The
-  riser is narrower than the crate (1.2 vs 2.0), so the front corners stay
-  open. There is NO crate lid: the discs protrude, so a lid would rest on
+  riser is a THIN SHELF (0.08 thick) on four slim legs, not a solid block,
+  so the crate interior reads as open space from the front, and the
+  drawbridge is LIGHT WOOD (0xd9a441, 0.95 long, folded to 1.75) running
+  from the crate mouth to the floor — the round-4 ramp read as dark slate.
+  There is NO crate lid: the discs protrude, so a lid would rest on
   them and the stamp head would pass through it. The stamp presses on a
   1.5 s beat with a 1.02-unit stroke (rest 2.4, press 1.38), travelling
-  visibly down ONTO the top disc on a telescoping piston under a taller
-  frame; a big gold disc loops down the dispatch chute in one continuous
-  2.5 s slide (no static hold, no fade mid-chute), and a green token loops
-  up the return pipe, so both flows are seen in motion.
+  visibly down ONTO the top disc on a telescoping piston under a frame
+  of two cross-beams + a thin spine (the old solid top slab read as a flat
+  lid over the crate); a big gold disc loops down the dispatch chute in one
+  continuous 2.5 s slide (no static hold, no fade mid-chute), and a green
+  token loops up the return pipe, so both flows are seen in motion.
+  The movie cards (#1/#2/#3) belong only to the Outcome chapter: they fade
+  out whenever the camera is at Serving or earlier, and stay hidden during
+  a trace — they used to overlap the Serving scene and clutter trace
+  frames.
 - **Open up:** the crate is already open (no lid, front wall down); dive
   flies in close while the stamp keeps pressing on its 1.5 s beat.
 - **Viewer should conclude:** "the finished ten are packed, stamped and
@@ -178,7 +214,8 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
   time, bottom dock (users, Trace, Dive, dots, progress).
 - Data engine (js/recsys.js, js/data.js) unchanged; live measured ms.
 - Trace: 21 s with a 2.5 s dwell at each module, stage counter,
-  persistent "✓ Trace complete".
+  persistent "✓ Trace complete"; during a trace only the current stop's
+  pill is shown and all movie cards are hidden.
 - One 3-line pill per stage, rendered on top of all geometry
   (depthTest off, pulled toward the camera), so no module can cover a pill;
   captions over clear space; time-based damping (dt), not per-frame lerps;
@@ -219,3 +256,39 @@ Report per-module pass/fail with what the viewer said, not just a score.
   for objects inside a scaled/lifted group — derive them from the
   transform, and assert world-space behaviour in both rest and expanded
   states, because the harness at rest cannot see expansion bugs.
+
+## Round 5 (2026-12-03, ?v=18) — continuous motion: every mechanism visible in EVERY frame
+- The principle: a visitor who looks for 2 seconds must see the machine
+  working. Episodic mechanisms are invisible to a still-based viewer even
+  when the code is provably correct — evaluation #5 never saw the 3 s /
+  6 s swap in 10 frames over ~22 s, and the bin still read as a dark box
+  despite a verified-correct deploy. So nothing is an event any more:
+  Re-ranking's exchange is a permanent front pair trading on a 4 s loop
+  (clearance 0.55 world at rest, 0.72 expanded, in EVERY 0.5 s sample),
+  the discard is two gold discs looping the open chute so it is never
+  empty (≥1 disc on the chute in EVERY sample), the carousel rotates
+  continuously with no pauses, the bin has a real PointLight inside and a
+  stepped stone plinth, the crate has no lid and a thin shelf riser, the
+  Ranking camera is reframed ([3.0, 8.6, 15.5] → [6.8, 0.45, 0]) with
+  0.35-high divider rails + emissive top strips, the drawbridge is light
+  wood, movie cards hide at Serving and during traces, and during a trace
+  only the current stop's pill shows while the tag flight (max y 1.59)
+  and stamp flash (opacity 1.0) are sized to be seen in a single frame.
+- Real bug found while writing the round-5 harness: the trace's stage
+  index was computed from the batch's x position, but the dwell k values
+  sit just below the stage boundaries in floating point (k=0.247 →
+  x=-7.2015 < -7.2), so Features and Candidates fired a full dwell late —
+  the pill and the button showed the previous stop for the whole dwell.
+  The index is now computed from k against the dwell k values
+  [0.059, 0.247, 0.435, 0.694, 0.812, 1.0]; stages now fire at exactly
+  0.0 / 4.5 / 8.0 / 11.5 / 15.0 / 18.5 s and every dwell midpoint shows
+  only its own pill.
+- Smoke: 46/46 assertions in /tmp/smoke/smoke5.mjs (new harness: real
+  three r160 + faked WebGLRenderer + rAF queue + controlled clock, full
+  21 s trace run with dwell-midpoint sampling). Rest state, 30 s sim,
+  every 0.5 s sample: exchange clearance ≥0.5 world (min 0.55), ≥1 disc
+  on the chute, rotation never stalls, 11 drops, max fall deviation
+  0.195. Expanded state, 30 s: clearance min 0.72, fall deviation 0.238.
+  Serving: stamp presses to 1.38, fill reaches 10. Trace: resolves true,
+  stages in order at the exact waypoint times, tag flight max y 1.59 /
+  min x -0.90, flash 1.00.
