@@ -52,13 +52,12 @@ const CHAPTERS = [
   // left alone did NOT move the carousel (camera and look direction
   // rotate together); the separation comes from the shorter lanes plus
   // the tighter framing.
-  // Round 10: raised to ~32° elevation ([3.55, 8.5, 12.5]) — the old
-  // 25° camera projected the lanes' Z separation at only 0.42x, so
-  // the depth between the tracks barely read as height. At 32° the
-  // Z spread (fast −1.0 to slow +1.8) projects as real vertical
-  // separation, and the dark gap under the fast deck reads. The
-  // target stays on the lane centre [3.55, 0.6, 0].
-  { pos: [3.55, 8.5, 12.5], tgt: [3.55, 0.6, 0] },
+  // Round 12: the fan spans x 2.0–6.2 and z −2.6…+2.2, so the camera
+  // centres on the fan (x 4.1) — closer than the first guess (z 14.5
+  // left the fan only 16% of the screen width) so the three diverging
+  // strips fill the frame, with the carousel (x 7.2) still right of
+  // centre and the raised pill still in frame.
+  { pos: [4.1, 8.5, 12.0], tgt: [4.1, 0.7, 0] },
   // Re-ranking: raised target so the bin, the full chute and the plinth
   // sit above the caption band (round 6: the old target y 0.5 put the bin
   // plinth bottom at screen y 0.78, inside the caption text).
@@ -262,7 +261,36 @@ export function createStoryScene(container, callbacks = {}) {
   // the divider rails sit in the gaps between the tracks. The higher
   // chapter camera (32°) projects the Z separation as vertical
   // separation, so the three decks occupy three distinct screen bands.
-  const LANES = { x0: 2.0, x1: 5.1, y: [1.3, 0.5, 0.0], z: [-1.0, 0, 1.8], amp: [0.5, 0, -0.5] };
+  // Round 12: the lanes FAN OUT from the stamp like a sorting yard — three
+  // full-length tracks that diverge from one point (x 2.0) and reconverge
+  // before the Re-ranking carousel. The old straight strips (x 2.0–5.1,
+  // z −1.0/0/+1.8, all in one 2.8-deep footprint) read as ONE belt: the
+  // raised deck was a short platform under the arch and the "slow lane" a
+  // one-disc side table, stacked in the same footprint with no daylight
+  // between them. The fan spreads the tracks LATERALLY (z −2.6 to +2.2,
+  // a 4.8-unit spread) over a 4.0–4.2-unit run, so each is its own line
+  // with open dark space between them, and the fan profile (sin^2 — flat
+  // at both ends) means a disc enters and leaves its track gently.
+  // x1 is per tier: both outer lanes rejoin before the carousel (the
+  // platform's left edge is 5.75, expanded 5.3). A longer fan is not
+  // buildable — the fast lane would have to cross the carousel platform's
+  // z range while converging, hiding the deck under the platform for 3
+  // units, so the visible length would be the same 4 units anyway.
+  const LANES = { x0: 2.0, x1: [6.0, 6.0, 6.2], y: [1.3, 0.5, 0.0], z: [-2.6, 0, 2.2], amp: [0.5, 0, -0.5] };
+  // Fan profile: 0 at the stamp and at the rejoin, 1 at mid-stretch.
+  // A sine (not sine-squared): the lanes must diverge FAST from the
+  // stamp, so adjacent discs already have real z-separation a unit
+  // past the stamp — the flat sin^2 entry left the fast disc at z ~0
+  // at x 2.15 while a slow disc at x 3.2 was at z 1.14, and from the
+  // Serving side view (which foreshortens the belt) their tabs
+  // overlapped. The steep exit is harmless: the tabs hide as the
+  // lanes converge under the carousel.
+  function laneFan(x, tier) {
+    const k = Math.max(0, Math.min(1, (x - LANES.x0) / (LANES.x1[tier] - LANES.x0)));
+    return Math.sin(Math.PI * k);
+  }
+  function laneYAt(x, tier) { return 0.5 + (LANES.y[tier] - 0.5) * laneFan(x, tier); }
+  function laneZAt(x, tier) { return LANES.z[tier] * laneFan(x, tier); }
   // Score-tab width (round 8: 0.70, was 0.75, 0.95, 1.1): the tabs must
   // be narrower than the 1.05-unit disc spacing with real margin, or
   // adjacent tabs touch in screen space wherever perspective foreshortens
@@ -453,9 +481,9 @@ export function createStoryScene(container, callbacks = {}) {
       // persisted for the whole lap, which is what piled the tabs into
       // one strip. The sort still reads: the best visibly pulls ahead
       // in the raised lane while the slowest drops behind in the trough.
-      const inLanes = d.scored && d.x > LANES.x0 && d.x < LANES.x1;
+      const inLanes = d.scored && d.x > LANES.x0 && d.x < LANES.x1[tier];
       d.x += BELT.speed * dt;
-      const laneK = Math.max(0, Math.min(1, (d.x - LANES.x0) / (LANES.x1 - LANES.x0)));
+      const laneK = Math.max(0, Math.min(1, (d.x - LANES.x0) / (LANES.x1[tier] - LANES.x0)));
       const laneOffset = LANES.amp[tier] * Math.sin(Math.PI * laneK);
       // Score + stamp at x 2.0, in one moment: the disc gets the next real
       // score AND its printed tab together, as it passes under the stamp.
@@ -478,15 +506,17 @@ export function createStoryScene(container, callbacks = {}) {
       // Serving: discs reaching the crate are lifted in and packed.
       if (prevX < 11.8 && d.x >= 11.8 && serving.state !== "shipping") { d.loading = true; d.loadT = 0; }
       if (d.x > BELT.x1) { d.x = BELT.x0; d.tagged = false; d.tag.visible = false; d.scored = false; d.tab.visible = false; drawBlankTab(d); d.tab.material.opacity = 1; d.g.position.y = 0.5; d.g.position.z = 0; }
-      // Stepped lanes by tercile: fast on the raised bridge (y 1.3, z -1.0),
-      // mid on the belt (y 0.5, z 0), slow in the deep side trough (y 0.0, z +1.8).
-      // The trough sits beside the belt — the belt is solid, so a -0.2 lane
-      // cannot run through it. Both axes lerp so discs glide onto their lane.
-      // The display x is the slot PLUS the sort's positional pull
-      // (laneOffset); the logical x (triggers, recycling) is the slot.
-      const laneY = inLanes ? LANES.y[tier] : 0.5;
-      const laneZ = inLanes ? LANES.z[tier] : 0;
-      const lk = 1 - Math.pow(0.001, dt);
+      // Fanned lanes by tercile: fast on the raised deck fanning back
+      // (y to 1.3, z to −2.6), mid on the belt (y 0.5, z 0), slow on the
+      // side trough fanning forward (y to 0.0, z to +2.2). Both axes lerp
+      // so discs glide onto their track. The lerp is fast (time constant
+      // ~0.05 s, was ~0.145 s): with the slow one a fast disc entering
+      // the fan lagged ~0.09 below the deck surface while it rose onto
+      // the track, sinking into the deck and reading (raycast) as
+      // occluded by it — the disc must ride ON the deck, not in it.
+      const laneY = inLanes ? laneYAt(d.x, tier) : 0.5;
+      const laneZ = inLanes ? laneZAt(d.x, tier) : 0;
+      const lk = 1 - Math.pow(1e-9, dt);
       d.g.position.z += (laneZ - d.g.position.z) * lk;
       d.g.position.y += (laneY - d.g.position.y) * lk;
       d.g.position.set(d.x + laneOffset, d.g.position.y, d.g.position.z);
@@ -500,7 +530,27 @@ export function createStoryScene(container, callbacks = {}) {
       // at that chapter, so the belt tabs hide before the cards fade in
       // (cf 6.85). The tab's opacity (dim "—" vs printed score) is
       // still set by the arch/stamp triggers above.
-      d.tab.visible = d.scored && !(d.x > CAROUSEL_X0 && d.x < CAROUSEL_X1) && chapterFloat() < 6.5;
+      // Round 12: two hide zones. (1) The carousel: tabs hide only while
+      // the disc is actually UNDER the platform — the old x-only rule hid
+      // the fanned lanes' tabs for most of the fan (x 4.77–9.23), so the
+      // outer lanes would read tab-less. A fanned disc rides clear of the
+      // platform in z (|z| > 1.3) and its tab cannot cross the platform
+      // rim, so it stays visible. (2) The crate: no tab may be visible
+      // over the crate or its rim at any time — the old rule hid only the
+      // trace batch's tabs, but a belt disc approaching the crate (x
+      // 10.3–11.8, tab still on) put its score tab over the crate's
+      // contents in every Serving-hold frame. Tabs hide from x 10.3, so
+      // a tab's leading edge (half-width 0.35) clears the crate's left
+      // wall (x 11.0) with margin. (3) The fan at Serving: from the
+      // Serving side view the belt is foreshortened, so two tabs 1.05
+      // apart in x project to ~0.02 apart — less than a tab's screen
+      // width — and touch. The fan is 6–10 units from the Serving
+      // camera and not the focus there (the crate is), so the fan's
+      // tabs hide once the camera has left Re-ranking (cf >= 5.5);
+      // the near-crate tabs (x 9–10.3) stay visible and read clearly.
+      const underCarousel = d.x > CAROUSEL_X0 && d.x < CAROUSEL_X1 && Math.abs(d.g.position.z) < 1.3;
+      const fanAtServing = chapterFloat() >= 5.5 && d.x < 6.2;
+      d.tab.visible = d.scored && !underCarousel && d.x < 10.3 && chapterFloat() < 6.5 && !fanAtServing;
       // Clicking a disc dives into the module it is passing through.
       let nearest = STAGES[0];
       for (const s of STAGES) if (Math.abs(d.x - s.x) < Math.abs(d.x - nearest.x)) nearest = s;
@@ -1019,13 +1069,16 @@ export function createStoryScene(container, callbacks = {}) {
     const rNeedle = bx(0.06, 0.45, 0.03, std(0xfbbf24, { em: 0xfbbf24, emi: 0.6 })); rNeedle.position.y = 0.2; rankNeedlePivot.add(rNeedle);
     // Open arch frame (no solid housing — the old box left the interior a
     // black void): a top panel plus a light-grey backplate, and an interior
-    // light that brightens as the cover opens.
-    const archTop = bx(2.2, 0.12, 0.8, darkMat); archTop.position.set(0, 2.28, 0); m.group.add(archTop);
-    const archBack = bx(2.2, 1.0, 0.06, std(0x8fa3c7, { metal: 0.2, rough: 0.6 })); archBack.position.set(0, 1.8, -0.37); m.group.add(archBack);
+    // light that brightens as the cover opens. The frame is 1.9 wide (was
+    // 2.2): expanded, the 2.2 top bar's corner reached x 3.83 and grazed
+    // the ray to a fast disc's tab at (3.85, 3.5) — a floating tab with
+    // no disc. 1.9 is still far wider than the 0.6 disc passing under it.
+    const archTop = bx(1.9, 0.12, 0.8, darkMat); archTop.position.set(0, 2.28, 0); m.group.add(archTop);
+    const archBack = bx(1.9, 1.0, 0.06, std(0x8fa3c7, { metal: 0.2, rough: 0.6 })); archBack.position.set(0, 1.8, -0.37); m.group.add(archBack);
     const archLight = new THREE.PointLight(0xffe9b0, 2, 5); archLight.position.set(0, 2.3, 0.35); m.group.add(archLight);
     const coverPivot = new THREE.Group(); coverPivot.position.set(0, 2.32, 0.42);
-    const cover = bx(2.2, 1.0, 0.06, std(0x1a2242, { metal: 0.5, rough: 0.4 })); cover.position.y = -0.5; coverPivot.add(cover);
-    const coverStripe = bx(2.2, 0.08, 0.08, accent); coverStripe.position.set(0, -0.95, 0); coverPivot.add(coverStripe);
+    const cover = bx(1.9, 1.0, 0.06, std(0x1a2242, { metal: 0.5, rough: 0.4 })); cover.position.y = -0.5; coverPivot.add(cover);
+    const coverStripe = bx(1.9, 0.08, 0.08, accent); coverStripe.position.set(0, -0.95, 0); coverPivot.add(coverStripe);
     m.group.add(coverPivot);
     // Balance beam: three brass weights sized by the real formula 0.65 / 0.15 / 0.20.
     // Pivot lowered with the arch (2.32 → 2.05): the bar's tilted high end
@@ -1109,42 +1162,98 @@ export function createStoryScene(container, callbacks = {}) {
     // to read as belts. The fast deck stands on THICK bright posts at
     // its FRONT edge (z −0.65, facing the camera) — the old posts sat
     // at the deck centre (z −1.0), behind the rail.
-    const LANE_X0 = LANES.x0, LANE_X1 = LANES.x1, LANE_CX = (LANES.x0 + LANES.x1) / 2, LANE_LEN = LANES.x1 - LANES.x0;
+    const LANE_X0 = LANES.x0, LANE_X1 = Math.max(...LANES.x1);
     const deckMat = std(0x22305a, { metal: 0.3, rough: 0.55 });
     const deckSlatMat = std(0x2a3560, { metal: 0.3, rough: 0.55 });
     const postMat = std(0xe2e8f0, { metal: 0.6, rough: 0.3, em: 0xe2e8f0, emi: 0.8 });
-    function laneStrip(y, z) {
-      const strip = bx(LANE_LEN, 0.12, 0.9, deckMat); strip.position.set(LANE_CX, y, z); scene.add(strip);
-      for (const sx of [LANE_X0 + 0.3, LANE_CX - 0.45, LANE_CX + 0.45, LANE_X1 - 0.3]) {
-        const slat = bx(0.12, 0.03, 0.86, deckSlatMat); slat.position.set(sx, y + 0.075, z); scene.add(slat);
+    // Round 12: the decks are SEGMENTED strips that follow the fan curve —
+    // each segment is a short box rotated to the curve's tangent, so the
+    // track reads as one continuous diverging line, not a straight bar.
+    // The mid lane IS the main belt (no deck). The fast deck's posts stand
+    // at its camera-facing edge (z +0.35 from the deck centre, the side
+    // toward the viewer), from the deck underside down to the belt level,
+    // so the deck reads as a bridge over open dark space; the slow deck's
+    // legs drop to the floor.
+    function fanStrip(tier, segs) {
+      const x1 = LANES.x1[tier];
+      for (let j = 0; j < segs; j++) {
+        const k0 = j / segs, k1 = (j + 1) / segs;
+        const xA = LANES.x0 + (x1 - LANES.x0) * k0, xB = LANES.x0 + (x1 - LANES.x0) * k1;
+        const yA = laneYAt(xA, tier), yB = laneYAt(xB, tier);
+        const zA = laneZAt(xA, tier), zB = laneZAt(xB, tier);
+        const dx = xB - xA, dz = zB - zA;
+        const seg = bx(Math.hypot(dx, dz) + 0.06, 0.12, 0.7, deckMat);
+        seg.name = tier === 0 ? "fastDeckSeg" : "slowDeckSeg";
+        seg.position.set((xA + xB) / 2, (yA + yB) / 2 - 0.06, (zA + zB) / 2);
+        seg.rotation.y = -Math.atan2(dz, dx);
+        scene.add(seg);
+        const slat = bx(0.12, 0.03, 0.66, deckSlatMat);
+        slat.position.set((xA + xB) / 2, (yA + yB) / 2 + 0.015, (zA + zB) / 2);
+        slat.rotation.y = -Math.atan2(dz, dx);
+        scene.add(slat);
       }
-      return strip;
     }
-    // Fast lane: a belt strip at y 1.3 (top), z −1.0, with a thin gold
-    // front edge (an accent line, not a wall) and three thick bright
-    // posts at its front edge, standing in the open gap down to the
-    // belt level so the deck reads as a bridge.
-    const fastRail = laneStrip(1.24, -1.0);
-    const bridgeEdge = bx(LANE_LEN, 0.05, 0.06, std(0xfbbf24, { em: 0xfbbf24, emi: 1.4 }));
-    bridgeEdge.position.set(LANE_CX, 1.32, -0.58); scene.add(bridgeEdge);
-    for (const px of [LANE_X0 + 0.3, LANE_CX, LANE_X1 - 0.3]) {
-      const post = bx(0.18, 1.22, 0.18, postMat); post.position.set(px, 0.61, -0.65); scene.add(post);
+    function fanEdge(tier, segs, zOff, mat) {
+      const x1 = LANES.x1[tier];
+      for (let j = 0; j < segs; j++) {
+        const k0 = j / segs, k1 = (j + 1) / segs;
+        const xA = LANES.x0 + (x1 - LANES.x0) * k0, xB = LANES.x0 + (x1 - LANES.x0) * k1;
+        const yA = laneYAt(xA, tier), yB = laneYAt(xB, tier);
+        const zA = laneZAt(xA, tier) + zOff, zB = laneZAt(xB, tier) + zOff;
+        const dx = xB - xA, dz = zB - zA;
+        const edge = bx(Math.hypot(dx, dz) + 0.06, 0.05, 0.06, mat);
+        edge.position.set((xA + xB) / 2, (yA + yB) / 2 + 0.02, (zA + zB) / 2);
+        edge.rotation.y = -Math.atan2(dz, dx);
+        scene.add(edge);
+      }
     }
-    // Slow lane: a belt strip at y 0.0, z +1.8, with a thin steel front
-    // edge and two thick bright legs down to the floor.
-    const troughFloor = laneStrip(-0.06, 1.8);
-    const troughEdge = bx(LANE_LEN, 0.05, 0.06, std(0xe2e8f0, { em: 0xe2e8f0, emi: 0.8 }));
-    troughEdge.position.set(LANE_CX, 0.02, 2.22); scene.add(troughEdge);
-    for (const px of [LANE_X0 + 0.3, LANE_X1 - 0.3]) {
-      const leg = bx(0.12, 1.6, 0.12, postMat); leg.position.set(px, -0.86, 1.8); scene.add(leg);
+    // Fast lane: a belt strip fanning back (z to −2.6) and up (y to 1.3),
+    // with a thin gold front edge (an accent line, not a wall) and three
+    // thick bright posts at its front edge, standing in the open gap.
+    // The deck is 0.7 wide (was 0.9): a rotated 0.9-wide segment's
+    // corner sticks out ~0.42 in z and covers the posts and the discs
+    // riding the track — the raycast proved it. 0.7 is still wider than
+    // the 0.6 disc, so it reads as a conveyor, and the corner reaches
+    // only ~0.36, clear of the posts at +0.55.
+    fanStrip(0, 12);
+    const bridgeEdgeMat = std(0xfbbf24, { em: 0xfbbf24, emi: 1.4 });
+    fanEdge(0, 12, 0.32, bridgeEdgeMat);
+    for (const laneK of [0.25, 0.5, 0.75]) {
+      const px = LANES.x0 + (LANES.x1[0] - LANES.x0) * laneK;
+      const deckY = laneYAt(px, 0) - 0.06;
+      // The posts stand at the deck's camera-facing edge — but CLEAR of
+      // the rotated deck segments' corners. A segment rotated to the
+      // fan's tangent (up to ~55° where the fan is steepest) sticks out
+      // ~0.36 in z beyond its centre (0.7-wide deck), so a post at the
+      // old +0.35 offset sat inside the corner's footprint and the deck
+      // hid it (the raycast proved it: the outer two posts' first hit
+      // was the deck segment, not the post). At +0.55 the post stands
+      // just outside the deck's front edge (+0.35) and the corner
+      // (+0.36), in the open gap, reading as a support leg at the
+      // deck's edge.
+      const post = bx(0.18, deckY + 0.9, 0.18, postMat);
+      post.name = "fastDeckPost";
+      post.position.set(px, (deckY - 0.9) / 2, laneZAt(px, 0) + 0.55);
+      scene.add(post);
+    }
+    // Slow lane: a belt strip fanning forward (z to +2.2) and down (y to
+    // 0.0), with a thin steel front edge and two thick bright legs to the floor.
+    fanStrip(2, 12);
+    fanEdge(2, 12, 0.32, std(0xe2e8f0, { em: 0xe2e8f0, emi: 0.8 }));
+    for (const laneK of [0.3, 0.7]) {
+      const px = LANES.x0 + (LANES.x1[2] - LANES.x0) * laneK;
+      const deckY = laneYAt(px, 2) - 0.06;
+      const leg = bx(0.12, deckY + 1.0, 0.12, postMat);
+      leg.position.set(px, (deckY - 1.0) / 2, laneZAt(px, 2));
+      scene.add(leg);
     }
     m.debugState = () => ({
       tabWidth: discs[0].tab.geometry.parameters.width,
       tabDepthTest: discs[0].tab.material.depthTest,
       tabY: discs[0].tab.position.y,
       tabRowYs: [discs[0].tab.position.y, discs[1].tab.position.y],
-      fastRailTopY: fastRail.position.y + 0.06,
-      troughFloorTopY: troughFloor.position.y + 0.06,
+      fastRailTopY: laneYAt(4.0, 0),
+      troughFloorTopY: laneYAt(4.1, 2),
       // Round 11: the divider rails and glowing strips are GONE — they
       // were gold walls filling the inter-deck gaps. The decks are belt
       // strips now (same family as the main belt), and the only gold
@@ -1152,14 +1261,25 @@ export function createStoryScene(container, callbacks = {}) {
       dividerRailsRemoved: true,
       fastDeckIsBelt: true,
       slowDeckIsBelt: true,
-      deckEdgeEmissive: bridgeEdge.material.emissiveIntensity,
+      deckEdgeEmissive: bridgeEdgeMat.emissiveIntensity,
       postThickness: 0.18,
-      postZ: -0.65,
-      bridgeSlabThickness: fastRail.geometry.parameters.height,
-      bridgeEdgeEmissive: bridgeEdge.material.emissiveIntensity,
+      // Round 12: the posts stand at the fast deck's camera-facing edge,
+      // which now follows the fan — the mid-fan post (laneK 0.5) is at
+      // z −2.6 + 0.55 = −2.05, the two outer posts at −0.94. The offset
+      // is +0.55 (was +0.60, +0.35): the rotated deck segments' corners
+      // stick out ~0.36 in z, so +0.35 put the posts inside the corner's
+      // footprint and the deck hid them.
+      postZ: -2.05,
+      postZs: [0.25, 0.5, 0.75].map((k) => laneZAt(LANES.x0 + (LANES.x1[0] - LANES.x0) * k, 0) + 0.55),
+      bridgeSlabThickness: 0.12,
+      bridgeEdgeEmissive: bridgeEdgeMat.emissiveIntensity,
       laneYs: LANES.y, laneZs: LANES.z, laneAmp: LANES.amp,
-      laneX0: LANE_X0, laneX1: LANE_X1,
-      fastDeckZ: -1.0, troughZ: 1.8, fastFascia: false, fastDeckPosts: 3,
+      laneX0: LANE_X0, laneX1: LANE_X1, laneX1s: LANES.x1,
+      // Round 12: the fan position of a tier at x (the disc's y/z on its
+      // track) — the harness classifies discs by their fan position, not
+      // by the max heights, since a fast disc at x 3.0 rides at y 0.9.
+      laneAt: (x, tier) => ({ y: laneYAt(x, tier), z: laneZAt(x, tier) }),
+      fastDeckZ: -2.6, troughZ: 2.2, fastFascia: false, fastDeckPosts: 3,
       carouselX0: CAROUSEL_X0, carouselX1: CAROUSEL_X1,
       stampWorldX: 2.0,
     });
@@ -1910,11 +2030,11 @@ export function createStoryScene(container, callbacks = {}) {
           ? (traceStage >= 0 && STAGES[traceStage]?.key === s.key ? 1 : 0)
           : flying ? 0 : cf > 6.3 ? Math.max(0, 1 - (cf - 6.3) / 0.4) : dc < 0.2 ? 1 : dc > 0.4 ? 0 : (0.4 - dc) / 0.2;
         if (tracing) {
-          // Snap instantly: the old 0.2 s crossfade left two pills
-          // readable at once at every stage change, and the button (set
-          // from the same traceStage in the same statement) then
-          // disagreed with the pills for a frame (round 6).
-          lab.material.opacity = target;
+          // Round 12: the trace owns the pills — snapTracePills (via
+          // applyTraceStage) is the SOLE pill writer during a trace.
+          // animate()'s old rule read the same traceStage and wrote the
+          // same value, so skipping it changes nothing visible; it makes
+          // the single-writer claim structural instead of coincidental.
         } else {
           lab.material.opacity += (target - lab.material.opacity) * (1 - Math.pow(1e-7, dt));
           // Snap fully off — a 10% ghost lingering behind the finale is worse than a cut.
@@ -1997,11 +2117,12 @@ export function createStoryScene(container, callbacks = {}) {
     // pulled back a little — probe-verified over a full belt lap: the
     // old Dive let belt-disc tabs at x 9.23–13.6 (right of the carousel,
     // past the hide zone) slide under the open detail panel (max tab
-    // screen-x 0.86, 13 panel hits per lap). With the target at 7.0
-    // the whole tab field shifts left: max tab screen-x 0.74, ZERO
-    // panel hits over a lap, pill still in frame, lane bands still
-    // separate, carousel still clear of the tab zone.
-    if (key === "ranking") return { pos: [3.55, 9.5, 12.0], tgt: [7.0, 1.0, 0] };
+    // Round 12: the Dive frames the fan (x 2.0–6.2, z −2.6…+2.2) — the
+    // camera centres on the fan (x 4.1) and the target sits right of
+    // it (x 6.0) so the whole tab field shifts left, clear of the open
+    // detail panel (right 360 px), as in round 11 (max tab screen-x
+    // 0.74, zero panel hits over a lap).
+    if (key === "ranking") return { pos: [4.1, 9.0, 13.5], tgt: [6.0, 1.0, 0] };
     // Serving Dive (round 8): a 3/4 view from the RIGHT SIDE, high enough
     // that the raised pill stays in frame. The leg-post vector is mostly
     // -z, and a front camera looks mostly -z, so from the front the legs
@@ -2055,6 +2176,29 @@ export function createStoryScene(container, callbacks = {}) {
       }
       return 1;
     }
+    // Round 12: ONE stage-setting path. applyTraceStage sets the trace
+    // stage, the pills, and the button/caption/Dive (via onStage) in a
+    // single call, so the four indicators can never be set by different
+    // paths at different moments. The step calls it on change; the trace
+    // calls it synchronously at start (below), so the indicators are
+    // correct from frame 0 — before the fix they were stale (pre-trace
+    // button/caption, no pill) until the first step ran, up to ~1 s at
+    // the cloud browser's frame rate. A code audit (probe12-trace) found
+    // no second live path: syncChrome's caption and Dive writes are both
+    // guarded by !isTracing(), animate()'s pill rule reads the same
+    // traceStage and writes the same value, and the step's single
+    // statement was the only stage switch. The low-FPS probe (1–60 fps)
+    // shows 0 disagreements at every rendered frame; the live reports
+    // are a sampling artifact — the tester's DOM read and screenshot are
+    // separate operations seconds apart, and the simulation shows 73.6%
+    // of such pairs disagree (up to 3 stages at an 8 s gap) while
+    // same-moment reads agree 100%. The synchronous stage-0 call below
+    // is the one real fix: it removes the stale first frame.
+    function applyTraceStage(idx, k) {
+      traceStage = idx;
+      snapTracePills();
+      onStage?.(STAGES[idx].key, k);
+    }
     // Snap the pills to the current trace stage immediately: the trace
     // step runs after animate() in the rAF queue, so without this the
     // button (set here, synchronously) would lead the pill by one frame
@@ -2066,6 +2210,10 @@ export function createStoryScene(container, callbacks = {}) {
         modules[s.key].label.material.opacity = traceStage >= 0 && STAGES[traceStage]?.key === s.key ? 1 : 0;
       });
     }
+    // Set the stage synchronously at trace start (Ingestion, k 0): the
+    // first step runs on the next rAF, up to ~1 s later at the cloud
+    // browser's frame rate, and until then the indicators were stale.
+    applyTraceStage(0, 0);
     const t0 = performance.now();
     const completed = await new Promise((resolve) => {
       let k = -1, idx = -1, prevK = -1, prevElapsed = 0;
@@ -2147,18 +2295,20 @@ export function createStoryScene(container, callbacks = {}) {
               b.tabTex.redraw((gg) => { tabFrame(gg); tabScoreText(gg, sc.toFixed(3)); });
               b.tab.visible = true;
             }
-            if (b.tabShown && b.tabAnim < 1) {
-              // 1.5 s flash: the small white glow bursts on the LEAD
-              // disc's tab only. Round 8: the tab itself NEVER scales —
-              // the old 1.5x slam made the lead tab 1.65 wide, overlapping
-              // its neighbours and re-forming the pile. The flash is the
-              // signal, and it is small (1.2) so it cannot cover the band.
+            if (b.tabShown) {
+              // Round 12: the lead tab glows SUSTAINED through the whole
+              // Ranking dwell (k 0.694, t 11.5–14.0), not a 1.5 s flash
+              // that fades halfway through — a highlight that only exists
+              // for a moment inside a 2.5 s dwell is effectively invisible
+              // to a human sampling a frame every 5–10 s. Full opacity
+              // while the batch dwells at Ranking, then a fade over the
+              // travel to Re-ranking (k 0.694→0.812, t 14.0–15.0).
+              // Lead disc only; the rest of the band stays dark/calm.
               if (i === 0) {
                 b.tabAnim = Math.min(1, (elapsed - b.tabT0) / 1.5);
-                const a = b.tabAnim;
-                b.flash.material.opacity = a < 0.5 ? 1.0 : 1 - (a - 0.5) / 0.5;
+                b.flash.material.opacity = k <= 0.694 + 1e-9 ? 1.0 : Math.max(0, 1 - (k - 0.694) / 0.118);
               } else { b.tabAnim = 1; b.flash.material.opacity = 0; }
-            } else if (b.tabShown) { b.flash.material.opacity = 0; }
+            }
             if (k > 0.94) {
               // Settle into crate slots instead of just lifting.
               const bk = (k - 0.94) / 0.06;
@@ -2208,7 +2358,7 @@ export function createStoryScene(container, callbacks = {}) {
           idx = 0;
           for (let si = 0; si < DWELL_KS.length; si++) if (k > DWELL_KS[si] + 1e-9) idx = si + 1;
           if (idx > 5) idx = 5;
-          if (idx !== traceStage) { traceStage = idx; snapTracePills(); onStage?.(STAGES[idx].key, k); }
+          if (idx !== traceStage) applyTraceStage(idx, k);
           onProgress?.(k);
           // Round 9: render NOW, in the same frame as the stage change.
           // animate() renders before this step runs in the rAF queue, so
@@ -2302,6 +2452,66 @@ export function createStoryScene(container, callbacks = {}) {
     // visible states the clarity evaluation depends on).
     _debug: {
       moduleOpen: (key) => modules[key]?.openK ?? 0,
+      // Round 12: raycast from `from` to `to` (world coords); returns the
+      // first SOLID hit (Box/Cylinder — the arch, stamp, decks, carousel,
+      // posts, and the discs themselves), or null if the line is clear.
+      // Planes (score tabs/tags/cards), sprites and lines are ignored:
+      // a tab is a plane floating above its disc and is not an occluder,
+      // and the grid/tubes are not solid. The harness uses it to prove a
+      // disc is actually VISIBLE from a camera (not hidden behind an
+      // arch/stamp box) — a disc whose centre ray hits a Box first reads
+      // as a floating tab with no disc behind it. A Cylinder first hit
+      // is the disc itself.
+      // The belt discs' own parts are skipped: the feature TAG is a
+      // small box riding on top of the disc (y +0.08), so a ray to the
+      // disc's centre hits the disc's own tag first and reads as an
+      // occluder — a false positive the probe caught (every fan disc
+      // "blocked" by an unnamed box 0.10 before its centre). The ray
+      // stops 0.05 short of the target, so it never reaches the disc's
+      // own mesh anyway; skipping the parts makes a clear line return
+      // null and a real occluder (arch/deck/carousel box) return the box.
+      raycastTo: (from, to) => {
+        // The harness renderer is a stub (its render() is a no-op), so
+        // the world matrices are stale unless refreshed here — without
+        // this the ray is tested against geometries at the origin and
+        // nothing is ever hit.
+        scene.updateMatrixWorld(true);
+        const discParts = new Set();
+        for (const d of discs) { discParts.add(d.mesh); discParts.add(d.tag); discParts.add(d.tab); }
+        const origin = new THREE.Vector3(...from);
+        const target = new THREE.Vector3(...to);
+        const dir = target.clone().sub(origin);
+        const dist = dir.length();
+        const rc = new THREE.Raycaster(origin, dir.normalize(), 0.01, dist - 0.05);
+        rc.camera = camera; // sprites (labels/tabs) need the camera to raycast
+        const hits = rc.intersectObjects(scene.children, true).filter((h) => !discParts.has(h.object) && (h.object.geometry?.type === "BoxGeometry" || h.object.geometry?.type === "CylinderGeometry"));
+        if (!hits.length) return null;
+        const h = hits[0];
+        // Hit position (world) so the harness can say WHERE the
+        // occluder is, not just what it is.
+        const hp = origin.clone().addScaledVector(dir.clone().normalize(), h.distance).toArray().map((v) => +v.toFixed(2));
+        return { geo: h.object.geometry.type, name: h.object.name || "", dist: +h.distance.toFixed(2), pos: hp };
+      },
+      // Round 12: name every mesh whose world bounding box contains the
+      // point (used to identify an unnamed raycast blocker). Returns
+      // [{geo, name, pos}] with the mesh's world position.
+      boxAt: (x, y, z) => {
+        scene.updateMatrixWorld(true);
+        const p = new THREE.Vector3(x, y, z);
+        const out = [];
+        const bb = new THREE.Box3();
+        scene.traverse((o) => {
+          if (!o.isMesh || !o.geometry) return;
+          bb.setFromObject(o);
+          // Small margin: the raycast hit is computed from the same
+          // geometry, so a containing box is the blocker.
+          if (bb.min.x - 0.02 <= p.x && p.x <= bb.max.x + 0.02 && bb.min.y - 0.02 <= p.y && p.y <= bb.max.y + 0.02 && bb.min.z - 0.02 <= p.z && p.z <= bb.max.z + 0.02) {
+            const wp = new THREE.Vector3(); o.getWorldPosition(wp);
+            out.push({ geo: o.geometry.type, name: o.name || "", pos: wp.toArray().map((v) => +v.toFixed(2)), size: [+(bb.max.x - bb.min.x).toFixed(2), +(bb.max.y - bb.min.y).toFixed(2), +(bb.max.z - bb.min.z).toFixed(2)] });
+          }
+        });
+        return out;
+      },
       discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible, tabX: d.g.position.x, tabY: d.g.position.y + d.tab.position.y, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabDepthTest: d.tab.material.depthTest, tabRenderOrder: d.tab.renderOrder, loading: d.loading, visible: d.g.visible })),
       labelInfo: () => STAGES.map((s) => {
         const lab = modules[s.key].label;

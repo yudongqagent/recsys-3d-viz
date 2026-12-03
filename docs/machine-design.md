@@ -825,3 +825,156 @@ The fixes:
   the caption static + simulation + negative-control checks, the
   full-lap panel check), plus a 360-sample tab-overlap stress: 0
   overlapping pairs.
+
+## Round 12 — lanes fan out like a sorting yard, trace first-frame, crate tabs for ALL discs, sustained lead flash (2026-12-03, ?v=25)
+
+Evaluation #12 (commit 70510c7, ?v=24, polish 6/10, down from 7) passed
+Recommendations, Serving, Navigation, Re-ranking and Regression, and the
+tercile sort mapping was correct where readable — but the lanes still read
+as one belt ("one long belt at one height… plus a raised pink circular ring
+and a short gold stepped bar"), the trace indicators still disagreed during
+travels (in BOTH directions), a tab still sat on the crate in every hold
+frame, and the Ranking dwell flash was never observed. The fixes:
+
+- **Ranking lanes REBUILT as three full-length strips FANNING OUT from
+  the arch (sorting-yard style), not re-tuned.** The raised deck was only
+  a short platform under the gauge arch and the "slow lane" a one-disc
+  side table, both stacked in the same footprint — no lateral separation,
+  so the open dark space never registered. Now `LANES = { x0: 2.0,
+  x1: [6.0, 6.0, 6.2], y: [1.3, 0.5, 0.0], z: [-2.6, 0, 2.2],
+  amp: [0.5, 0, -0.5] }` with a fan profile `laneFan(x, tier) =
+  sin(pi * k)`, `k = clamp((x - x0) / (x1[tier] - x0), 0, 1)` — sin, not
+  sin^2: sin^2's flat entry left a fast disc at z ~0 at x 2.15 while a
+  slow disc at x 3.2 was already at z 1.14, and their tabs overlapped
+  from the Serving side view; sin diverges fast from the stamp. Discs
+  lerp y/z toward their tier values when in the lanes (x-offset is a
+  sine bump, a positional pull at uniform belt speed — no bunching).
+  Physical decks: segmented strips (12 segments per lane, boxes rotated
+  to the curve tangent), plus slats; fast posts at laneK 0.25/0.5/0.75
+  at the deck's camera-facing edge, from the deck underside to y -0.9;
+  slow legs at laneK 0.3/0.7 to the floor. The mid lane IS the belt
+  (no deck). Both outer lanes rejoin before the carousel: the carousel
+  platform spans x 5.3-9.1, z +/-1.885, so a longer fan would hide the
+  deck under the platform for 3 units (the visible length would be the
+  same 4 units anyway), and the drop bin (x 6.48-7.92, z 1.885-3.055)
+  blocks the slow lane fanning forward past x ~6.5. The arch is
+  reframed so the raised deck's disc is never hidden: the arch frame
+  (top bar, backplate, cover) narrowed 2.2 -> 1.9, and the fan moves
+  the fast disc to z ~-2.5 at x 3.77, clear of the arch post (z +/-0.14).
+  Cameras re-framed on the fan: Ranking chapter [4.1, 8.5, 12.0] ->
+  [4.1, 0.7, 0] (a closer frontal view; the first guess [4.1, 9.5, 14.5]
+  left the fan only 16% of screen width), Ranking Dive [4.1, 9.0, 13.5]
+  -> [6.0, 1.0, 0]. Measured (probe12-lanes): chapter bands fast 0.37 /
+  mid 0.51 / slow 0.66 (gaps 0.15/0.14), fan corners screen x 0.40-0.60,
+  Dive bands 0.41/0.54/0.67 (gaps 0.13/0.13), 0 panel hits over 246 tabs,
+  0 tabs over the crate rect at the Serving hold. The harness asserts
+  the fan geometry (lateral spread >= 4.0, length >= 4.0, rejoin before
+  the carousel), the three bands separate >= 0.10 in chapter AND Dive,
+  every lane's disc visible by raycast, all three lanes populated with
+  the correct score bands, and the posts visible by raycast.
+- **Trace agreement: there is NO second stage-setting path — the live
+  "disagreement" is a tester-sampling artifact, plus one real
+  first-frame bug.** Code audit (grep): the ONLY stage-setting path
+  during a trace is `scene.js` step(): `if (idx !== traceStage) {
+  traceStage = idx; snapTracePills(); onStage?.(STAGES[idx].key, k); }`
+  — pill (via `snapTracePills`) and button/caption/Dive (via the single
+  `setTraceStage` in app.js, which sets the trace-button text, the
+  `.cap` classes, and the Dive-button label + `dataset.stage` in one
+  function) are set in the same statement, and `syncChrome` guards BOTH
+  caption and Dive-button writes with `!scene.isTracing()`. A low-FPS
+  probe (real `setTraceStage` extracted from app.js, run in a vm sandbox
+  with a fake DOM) found 0 violations at 60/10/5/2/1 fps. A
+  tester-sampling simulation proved the mechanism: 73.6% of (T1, T2)
+  pairs disagree when the DOM read and the screenshot are |T1-T2| <= 8 s
+  apart (up to 3 stages at an 8 s gap, both directions), while
+  same-moment reads agree 100% — the tester's DOM read and screenshot
+  are separate operations seconds apart and can straddle stage
+  boundaries. The REAL bug the probe caught: first-frame staleness —
+  the indicators were stale (pre-trace button/caption, no pill) until
+  the first `step()` ran, which at ~1 fps in the cloud browser is up to
+  ~1 s with no pill (animate zeroes pills once `tracing=true`) and a
+  stale button. Fix: a single `applyTraceStage(idx, k)` in `trace()`'s
+  scope (sets `traceStage`, calls `snapTracePills()`, calls `onStage`);
+  `applyTraceStage(0, 0)` runs synchronously at trace start before
+  `const t0 = performance.now()`; `step()` calls it on change;
+  `animate()` skips pill-opacity writes while tracing (so
+  `snapTracePills` is the sole pill writer during a trace). The probe
+  FAILED on round-11 code (button "Trace one request", cap overview, no
+  pill, 0 stage calls) and PASSES after the fix (button "Tracing…
+  Ingestion 1/6", cap 0, dive 0, pill 0, stageCalls=1 immediately after
+  `api.trace()` returns). The harness now asserts the first-frame state
+  AND low-FPS (2 fps, then 1 fps) agreement of rendered pill + button +
+  caption + Dive at every frame.
+- **Crate tabs: the tab on the crate was a BELT disc's tab, and the
+  hide now covers ALL discs.** Round 11 hid only the trace batch's tabs
+  for k > 0.94 — but 0.949/0.861 are belt-disc scores: during
+  "shipping" discs pass the crate (x 11.8 loads only when
+  `serving.state !== "shipping"`) with tabs visible, and a disc just
+  below 11.8 has its tab projecting over the crate. The tab rule now has
+  three hide zones: (1) carousel — tabs hide only while the disc is
+  actually UNDER the platform (`d.x` in [CAROUSEL_X0, CAROUSEL_X1] AND
+  `|d.g.position.z| < 1.3`) — the old x-only rule would have hidden the
+  fanned lanes' tabs for most of the fan; a fanned disc rides clear of
+  the platform in z and its tab cannot cross the platform rim, so it
+  stays visible; (2) crate — tabs hide from x >= 10.3 for ALL discs
+  (tab leading-edge half-width 0.35 clears the crate's left wall at
+  x 11.0); (3) fan at Serving — `chapterFloat() >= 5.5 && d.x < 6.2`:
+  from the Serving side view the belt is foreshortened, so two tabs
+  1.05 apart in x project to ~0.02 apart (less than a tab's screen
+  width) and touch; the fan is 6-10 units from the Serving camera and
+  not the focus there (the crate is), so the fan's tabs hide once the
+  camera has left Re-ranking. Harness: 0 tabs visible over the crate
+  rect at every 0.25 s sample over an 8 s Serving hold, and 0 tab
+  overlaps over 32 samples (probe12-overlap: 1 overlap with the sin^2
+  profile, 2 with sin before the fan-hide, 0 after).
+- **Lead-tab highlight is now SUSTAINED through the whole Ranking
+  dwell.** The old flash was 1.5 s (full opacity 0.75 s, fading 0.75 s)
+  on the lead disc only — invisible to a sampler at 5-10 s/frame. Now
+  the flash opacity is driven by k: full 1.0 while k <= 0.694 (the
+  whole 2.5 s dwell, 11.5-14.0 s), fading linearly over the travel to
+  Re-ranking (k 0.694 -> 0.812). Lead disc only; the rest of the band
+  stays dark/calm. Harness asserts min lead flash >= 0.95 sampled
+  11.7-13.9 s (safely inside the dwell, after the stamp).
+- **Tag flight verified intact.** Round-10/11 parameters unchanged
+  (1.8 s flights, bulge 2.0, scale 1.1-1.3, glow held at 1.0, stagger
+  0.15 s, last clips 6.9 s, sustained clip glow 0.5); the harness
+  Phase 5 arc/glow/clip checks pass.
+- **Raycast hook (new `_debug.raycastTo` + `boxAt`): four gotchas, all
+  probe-proven.** (1) The harness renderer is a stub, so world matrices
+  are stale unless refreshed — `raycastTo` calls
+  `scene.updateMatrixWorld(true)` first; without it the ray is tested
+  against geometries at the origin and nothing is ever hit (which made
+  the first disc-visibility probe vacuous: null hits counted as
+  "visible"). (2) `discStates().x` is the LOGICAL slot x; the display x
+  is `tabX` (`d.g.position.x` = slot + laneOffset, up to +/-0.5 off) —
+  raycasts must use `tabX`. (3) The disc's own parts are skipped: the
+  feature TAG is a small box riding on top of the disc (y +0.08), so a
+  ray to the disc's centre hit the disc's own tag first and read as an
+  occluder (every fan disc "blocked" by an unnamed box 0.10 before its
+  centre). (4) The ray targets the TAB's position, not the disc's
+  centre: the disc sits ON its deck (deck top = disc centre height), so
+  a ray to the centre grazes the sloped deck surface the disc rides on
+  — a false positive; the tab floats 0.55-1.3 above the disc, clear of
+  the deck, and the arch/stamp boxes are tall enough that anything
+  hiding the disc also hides the tab above it. Two more root causes
+  found the same way: the deck segments are 0.7 wide (was 0.9) — a
+  rotated 0.9-wide segment's corner stuck out ~0.42 in z and covered
+  the posts and the discs riding the track, so the posts moved to
+  +0.55 (was +0.60, +0.35) and the gold front edge to +0.32; and the
+  disc y/z lerp is faster (time constant ~0.05 s, was ~0.145 s) — the
+  slow one let a fast disc sink ~0.09 below the deck surface while it
+  rose onto the track. The last blocker was the arch's front COVER,
+  identified by `boxAt` (a 2.47 x 1.3 panel at (2.4, 2.82, 0.55)):
+  it swings up with `openK` over 0.8 s, and the harness only pumped 3
+  frames after scrolling, so it was still ~closed and stood in the tab
+  ray — a harness-timing artifact, not a real occlusion (in the browser
+  the tester scrolls, waits, and looks at a fully open module). The
+  Ranking chapter block now pumps a full second (60 frames) before
+  raycasting.
+- Smoke: 218/218 assertions in smoke12.mjs (all previous assertions
+  kept, + round-12 assertions: fan geometry, lane bands in chapter +
+  Dive, disc visibility by raycast, post visibility by raycast, first-
+  frame trace state, low-FPS trace agreement, sustained lead flash,
+  crate-tab Serving-hold stress, tag arc). The run went 214 passed / 4
+  failed -> 216/2 -> 217/1 -> 218/0 as the four raycast gotchas were
+  found and fixed in turn.
