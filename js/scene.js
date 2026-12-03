@@ -1,19 +1,22 @@
-// RecSys 3D — scrollytelling scene.
-// The whole page is this canvas. Scroll drives the camera along the pipeline;
-// each stage expands (exploded view + live numbers) as you reach it and
-// collapses as you leave. Trace flies one glowing request through the whole
-// story with the camera following it. Dive-in flies close to one stage.
+// RecSys 3D — the recommendation machine.
+// One production line on a factory floor. Raw material (event chips) enters
+// at the left, finished goods (movie discs) leave at the right. A conveyor
+// belt carries the discs through six machine modules; each module visibly
+// transforms them, and each module opens up (hinged panel / lifting lid) to
+// reveal the mechanism inside. The trace is a highlighted batch of discs
+// travelling the line, not an abstract orb. All counts and timings come from
+// the real engine via setUserData(); nothing on screen is invented.
 // Defensive: no ctx.roundRect (not on older Safari), no exotic APIs.
+// All animation is driven by dt (clamped) — never per-frame lerps.
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 export const STAGES = [
-  { key: "ingest", name: "Ingestion", line: "Every tap becomes an event", color: 0x38bdf8, css: "#38bdf8", x: -12 },
-  { key: "features", name: "Feature Store", line: "Events become features", color: 0xa78bfa, css: "#a78bfa", x: -7.2 },
-  { key: "candidates", name: "Candidate Generation", line: "Thousands → one shortlist", color: 0x34d399, css: "#34d399", x: -2.4 },
-  { key: "ranking", name: "Ranking", line: "Every candidate gets a score", color: 0xfbbf24, css: "#fbbf24", x: 2.4 },
-  { key: "rerank", name: "Re-ranking", line: "Rules shape the final ten", color: 0xf472b6, css: "#f472b6", x: 7.2 },
-  { key: "serving", name: "Serving", line: "Served in milliseconds", color: 0xfb7185, css: "#fb7185", x: 12 },
+  { key: "ingest", name: "Ingestion", line: "Every tap becomes an event", color: 0x38bdf8, css: "#38bdf8", x: -12, labelY: 4.45 },
+  { key: "features", name: "Feature Store", line: "Events become features", color: 0xa78bfa, css: "#a78bfa", x: -7.2, labelY: 3.9 },
+  { key: "candidates", name: "Candidate Generation", line: "Thousands → one shortlist", color: 0x34d399, css: "#34d399", x: -2.4, labelY: 4.5 },
+  { key: "ranking", name: "Ranking", line: "Every candidate gets a score", color: 0xfbbf24, css: "#fbbf24", x: 2.4, labelY: 4.5 },
+  { key: "rerank", name: "Re-ranking", line: "Rules shape the final ten", color: 0xf472b6, css: "#f472b6", x: 7.2, labelY: 3.5 },
+  { key: "serving", name: "Serving", line: "Served in milliseconds", color: 0xfb7185, css: "#fb7185", x: 12, labelY: 3.5 },
 ];
 
 // Camera keyframes, one per chapter (0 = overview, 1..6 = stages, 7 = recommendations).
@@ -72,20 +75,43 @@ function glowTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-function fallbackModel(stage) {
-  const grp = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: stage.color, metalness: 0.3, roughness: 0.35, emissive: stage.color, emissiveIntensity: 0.22 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1a2242, metalness: 0.5, roughness: 0.5 });
-  const add = (geo, y = 0, m = mat) => { const mesh = new THREE.Mesh(geo, m); mesh.position.y = y; mesh.castShadow = true; grp.add(mesh); return mesh; };
-  if (stage.key === "ingest") { add(new THREE.ConeGeometry(0.95, 1.4, 28), 0.7).rotation.x = Math.PI; add(new THREE.TorusGeometry(0.95, 0.13, 12, 36), 1.5); }
-  else if (stage.key === "features") { [-0.55, 0.05, 0.65].forEach((y) => add(new THREE.CylinderGeometry(0.85, 0.85, 0.5, 28), y, y === 0.05 ? mat : dark)); }
-  else if (stage.key === "candidates") { add(new THREE.ConeGeometry(1.0, 1.2, 28), 0.4).rotation.x = Math.PI; add(new THREE.SphereGeometry(0.3, 18, 18), 1.5); }
-  else if (stage.key === "ranking") { [0.55, 0.95, 1.35, 1.75].forEach((h, i) => { const b = add(new THREE.BoxGeometry(0.48, h, 0.48), h / 2 - 0.85); b.position.x = -0.78 + i * 0.52; }); }
-  else if (stage.key === "rerank") { add(new THREE.TorusGeometry(0.85, 0.15, 12, 36), 0.65).rotation.x = Math.PI / 2; add(new THREE.CylinderGeometry(0.7, 0.7, 0.2, 28), 0.65, dark); add(new THREE.ConeGeometry(0.55, 0.9, 28), -0.45).rotation.x = Math.PI; }
-  else { add(new THREE.BoxGeometry(1.55, 1.85, 0.95), 0); [-0.5, 0, 0.5].forEach((y) => { const s = add(new THREE.BoxGeometry(1.15, 0.22, 0.12), y, dark); s.position.z = 0.5; }); add(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 8), 1.35); }
-  grp.traverse((o) => { if (o.isMesh) o.userData.stageKey = stage.key; });
-  return grp;
+// --- Procedural-machine helpers ---
+function std(color, o = {}) {
+  return new THREE.MeshStandardMaterial({
+    color, metalness: o.metal ?? 0.35, roughness: o.rough ?? 0.45,
+    emissive: o.em ?? 0x000000, emissiveIntensity: o.emi ?? 0,
+    transparent: !!o.transparent, opacity: o.opacity ?? 1,
+    side: o.side || THREE.FrontSide,
+  });
 }
+function bx(w, h, d, m) { const x = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); x.castShadow = true; return x; }
+function cy(rt, rb, h, m, seg = 24) { const x = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m); x.castShadow = true; return x; }
+function tor(r, t, m, arc = Math.PI * 2) { const x = new THREE.Mesh(new THREE.TorusGeometry(r, t, 10, 40, arc), m); x.castShadow = true; return x; }
+function cone(r, h, m, seg = 28, open = false) { const x = new THREE.Mesh(new THREE.ConeGeometry(r, h, seg, 1, open), m); x.castShadow = true; return x; }
+
+const _up = new THREE.Vector3(0, 1, 0);
+function tubeBetween(a, b, r, mat) {
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = dir.length();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 14), mat);
+  m.position.copy(a).addScaledVector(dir, 0.5);
+  m.quaternion.setFromUnitVectors(_up, dir.clone().normalize());
+  m.castShadow = true;
+  return m;
+}
+
+// A canvas texture that can be redrawn with live data.
+function dynTex(w, h, draw) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const tex = new THREE.CanvasTexture(c);
+  const api = { tex, canvas: c, redraw(fn) { const g = c.getContext("2d"); g.clearRect(0, 0, w, h); fn(g, w, h); tex.needsUpdate = true; } };
+  if (draw) api.redraw(draw);
+  return api;
+}
+
+// Deterministic pseudo-random from an integer (stable across reloads).
+function rnd(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+function lerp(a, b, k) { return a + (b - a) * k; }
 
 export function createStoryScene(container, callbacks = {}) {
   let renderer;
@@ -113,42 +139,124 @@ export function createStoryScene(container, callbacks = {}) {
   ground.rotation.x = -Math.PI / 2; ground.position.y = -1.7; ground.receiveShadow = true; scene.add(ground);
   const grid = new THREE.GridHelper(70, 70, 0x1d2748, 0x111a33); grid.position.y = -1.68; grid.material.transparent = true; grid.material.opacity = 0.5; scene.add(grid);
 
-  // Stage nodes
-  const nodeGroups = {}, nodeMeshes = [], countSprites = {};
-  const loader = new GLTFLoader();
-  for (const stage of STAGES) {
-    const grp = new THREE.Group(); grp.position.set(stage.x, 0, 0);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.55, 0.28, 36), new THREE.MeshStandardMaterial({ color: 0x121830, metalness: 0.4, roughness: 0.45 }));
-    base.position.y = -1.42; base.receiveShadow = true; grp.add(base);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.05, 10, 56), new THREE.MeshStandardMaterial({ color: stage.color, emissive: stage.color, emissiveIntensity: 1.0 }));
-    ring.rotation.x = Math.PI / 2; ring.position.y = -1.26; grp.add(ring); grp.userData.ring = ring;
-    // One label per stage: name + one-liner + live counts in a single pill,
-    // so the counts can never overlap the label.
-    const label = makeLabel([stage.name, stage.line, "—"], stage.css, 0.73); label.position.y = 2.85; grp.add(label); grp.userData.label = label;
-    countSprites[stage.key] = label;
-    const model = fallbackModel(stage); grp.add(model); grp.userData.model = model;
-    loader.load(`assets/models/${stage.key}.glb`, (gltf) => {
-      const m = gltf.scene; m.scale.setScalar(1.05);
-      m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.userData.stageKey = stage.key; } });
-      grp.remove(model); grp.add(m); grp.userData.model = m;
-    }, undefined, () => { /* keep procedural fallback */ });
-    grp.userData.stageKey = stage.key;
-    scene.add(grp); nodeGroups[stage.key] = grp;
-    grp.traverse((o) => { if (o.isMesh) nodeMeshes.push(o); });
+  // ---- Shared machine state (live data lands here via setUserData) ----
+  const S = {
+    scores: [0.955, 0.949, 0.899, 0.85],
+    breakdown: { cf: 0.62, popularity: 0.14, quality: 0.18 },
+    scoreIdx: 0, archActive: false, stampActive: false,
+    candIn: 48, candOut: 33, totalMs: 12.4,
+    topGenres: ["Action", "Drama", "Comedy"], ingestIn: 15,
+  };
+  const crane = { x: 0.35, arm: 0, tagHeld: false, bin: 0, tagColor: 0x34d399, dipping: false };
+  let sorterT = 99;
+  const serving = { fill: 0, state: "filling", stampT: 0, shipT: 0, stamped: false };
+  function sorterFire() { sorterT = 0; }
+  function servingLoad() { if (serving.state === "filling") serving.fill = Math.min(10, serving.fill + 1); }
+
+  const nodeMeshes = [];
+
+  // ---- The conveyor belt (one segment per module, so clicks map to modules) ----
+  const BELT = { x0: -13.6, x1: 13.6, top: 0.45, speed: 0.9 };
+  const beltMat = std(0x1a2242, { metal: 0.3, rough: 0.6 });
+  const steelMat = std(0x8fa3c7, { metal: 0.7, rough: 0.35 });
+  const darkMat = std(0x121830, { metal: 0.4, rough: 0.5 });
+  const segW = (BELT.x1 - BELT.x0) / STAGES.length;
+  for (let i = 0; i < STAGES.length; i++) {
+    const seg = bx(segW, 0.18, 1.3, beltMat);
+    seg.position.set(BELT.x0 + segW * (i + 0.5), 0.36, 0);
+    seg.receiveShadow = true; seg.userData.stageKey = STAGES[i].key;
+    scene.add(seg); nodeMeshes.push(seg);
+  }
+  for (const z of [-0.68, 0.68]) {
+    const rail = bx(BELT.x1 - BELT.x0, 0.1, 0.08, steelMat);
+    rail.position.set(0, 0.5, z); scene.add(rail);
+  }
+  const slats = [];
+  for (let i = 0; i < 34; i++) {
+    const s = bx(0.16, 0.05, 1.24, std(0x2a3560, { metal: 0.3, rough: 0.55 }));
+    s.position.set(BELT.x0 + i * 0.8, 0.47, 0); scene.add(s); slats.push(s);
+  }
+  const rollers = [];
+  for (const x of [BELT.x0, BELT.x1]) {
+    const r = cy(0.32, 0.32, 1.3, steelMat); r.rotation.x = Math.PI / 2;
+    r.position.set(x, 0.36, 0); scene.add(r); rollers.push(r);
+  }
+  for (const x of [-9.6, -4.8, 0, 4.8, 9.6]) {
+    const leg = bx(0.14, 2.0, 1.0, darkMat); leg.position.set(x, -0.7, 0); scene.add(leg);
   }
 
-  // Flow tubes + particles between stages
-  const curves = [];
-  for (let i = 0; i < STAGES.length - 1; i++) {
-    const a = new THREE.Vector3(STAGES[i].x, 0.1, 0), b = new THREE.Vector3(STAGES[i + 1].x, 0.1, 0);
-    const mid = a.clone().lerp(b, 0.5); mid.y = 1.25; mid.z = 0.7;
-    const curve = new THREE.CatmullRomCurve3([a, mid, b]); curves.push(curve);
-    scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.08, 8), new THREE.MeshStandardMaterial({ color: 0x2a3560, transparent: true, opacity: 0.65, emissive: 0x38bdf8, emissiveIntensity: 0.12 })));
+  // ---- The goods: movie discs riding the belt ----
+  const DISC_COLORS = [0x38bdf8, 0xa78bfa, 0x34d399, 0xfbbf24, 0xf472b6, 0xfb7185, 0x7dd3fc, 0xfda4af];
+  const TAG_COLORS = [0x34d399, 0xfbbf24, 0x38bdf8];
+  const discs = [];
+  for (let i = 0; i < 26; i++) {
+    const g = new THREE.Group();
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.09, 24), std(DISC_COLORS[i % DISC_COLORS.length], { rough: 0.3, metal: 0.2 }));
+    m.castShadow = true; g.add(m);
+    const tag = bx(0.17, 0.07, 0.17, std(TAG_COLORS[i % 3], { em: TAG_COLORS[i % 3], emi: 0.5 }));
+    tag.position.y = 0.08; tag.visible = false; g.add(tag);
+    const x = BELT.x0 + (i / 26) * (BELT.x1 - BELT.x0);
+    g.position.set(x, 0.5, 0);
+    scene.add(g); nodeMeshes.push(m);
+    discs.push({ g, mesh: m, tag, x, tagged: false, low: i % 4 === 3, rejected: false, rejectT: 0, fadeT: 0, hiddenT: 0, loading: false, loadT: 0 });
   }
-  const PN = 150, pGeo = new THREE.BufferGeometry(), pPos = new Float32Array(PN * 3);
-  pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
-  scene.add(new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0x7dd3fc, size: 0.24, transparent: true, opacity: 0.95 })));
-  const pState = Array.from({ length: PN }, (_, i) => ({ curve: i % curves.length, t: Math.random(), speed: 0.1 + Math.random() * 0.14 }));
+
+  function updateDiscs(dt) {
+    let archActive = false, stampActive = false;
+    for (const d of discs) {
+      if (d.hiddenT > 0) {
+        d.hiddenT -= dt;
+        if (d.hiddenT <= 0) {
+          d.x = BELT.x0; d.tagged = false; d.tag.visible = false; d.rejected = false; d.loading = false;
+          d.g.visible = true; d.mesh.material.opacity = 1; d.mesh.material.transparent = false;
+        }
+        continue;
+      }
+      if (d.rejected) {
+        if (d.fadeT > 0) {
+          d.fadeT -= dt;
+          d.mesh.material.opacity = Math.max(0, d.fadeT / 0.5);
+          if (d.fadeT <= 0) { d.g.visible = false; d.hiddenT = 0.9; }
+          continue;
+        }
+        d.rejectT += dt / 0.6;
+        const k = Math.min(1, d.rejectT);
+        d.g.position.set(4.3, 0.55 + Math.sin(k * Math.PI) * 0.7 - k * 1.3, k * 1.9);
+        if (k >= 1) { d.mesh.material.transparent = true; d.fadeT = 0.5; }
+        continue;
+      }
+      if (d.loading) {
+        d.loadT += dt / 0.5;
+        const k = Math.min(1, d.loadT);
+        d.g.position.set(11.8 + k * 0.2, 0.55 + Math.sin(k * Math.PI) * 0.85 + k * 0.4, 0);
+        if (k >= 1) { d.g.visible = false; d.hiddenT = 0.05; servingLoad(); }
+        continue;
+      }
+      const prevX = d.x;
+      d.x += BELT.speed * dt;
+      // Score advance: a new disc entering the scanning arch gets the next real score.
+      if (prevX < 1.8 && d.x >= 1.8) S.scoreIdx = (S.scoreIdx + 1) % S.scores.length;
+      if (Math.abs(d.x - 2.4) < 0.6) archActive = true;
+      if (Math.abs(d.x - 3.9) < 0.3) stampActive = true;
+      // Feature Store: the crane tags the disc only while it is dipping at the belt.
+      if (prevX < -7.2 && d.x >= -7.2 && !d.tagged && crane.dipping) {
+        d.tagged = true;
+        d.tag.material.color.setHex(crane.tagColor); d.tag.material.emissive.setHex(crane.tagColor);
+        d.tag.visible = true; crane.tagHeld = false;
+      }
+      // Ranking sorter: every 4th disc is low-scoring and gets shoved off.
+      if (d.low && prevX < 4.3 && d.x >= 4.3) { d.rejected = true; d.rejectT = 0; d.tag.visible = false; sorterFire(); }
+      // Serving: discs reaching the crate are lifted in and packed.
+      if (prevX < 11.8 && d.x >= 11.8 && serving.state !== "shipping") { d.loading = true; d.loadT = 0; }
+      if (d.x > BELT.x1) { d.x = BELT.x0; d.tagged = false; d.tag.visible = false; }
+      d.g.position.set(d.x, 0.5, 0);
+      // Clicking a disc dives into the module it is passing through.
+      let nearest = STAGES[0];
+      for (const s of STAGES) if (Math.abs(d.x - s.x) < Math.abs(d.x - nearest.x)) nearest = s;
+      d.mesh.userData.stageKey = nearest.key;
+    }
+    S.archActive = archActive; S.stampActive = stampActive;
+  }
 
   // Feedback loop: serving -> ingest arc over the top
   const loopCurve = new THREE.CatmullRomCurve3([
@@ -160,19 +268,6 @@ export function createStoryScene(container, callbacks = {}) {
   scene.add(loopDot);
   const loopLabel = makeLabel(["Feedback loop", "clicks train the next model"], "#34d399", 0.55);
   loopLabel.position.set(0, 5.3, -3.5); scene.add(loopLabel);
-
-  // Trace orb: big, glowing, with trail
-  const glowTex = glowTexture();
-  const orb = new THREE.Group();
-  const orbCore = new THREE.Mesh(new THREE.SphereGeometry(0.5, 28, 28), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-  const orbGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, opacity: 0.95 }));
-  orbGlow.scale.set(3.4, 3.4, 1);
-  const orbLight = new THREE.PointLight(0xffffff, 60, 14);
-  orb.add(orbCore, orbGlow, orbLight); orb.visible = false; scene.add(orb);
-  const TRAIL = 42, trailPos = new Float32Array(TRAIL * 3), trailGeo = new THREE.BufferGeometry();
-  trailGeo.setAttribute("position", new THREE.BufferAttribute(trailPos, 3));
-  const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.7 }));
-  trail.visible = false; scene.add(trail); const trailPts = [];
 
   // Recommendation cards (3D planes near Serving, shown in the outro chapter)
   const recCards = [];
@@ -206,6 +301,704 @@ export function createStoryScene(container, callbacks = {}) {
     card.userData.tex.needsUpdate = true;
   }
 
+  // ---- Module scaffolding: base, glow ring, one label pill, open/close state ----
+  const modules = {};
+  const moduleList = [];
+  function makeModule(key) {
+    const stage = STAGES.find((s) => s.key === key);
+    const grp = new THREE.Group(); grp.position.set(stage.x, 0, 0);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.55, 0.28, 36), new THREE.MeshStandardMaterial({ color: 0x121830, metalness: 0.4, roughness: 0.45 }));
+    base.position.y = -1.42; base.receiveShadow = true; grp.add(base);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.05, 10, 56), new THREE.MeshStandardMaterial({ color: stage.color, emissive: stage.color, emissiveIntensity: 1.0 }));
+    ring.rotation.x = Math.PI / 2; ring.position.y = -1.26; grp.add(ring);
+    const label = makeLabel([stage.name, stage.line, "—"], stage.css, 0.73); label.position.y = stage.labelY; grp.add(label);
+    scene.add(grp);
+    const m = { key, stage, group: grp, ring, label, openK: 0, openTarget: 0, update(dt, t) { void dt; void t; } };
+    modules[key] = m; moduleList.push(m);
+    return m;
+  }
+  function finishModule(m) {
+    m.group.traverse((o) => { if (o.isMesh) { o.userData.stageKey = m.key; nodeMeshes.push(o); } });
+  }
+
+  // ================= 1. INGESTION — the Hopper =================
+  // Event chips rain from a feed pipe into a funnel; a grate at the neck
+  // filters them. Misshapen tokens bounce off into a reject tray; a dedup
+  // arm flicks duplicates aside. Good tokens pass through and join the belt.
+  {
+    const m = makeModule("ingest");
+    const accent = std(0x38bdf8, { metal: 0.4, rough: 0.35 });
+    for (const [lx, lz] of [[-0.85, -0.55], [0.85, -0.55], [-0.85, 0.55], [0.85, 0.55]]) {
+      const leg = bx(0.12, 2.2, 0.12, darkMat); leg.position.set(lx, -0.2, lz); m.group.add(leg);
+    }
+    const funnel = cone(1.35, 1.5, std(0x38bdf8, { metal: 0.4, rough: 0.35, side: THREE.DoubleSide }), 28, true);
+    funnel.rotation.x = Math.PI; funnel.position.y = 2.15; m.group.add(funnel);
+    const rimT = tor(1.35, 0.07, accent); rimT.rotation.x = Math.PI / 2; rimT.position.y = 2.9; m.group.add(rimT);
+    const neck = cy(0.28, 0.28, 0.5, steelMat); neck.position.y = 1.32; m.group.add(neck);
+    // The grate: bars across the funnel neck.
+    for (let i = -2; i <= 2; i++) {
+      const bar = bx(1.0, 0.04, 0.05, steelMat); bar.position.set(0, 1.58, i * 0.18); m.group.add(bar);
+    }
+    for (const z of [-0.46, 0.46]) { const f = bx(1.0, 0.05, 0.08, steelMat); f.position.set(0, 1.58, z); m.group.add(f); }
+    // Feed pipe above the funnel.
+    const pipe = cy(0.5, 0.5, 0.6, steelMat, 20); pipe.position.y = 3.3; m.group.add(pipe);
+    const pipeRim = tor(0.5, 0.05, accent); pipeRim.rotation.x = Math.PI / 2; pipeRim.position.y = 3.02; m.group.add(pipeRim);
+    // Reject tray (bad + duplicate tokens land here).
+    const tray = new THREE.Group(); tray.position.set(0.4, 0, 1.6);
+    const tb = bx(1.0, 0.08, 0.9, darkMat); tb.position.y = -1.05; tray.add(tb);
+    for (const [wx, wz, ww, wd] of [[0, -0.45, 1.0, 0.08], [0, 0.45, 1.0, 0.08], [-0.5, 0, 0.08, 0.9], [0.5, 0, 0.08, 0.9]]) {
+      const w = bx(ww, 0.5, wd, darkMat); w.position.set(wx, -0.8, wz); tray.add(w);
+    }
+    m.group.add(tray);
+    // Dedup arm at the neck: flicks duplicate tokens aside.
+    const dedupArm = new THREE.Group(); dedupArm.position.set(0, 1.5, 0.55);
+    const paddle = bx(0.5, 0.06, 0.12, std(0xfbbf24, { metal: 0.4, rough: 0.35 })); paddle.position.x = 0.25; dedupArm.add(paddle);
+    m.group.add(dedupArm);
+    // Hinged glass front panel: the grate and arm show through it while closed,
+    // and clearly once it swings open.
+    const panelPivot = new THREE.Group(); panelPivot.position.set(-1.2, 1.95, 1.05);
+    const glass = std(0x9db4d8, { transparent: true, opacity: 0.3, rough: 0.15, metal: 0.1 });
+    const panel = bx(2.4, 1.9, 0.06, glass); panel.position.x = 1.2; panelPivot.add(panel);
+    const frameTop = bx(2.4, 0.07, 0.08, accent); frameTop.position.set(1.2, 0.95, 0); panelPivot.add(frameTop);
+    const frameBot = bx(2.4, 0.07, 0.08, accent); frameBot.position.set(1.2, -0.95, 0); panelPivot.add(frameBot);
+    m.group.add(panelPivot);
+    // Event chips: 18 slots; only the first S.ingestIn are live (real event count).
+    const TOKEN_COLORS = [0x34d399, 0xfb7185, 0x38bdf8];
+    const tokens = [];
+    for (let i = 0; i < 18; i++) {
+      const kind = i % 5 === 4 ? "bad" : i % 7 === 3 ? "dup" : "good";
+      const size = kind === "bad" ? 0.32 : 0.24;
+      const color = kind === "bad" ? 0x64748b : kind === "dup" ? 0xf8fafc : TOKEN_COLORS[i % 3];
+      const mesh = bx(size, kind === "bad" ? 0.1 : 0.06, size, std(color, { rough: 0.4, metal: 0.1, transparent: true, opacity: 1 }));
+      mesh.rotation.y = rnd(i) * Math.PI;
+      m.group.add(mesh);
+      tokens.push({ mesh, idx: i, kind, off: (i / 18) * 3.4, sx: (rnd(i * 3 + 1) - 0.5) * 1.8, sz: (rnd(i * 3 + 2) - 0.5) * 1.8 });
+    }
+    m.update = (dt, t) => {
+      panelPivot.rotation.y = -m.openK * 1.85;
+      const T = 3.4;
+      let dupFlick = false;
+      for (const tk of tokens) {
+        const ph = (((t + tk.off) % T) / T);
+        const live = tk.idx < S.ingestIn;
+        if (ph < 0.45) {
+          const k = ph / 0.45;
+          tk.mesh.position.set(tk.sx * (1 - k * 0.75), 3.1 - k * 1.52, tk.sz * (1 - k * 0.75));
+          tk.mesh.visible = live; tk.mesh.scale.setScalar(1); tk.mesh.material.opacity = 1;
+        } else if (tk.kind !== "good") {
+          if (tk.kind === "dup" && ph < 0.62) dupFlick = true;
+          const k = Math.min(1, (ph - 0.45) / 0.3);
+          tk.mesh.position.set(0.4 * k, 1.58 - 2.3 * k, 1.6 * k);
+          tk.mesh.visible = live;
+          tk.mesh.material.opacity = ph > 0.85 ? Math.max(0, 1 - (ph - 0.85) / 0.15) : 1;
+          tk.mesh.scale.setScalar(1);
+        } else if (ph < 0.62) {
+          const k = (ph - 0.45) / 0.17;
+          tk.mesh.position.set(0, 1.58 - k * 1.03, 0);
+          tk.mesh.visible = live; tk.mesh.scale.setScalar(1);
+        } else if (ph < 0.72) {
+          const k = (ph - 0.62) / 0.1;
+          tk.mesh.scale.setScalar(1 - k);
+          tk.mesh.position.set(0, 0.55, 0);
+          tk.mesh.visible = live;
+        } else tk.mesh.visible = false;
+      }
+      const armTarget = dupFlick ? 1.3 : 0.2 * Math.sin(t * 1.2);
+      dedupArm.rotation.y += (armTarget - dedupArm.rotation.y) * (1 - Math.pow(0.001, dt));
+    };
+    finishModule(m);
+  }
+
+  // ================= 2. FEATURE STORE — the Parts Rack =================
+  // A warehouse rack: three shelves of bins (genre / recency / popularity).
+  // A picker crane rides a rail, picks a feature tag from a bin and clips it
+  // onto each passing disc. A clock dial shows point-in-time.
+  {
+    const m = makeModule("features");
+    const accent = std(0xa78bfa, { metal: 0.4, rough: 0.35 });
+    for (const px of [-1.05, 1.05]) {
+      const post = bx(0.14, 3.7, 0.14, darkMat); post.position.set(px, 0.55, -0.35); m.group.add(post);
+    }
+    const back = bx(2.24, 3.7, 0.06, darkMat); back.position.set(0, 0.55, -0.82); m.group.add(back);
+    const topBeam = bx(2.24, 0.12, 0.14, darkMat); topBeam.position.set(0, 2.42, -0.35); m.group.add(topBeam);
+    const shelfYs = [0.05, 0.85, 1.65];
+    const binLabelTexs = [];
+    for (let s = 0; s < 3; s++) {
+      const shelf = bx(2.1, 0.1, 0.85, steelMat); shelf.position.set(0, shelfYs[s], -0.35); m.group.add(shelf);
+      for (let b = 0; b < 3; b++) {
+        const bx0 = -0.68 + b * 0.68;
+        const bin = bx(0.62, 0.42, 0.7, std(s === 0 ? 0x2e3a6b : s === 1 ? 0x1d3a4d : 0x4d3a1d, { metal: 0.3, rough: 0.5 }));
+        bin.position.set(bx0, shelfYs[s] + 0.26, -0.35); m.group.add(bin);
+        // Feature parts visible inside the bin.
+        for (let p = 0; p < 3; p++) {
+          const part = bx(0.14, 0.1, 0.14, std(TAG_COLORS[(s + b + p) % 3], { em: TAG_COLORS[(s + b + p) % 3], emi: 0.35 }));
+          part.position.set(bx0 - 0.16 + p * 0.16, shelfYs[s] + 0.52, -0.35 + (rnd(s * 9 + b * 3 + p) - 0.5) * 0.3);
+          m.group.add(part);
+        }
+        if (s === 0) {
+          // Top-shelf bins are labelled with the user's real top genres.
+          const tex = dynTex(256, 72, (g, w, h) => {
+            g.fillStyle = "rgba(8,12,26,0.9)"; g.fillRect(0, 0, w, h);
+            g.fillStyle = "#a78bfa"; g.font = "600 34px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+            g.fillText(S.topGenres[b] || "—", w / 2, h / 2, w - 16);
+          });
+          const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.16), new THREE.MeshBasicMaterial({ map: tex.tex, transparent: true }));
+          plane.position.set(bx0, shelfYs[s] + 0.26, 0.02); m.group.add(plane);
+          binLabelTexs.push(tex);
+        }
+      }
+    }
+    m.redrawBinLabels = () => {
+      binLabelTexs.forEach((tex, i) => tex.redraw((g, w, h) => {
+        g.fillStyle = "rgba(8,12,26,0.9)"; g.fillRect(0, 0, w, h);
+        g.fillStyle = "#a78bfa"; g.font = "600 34px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText(S.topGenres[i] || "—", w / 2, h / 2, w - 16);
+      }));
+    };
+    // Crane rail across the front of the rack.
+    const rail = bx(2.3, 0.12, 0.12, steelMat); rail.position.set(0, 2.5, 0.15); m.group.add(rail);
+    for (const rx of [-1.0, 1.0]) {
+      const sup = bx(0.08, 0.5, 0.08, steelMat); sup.position.set(rx, 2.3, 0.15); m.group.add(sup);
+    }
+    const craneCarriage = new THREE.Group(); craneCarriage.position.set(0.35, 2.5, 0.15); m.group.add(craneCarriage);
+    const carriageBox = bx(0.3, 0.22, 0.3, accent); craneCarriage.add(carriageBox);
+    const craneArmGroup = new THREE.Group(); craneArmGroup.position.set(0, -0.1, 0); craneCarriage.add(craneArmGroup);
+    const armRod = cy(0.05, 0.05, 2.0, steelMat, 10); armRod.position.y = -1.0; craneArmGroup.add(armRod);
+    const gripL = bx(0.06, 0.22, 0.06, darkMat); gripL.position.set(-0.09, -2.0, 0); craneArmGroup.add(gripL);
+    const gripR = bx(0.06, 0.22, 0.06, darkMat); gripR.position.set(0.09, -2.0, 0); craneArmGroup.add(gripR);
+    const craneGripperTag = bx(0.17, 0.07, 0.17, std(0x34d399, { em: 0x34d399, emi: 0.5 }));
+    craneGripperTag.position.y = -2.08; craneGripperTag.visible = false; craneArmGroup.add(craneGripperTag);
+    // Clock dial (point-in-time) above the rail.
+    const dialTex = dynTex(128, 128, (g, w, h) => {
+      g.fillStyle = "#0b1024"; g.beginPath(); g.arc(w / 2, h / 2, 62, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = "#a78bfa"; g.lineWidth = 4; g.beginPath(); g.arc(w / 2, h / 2, 60, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = "#eef1fa"; g.lineWidth = 3;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        g.beginPath(); g.moveTo(w / 2 + Math.sin(a) * 50, h / 2 - Math.cos(a) * 50); g.lineTo(w / 2 + Math.sin(a) * 58, h / 2 - Math.cos(a) * 58); g.stroke();
+      }
+    });
+    const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.06, 28), new THREE.MeshStandardMaterial({ map: dialTex.tex, metalness: 0.3, roughness: 0.5 }));
+    dial.rotation.x = Math.PI / 2; dial.position.set(0, 2.78, -0.3); m.group.add(dial);
+    const clockNeedlePivot = new THREE.Group(); clockNeedlePivot.position.set(0, 2.78, -0.26); m.group.add(clockNeedlePivot);
+    const needle = bx(0.04, 0.26, 0.02, std(0xfbbf24, { em: 0xfbbf24, emi: 0.6 })); needle.position.y = 0.11; clockNeedlePivot.add(needle);
+    // Interior detail behind the bins (revealed when the side door opens).
+    const gear = cy(0.22, 0.22, 0.08, steelMat, 20); gear.rotation.x = Math.PI / 2; gear.position.set(-0.8, 1.0, -0.6); m.group.add(gear);
+    const cable = tubeBetween(new THREE.Vector3(-0.8, 1.0, -0.6), new THREE.Vector3(-0.8, 2.4, -0.35), 0.03, std(0xa78bfa, { em: 0xa78bfa, emi: 0.4 }));
+    m.group.add(cable);
+    // Hinged side door (swings open to the left, revealing the rail works).
+    const doorPivot = new THREE.Group(); doorPivot.position.set(-1.12, 0.55, -0.82);
+    const door = bx(0.06, 3.5, 1.0, std(0x1a2242, { metal: 0.5, rough: 0.4 })); door.position.z = 0.5; doorPivot.add(door);
+    const doorStripe = bx(0.07, 3.5, 0.08, accent); doorStripe.position.set(0, 0, 0.96); doorPivot.add(doorStripe);
+    m.group.add(doorPivot);
+    m.update = (dt, t) => {
+      doorPivot.rotation.y = -m.openK * 1.9;
+      // Reactive crane: pick a tag from a bin, then dip to tag the next
+      // untagged disc as it reaches the rack.
+      let target = null;
+      for (const d of discs) {
+        if (!d.tagged && !d.rejected && !d.loading && d.hiddenT <= 0 && d.x > -9.4 && d.x < -7.2) {
+          if (!target || d.x > target.x) target = d;
+        }
+      }
+      const beltX = 0.35, binX = [-0.68, 0, 0.68][crane.bin];
+      const kx = 1 - Math.pow(0.0005, dt);
+      let armTarget = 0.25;
+      if (crane.tagHeld && target) {
+        crane.x += (beltX - crane.x) * kx;
+        armTarget = target.x > -7.7 ? 1.0 : 0.25;
+        crane.dipping = crane.arm > 0.85;
+      } else if (crane.tagHeld) {
+        crane.x += (beltX - crane.x) * kx;
+        crane.dipping = false;
+      } else {
+        crane.x += (binX - crane.x) * kx;
+        const atBin = Math.abs(crane.x - binX) < 0.18;
+        armTarget = atBin ? 0.45 : 0.25;
+        if (atBin && crane.arm > 0.4) {
+          crane.tagHeld = true;
+          crane.tagColor = TAG_COLORS[crane.bin];
+          craneGripperTag.material.color.setHex(crane.tagColor);
+          craneGripperTag.material.emissive.setHex(crane.tagColor);
+          crane.bin = (crane.bin + 1) % 3;
+        }
+        crane.dipping = false;
+      }
+      crane.arm += (armTarget - crane.arm) * kx;
+      craneCarriage.position.x = crane.x;
+      craneArmGroup.scale.y = 0.25 + crane.arm * 0.75;
+      craneGripperTag.visible = crane.tagHeld;
+      clockNeedlePivot.rotation.z = -t * 0.12;
+      gear.rotation.z += dt * 0.4;
+    };
+    finishModule(m);
+  }
+
+  // ================= 3. CANDIDATE GENERATION — the Three-Way Merge =================
+  // Three pipes (CF / Content / Popular) pour candidate discs into a wide
+  // basin; they swirl together and leave through one merge gate as a single
+  // stream. The excess drains away through an overflow chute. A counter
+  // gauge reads the real count dropping (48 → 33).
+  {
+    const m = makeModule("candidates");
+    const accent = std(0x34d399, { metal: 0.4, rough: 0.35 });
+    const basin = cy(1.5, 1.05, 0.9, std(0x2e6b4f, { metal: 0.5, rough: 0.4 }), 28);
+    basin.position.y = 1.05; m.group.add(basin);
+    const basinFloor = cy(1.05, 1.05, 0.06, darkMat, 28); basinFloor.position.y = 0.65; m.group.add(basinFloor);
+    const basinRim = tor(1.5, 0.06, accent); basinRim.rotation.x = Math.PI / 2; basinRim.position.y = 1.5; m.group.add(basinRim);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const leg = bx(0.14, 2.0, 0.14, darkMat);
+      leg.position.set(Math.cos(a) * 1.0, -0.3, Math.sin(a) * 1.0); m.group.add(leg);
+    }
+    // Three input pipes, from above down into the basin.
+    const pipes = [
+      { color: 0x38bdf8, top: new THREE.Vector3(-1.7, 3.9, -0.9), mouth: new THREE.Vector3(-0.7, 2.9, -0.35) },
+      { color: 0x34d399, top: new THREE.Vector3(0.1, 4.0, -1.3), mouth: new THREE.Vector3(0, 2.9, -0.4) },
+      { color: 0xfbbf24, top: new THREE.Vector3(1.7, 3.9, -0.9), mouth: new THREE.Vector3(0.7, 2.9, -0.35) },
+    ];
+    for (const p of pipes) m.group.add(tubeBetween(p.top, p.mouth, 0.2, std(p.color, { metal: 0.4, rough: 0.35, em: p.color, emi: 0.15 })));
+    const pipeBar = tubeBetween(new THREE.Vector3(-1.7, 3.9, -0.9), new THREE.Vector3(1.7, 3.9, -0.9), 0.08, steelMat);
+    m.group.add(pipeBar);
+    // Merge gate at the basin bottom: one stream out onto the belt.
+    const gate = cone(0.4, 0.4, steelMat, 24); gate.rotation.x = Math.PI; gate.position.set(0, 0.8, 0); m.group.add(gate);
+    // Overflow chute + drain box.
+    m.group.add(tubeBetween(new THREE.Vector3(1.35, 1.0, 0.75), new THREE.Vector3(2.0, -0.55, 1.4), 0.15, steelMat));
+    const drain = new THREE.Group(); drain.position.set(2.0, 0, 1.4);
+    const db = bx(0.8, 0.08, 0.8, darkMat); db.position.y = -1.05; drain.add(db);
+    for (const [wx, wz, ww, wd] of [[0, -0.4, 0.8, 0.08], [0, 0.4, 0.8, 0.08], [-0.4, 0, 0.08, 0.8], [0.4, 0, 0.08, 0.8]]) {
+      const w = bx(ww, 0.5, wd, darkMat); w.position.set(wx, -0.8, wz); drain.add(w);
+    }
+    for (let i = 0; i < 3; i++) {
+      const dd = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.07, 18), std([0x38bdf8, 0x34d399, 0xfbbf24][i], { rough: 0.3 }));
+      dd.position.set(-0.15 + i * 0.15, -0.95, (rnd(i + 40) - 0.5) * 0.3); dd.rotation.y = rnd(i + 7); drain.add(dd);
+    }
+    m.group.add(drain);
+    // Counter gauge on the basin front: real in → out counts.
+    const basinGaugeTex = dynTex(256, 256, (g, w, h) => {
+      g.fillStyle = "#0b1024"; g.beginPath(); g.arc(w / 2, h / 2, 126, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = "#34d399"; g.lineWidth = 5; g.beginPath(); g.arc(w / 2, h / 2, 122, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = "#eef1fa"; g.font = "700 52px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(`${S.candIn} → ${S.candOut}`, w / 2, h / 2 - 14, w - 30);
+      g.fillStyle = "#9aa7c7"; g.font = "400 26px system-ui, sans-serif";
+      g.fillText("candidates", w / 2, h / 2 + 42);
+    });
+    m.redrawBasinGauge = () => basinGaugeTex.redraw((g, w, h) => {
+      g.fillStyle = "#0b1024"; g.beginPath(); g.arc(w / 2, h / 2, 126, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = "#34d399"; g.lineWidth = 5; g.beginPath(); g.arc(w / 2, h / 2, 122, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = "#eef1fa"; g.font = "700 52px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(`${S.candIn} → ${S.candOut}`, w / 2, h / 2 - 14, w - 30);
+      g.fillStyle = "#9aa7c7"; g.font = "400 26px system-ui, sans-serif";
+      g.fillText("candidates", w / 2, h / 2 + 42);
+    });
+    const gaugeBracket = bx(0.1, 0.1, 0.35, steelMat); gaugeBracket.position.set(0, 1.15, 1.4); m.group.add(gaugeBracket);
+    const gauge = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.1, 28), new THREE.MeshStandardMaterial({ map: basinGaugeTex.tex, metalness: 0.3, roughness: 0.5 }));
+    gauge.rotation.x = Math.PI / 2; gauge.position.set(0, 1.15, 1.58); m.group.add(gauge);
+    const basinNeedlePivot = new THREE.Group(); basinNeedlePivot.position.set(0, 1.15, 1.64); m.group.add(basinNeedlePivot);
+    const bNeedle = bx(0.05, 0.4, 0.03, std(0xfbbf24, { em: 0xfbbf24, emi: 0.6 })); bNeedle.position.y = 0.18; basinNeedlePivot.add(bNeedle);
+    // Basin lid, hinged at the back edge: lifts to show the pipes joining.
+    const lidPivot = new THREE.Group(); lidPivot.position.set(0, 1.62, -1.5);
+    const lid = cy(1.56, 1.56, 0.12, std(0x2e6b4f, { metal: 0.5, rough: 0.4 }), 28); lid.position.set(0, 0, 1.5); lidPivot.add(lid);
+    const lidHandle = tor(0.22, 0.04, steelMat, Math.PI); lidHandle.position.set(0, 0.1, 1.5); lidPivot.add(lidHandle);
+    m.group.add(lidPivot);
+    // Pipe discs: pour in, swirl, leave through the gate (or the overflow).
+    const pipeDiscs = [];
+    for (let i = 0; i < 12; i++) {
+      const p = pipes[i % 3];
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.07, 18), std(p.color, { rough: 0.3, metal: 0.2, transparent: true, opacity: 1 }));
+      mesh.castShadow = true; m.group.add(mesh);
+      pipeDiscs.push({
+        mesh, pipe: i % 3, off: (i / 12) * 4.2, a0: rnd(i * 5) * Math.PI * 2,
+        overflow: i % 4 === 3,
+        top: p.top.clone(), mouth: p.mouth.clone(),
+        exitA: new THREE.Vector3(1.35, 1.0, 0.75), exitB: new THREE.Vector3(2.0, -0.6, 1.4),
+      });
+    }
+    m.update = (dt, t) => {
+      lidPivot.rotation.x = -m.openK * 1.05;
+      const r = S.candIn ? S.candOut / S.candIn : 0.69;
+      const target = THREE.MathUtils.lerp(2.094, -2.094, Math.max(0, Math.min(1, r)));
+      basinNeedlePivot.rotation.z += (target - basinNeedlePivot.rotation.z) * (1 - Math.pow(0.001, dt));
+      const Tc = 4.2;
+      for (const pd of pipeDiscs) {
+        const ph = (((t + pd.off) % Tc) / Tc);
+        if (ph < 0.3) {
+          const k = ph / 0.3;
+          pd.mesh.position.lerpVectors(pd.top, pd.mouth, k);
+          pd.mesh.visible = true; pd.mesh.scale.setScalar(1); pd.mesh.material.opacity = 1;
+        } else if (ph < 0.4) {
+          const k = (ph - 0.3) / 0.1;
+          pd.mesh.position.set(lerp(pd.mouth.x, 0, k), lerp(2.9, 1.15, k), lerp(pd.mouth.z, 0, k));
+        } else if (ph < 0.75) {
+          const k = (ph - 0.4) / 0.35;
+          const a = pd.a0 + k * 4.5, rr = 1.05 - k * 0.55;
+          pd.mesh.position.set(Math.cos(a) * rr, 1.12, Math.sin(a) * rr);
+        } else if (ph < 0.9) {
+          const k = (ph - 0.75) / 0.15;
+          if (pd.overflow) pd.mesh.position.lerpVectors(pd.exitA, pd.exitB, k);
+          else { pd.mesh.position.set(0, 1.12 - k * 0.57, 0); pd.mesh.scale.setScalar(1 - k * 0.7); }
+        } else pd.mesh.visible = false;
+      }
+    };
+    finishModule(m);
+  }
+
+  // ================= 4. RANKING — the Sorting Scale =================
+  // The belt passes under a scanning arch. A big gauge needle swings to each
+  // disc's real score; a stamp prints it; a sorter paddle shoves low scorers
+  // off the belt into a reject bin. Inside the arch, the scoring formula is
+  // a physical balance beam with three brass weights: 0.65 CF, 0.15
+  // popularity, 0.20 quality.
+  {
+    const m = makeModule("ranking");
+    const accent = std(0xfbbf24, { metal: 0.4, rough: 0.35 });
+    for (const px of [-1.05, 1.05]) {
+      const post = bx(0.22, 2.5, 0.22, darkMat); post.position.set(px, 1.7, 0); m.group.add(post);
+    }
+    const beam = bx(2.4, 0.28, 0.5, darkMat); beam.position.set(0, 3.05, 0); m.group.add(beam);
+    const scanBar = bx(1.9, 0.08, 0.3, std(0x38bdf8, { em: 0x38bdf8, emi: 0.6 }));
+    scanBar.position.set(0, 2.85, 0); m.group.add(scanBar);
+    // Score gauge on the beam front.
+    const rankGaugeTex = dynTex(256, 256, (g, w, h) => {
+      g.fillStyle = "#0b1024"; g.beginPath(); g.arc(w / 2, h / 2, 126, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = "#fbbf24"; g.lineWidth = 5; g.beginPath(); g.arc(w / 2, h / 2, 122, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = "#eef1fa"; g.lineWidth = 3;
+      for (let i = 0; i <= 10; i++) {
+        const a = THREE.MathUtils.lerp(2.094, -2.094, i / 10);
+        const x0 = w / 2 + Math.sin(a) * 100, y0 = h / 2 - Math.cos(a) * 100;
+        const x1 = w / 2 + Math.sin(a) * 112, y1 = h / 2 - Math.cos(a) * 112;
+        g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      }
+      g.fillStyle = "#9aa7c7"; g.font = "400 26px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText("score", w / 2, h / 2 + 52);
+    });
+    const gauge = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.1, 28), new THREE.MeshStandardMaterial({ map: rankGaugeTex.tex, metalness: 0.3, roughness: 0.5 }));
+    gauge.rotation.x = Math.PI / 2; gauge.position.set(0, 3.05, 0.3); m.group.add(gauge);
+    const rankNeedlePivot = new THREE.Group(); rankNeedlePivot.position.set(0, 3.05, 0.36); m.group.add(rankNeedlePivot);
+    const rNeedle = bx(0.06, 0.45, 0.03, std(0xfbbf24, { em: 0xfbbf24, emi: 0.6 })); rNeedle.position.y = 0.2; rankNeedlePivot.add(rNeedle);
+    // Arch housing + hinged cover hiding the balance beam.
+    const housing = bx(2.2, 1.0, 0.8, std(0x1a2242, { metal: 0.5, rough: 0.4 })); housing.position.set(0, 2.3, 0); m.group.add(housing);
+    const coverPivot = new THREE.Group(); coverPivot.position.set(0, 2.82, 0.42);
+    const cover = bx(2.2, 1.0, 0.06, std(0x1a2242, { metal: 0.5, rough: 0.4 })); cover.position.y = -0.5; coverPivot.add(cover);
+    const coverStripe = bx(2.2, 0.08, 0.08, accent); coverStripe.position.set(0, -0.95, 0); coverPivot.add(coverStripe);
+    m.group.add(coverPivot);
+    // Balance beam: three brass weights sized by the real formula 0.65 / 0.15 / 0.20.
+    const beamPivot = new THREE.Group(); beamPivot.position.set(0, 2.32, 0); m.group.add(beamPivot);
+    const beamPost = cy(0.06, 0.06, 0.5, steelMat, 10); beamPost.position.set(0, -0.25, 0); beamPivot.add(beamPost);
+    const beamBar = bx(1.7, 0.07, 0.12, std(0xc9a227, { metal: 0.8, rough: 0.3 })); beamPivot.add(beamBar);
+    const weights = [[-0.62, 0.45], [-0.38, 0.11], [-0.14, 0.14]];
+    for (const [wx, wh] of weights) {
+      const rod = cy(0.015, 0.015, 0.12, steelMat, 8); rod.position.set(wx, -0.09, 0); beamPivot.add(rod);
+      const wgt = cy(0.09, 0.09, wh, std(0xc9a227, { metal: 0.85, rough: 0.25 }), 16);
+      wgt.position.set(wx, -0.15 - wh / 2, 0); beamPivot.add(wgt);
+    }
+    const pan = cy(0.22, 0.22, 0.04, steelMat, 18); pan.position.set(0.62, -0.15, 0); beamPivot.add(pan);
+    const panDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.05, 18), std(0x38bdf8, { rough: 0.3 }));
+    panDisc.position.set(0.62, -0.1, 0); beamPivot.add(panDisc);
+    // Stamp: presses down on each disc as it passes.
+    const stampBar = bx(0.8, 0.1, 0.1, steelMat); stampBar.position.set(1.35, 2.6, 0); m.group.add(stampBar);
+    const stampPiston = cy(0.05, 0.05, 0.5, steelMat, 10); stampPiston.position.set(1.5, 2.3, 0); m.group.add(stampPiston);
+    const stampHead = bx(0.42, 0.3, 0.42, accent); stampHead.position.set(1.5, 1.35, 0); m.group.add(stampHead);
+    // Sorter paddle: slides across the belt and shoves low discs off.
+    const paddleGroup = new THREE.Group(); paddleGroup.position.set(1.9, 0.62, -0.9); m.group.add(paddleGroup);
+    const paddleArm = bx(0.08, 0.08, 1.0, steelMat); paddleArm.position.z = -0.4; paddleGroup.add(paddleArm);
+    const paddlePlate = bx(0.5, 0.45, 0.08, std(0xfbbf24, { metal: 0.4, rough: 0.35 })); paddleGroup.add(paddlePlate);
+    // Reject bin (front side of the belt).
+    const bin = new THREE.Group(); bin.position.set(1.9, 0, 1.9);
+    const bb = bx(1.0, 0.08, 1.0, darkMat); bb.position.y = -1.05; bin.add(bb);
+    for (const [wx, wz, ww, wd] of [[0, -0.5, 1.0, 0.08], [0, 0.5, 1.0, 0.08], [-0.5, 0, 0.08, 1.0], [0.5, 0, 0.08, 1.0]]) {
+      const w = bx(ww, 0.55, wd, darkMat); w.position.set(wx, -0.8, wz); bin.add(w);
+    }
+    for (let i = 0; i < 3; i++) {
+      const rd = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 20), std(DISC_COLORS[i + 2], { rough: 0.35 }));
+      rd.position.set(-0.2 + i * 0.2, -0.9, (rnd(i + 21) - 0.5) * 0.4); rd.rotation.set(rnd(i + 3) * 0.4, rnd(i + 5), rnd(i + 9) * 0.4); bin.add(rd);
+    }
+    m.group.add(bin);
+    m.update = (dt, t) => {
+      void t;
+      coverPivot.rotation.x = -m.openK * 1.9;
+      const sc = S.scores[S.scoreIdx] ?? 0.9;
+      const nTarget = THREE.MathUtils.lerp(2.094, -2.094, Math.max(0, Math.min(1, sc)));
+      rankNeedlePivot.rotation.z += (nTarget - rankNeedlePivot.rotation.z) * (1 - Math.pow(0.002, dt));
+      const tilt = THREE.MathUtils.clamp(0.10 + (S.breakdown.quality - S.breakdown.cf) * 0.6, -0.18, 0.28);
+      beamPivot.rotation.z += (tilt - beamPivot.rotation.z) * (1 - Math.pow(0.002, dt));
+      scanBar.material.emissiveIntensity += ((S.archActive ? 2.4 : 0.6) - scanBar.material.emissiveIntensity) * (1 - Math.pow(0.005, dt));
+      const stampTarget = S.stampActive ? 0.72 : 1.35;
+      stampHead.position.y += (stampTarget - stampHead.position.y) * (1 - Math.pow(0.0005, dt));
+      sorterT += dt;
+      const pk = sorterT < 0.4 ? sorterT / 0.4 : sorterT < 0.7 ? 1 : sorterT < 1.2 ? 1 - (sorterT - 0.7) / 0.5 : 0;
+      paddleGroup.position.z = -0.9 + pk * 1.8;
+    };
+    finishModule(m);
+  }
+
+  // ================= 5. RE-RANKING — the Arranging Carousel =================
+  // A rotating carousel with 10 slots. Swap arms exchange adjacent discs
+  // (diversity); a freshness spring nudges newer discs forward; a policy
+  // floor bar rejects discs shorter than the bar — they tip off into a bin.
+  {
+    const m = makeModule("rerank");
+    const accent = std(0xf472b6, { metal: 0.4, rough: 0.35 });
+    const column = cy(0.4, 0.5, 1.1, darkMat, 20); column.position.y = -0.75; m.group.add(column);
+    const plinth = cy(0.9, 1.0, 0.25, darkMat, 24); plinth.position.y = -0.15; m.group.add(plinth);
+    const platformGroup = new THREE.Group(); platformGroup.position.set(0, 0.95, 0); m.group.add(platformGroup);
+    const platform = cy(1.45, 1.45, 0.16, std(0x2e3a6b, { metal: 0.5, rough: 0.4 }), 32); platformGroup.add(platform);
+    const hub = cy(0.18, 0.18, 0.5, accent, 16); hub.position.y = 0.25; platformGroup.add(hub);
+    const SLOT_COLORS = [0x38bdf8, 0x34d399, 0xfbbf24, 0xf472b6, 0xa78bfa];
+    const slotDiscs = [];
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const div = bx(0.06, 0.28, 1.15, steelMat);
+      div.position.set(Math.cos(a) * 0.8, 0.2, Math.sin(a) * 0.8); div.rotation.y = -a; platformGroup.add(div);
+      const low = i === 0;
+      const mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26, 0.26, low ? 0.08 : 0.3, 20),
+        std(low ? 0x475569 : SLOT_COLORS[i % 5], { rough: 0.3, metal: 0.2 }),
+      );
+      mesh.castShadow = true;
+      mesh.position.set(Math.cos(a) * 0.95, low ? 0.12 : 0.23, Math.sin(a) * 0.95);
+      platformGroup.add(mesh);
+      slotDiscs.push({ mesh, baseAngle: a, angle: a, low });
+    }
+    const lowDisc = slotDiscs[0];
+    // Freshness spring at the front edge: compresses and releases.
+    const springPost = bx(0.08, 1.2, 0.08, steelMat); springPost.position.set(0, 0.6, 1.5); m.group.add(springPost);
+    const springGroup = new THREE.Group(); springGroup.position.set(0, 1.35, 1.5); m.group.add(springGroup);
+    for (let i = 0; i < 4; i++) {
+      const coil = tor(0.16, 0.025, accent); coil.rotation.x = Math.PI / 2; coil.position.y = i * 0.09; springGroup.add(coil);
+    }
+    // Policy floor bar: discs shorter than the bar get dropped.
+    const barY = 1.21;
+    const floorBar = bx(1.3, 0.07, 0.07, std(0xfb7185, { em: 0xfb7185, emi: 0.5 }));
+    floorBar.position.set(0, barY, 1.62); m.group.add(floorBar);
+    for (const bx0 of [-0.65, 0.65]) {
+      const post = bx(0.06, 1.0, 0.06, steelMat); post.position.set(bx0, 0.7, 1.62); m.group.add(post);
+    }
+    // Drop bin under the bar.
+    const dropBin = new THREE.Group(); dropBin.position.set(0, 0, 1.9);
+    const dbb = bx(0.8, 0.08, 0.8, darkMat); dbb.position.y = -1.05; dropBin.add(dbb);
+    for (const [wx, wz, ww, wd] of [[0, -0.4, 0.8, 0.08], [0, 0.4, 0.8, 0.08], [-0.4, 0, 0.08, 0.8], [0.4, 0, 0.08, 0.8]]) {
+      const w = bx(ww, 0.5, wd, darkMat); w.position.set(wx, -0.8, wz); dropBin.add(w);
+    }
+    m.group.add(dropBin);
+    const fallDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.08, 20), std(0x475569, { rough: 0.3, metal: 0.2 }));
+    fallDisc.visible = false; scene.add(fallDisc);
+    const fallStart = new THREE.Vector3(), fallEnd = new THREE.Vector3(7.2, -0.8, 1.9);
+    // Carousel lid: lifts to show the slots, swap arms and floor bar.
+    const lid = cy(1.55, 1.55, 0.1, std(0x2e3a6b, { metal: 0.5, rough: 0.4 }), 32);
+    lid.position.set(0, 2.0, 0); m.group.add(lid);
+    const lidKnob = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 12), accent); lidKnob.position.set(0, 2.1, 0); m.group.add(lidKnob);
+    // Transfer disc: rides the belt in, up onto the carousel, half a turn,
+    // back down onto the belt — in the new order.
+    const transferDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.09, 24), std(0xf8fafc, { rough: 0.3, metal: 0.2, transparent: true, opacity: 1 }));
+    transferDisc.castShadow = true; m.group.add(transferDisc);
+    const transfer = { phase: "approach", t: 0, theta: Math.PI };
+    let swapTimer = 0, swapping = false, swapT = 0, swapA = 0, swapB = 1, swapPair = 0;
+    let prevW = 0, dropCooldown = 0, lowHiddenT = 0, fallT = 0;
+    m.update = (dt, t) => {
+      lid.position.y = 2.0 + m.openK * 1.5;
+      lid.rotation.z = m.openK * 0.2;
+      lidKnob.position.y = 2.1 + m.openK * 1.5;
+      const speed = 0.5 + 0.4 * m.openK;
+      platformGroup.rotation.y += dt * speed;
+      // Swap arms: every ~5 s two adjacent slot discs lift and exchange places.
+      swapTimer += dt;
+      if (swapTimer > 5 && !swapping) {
+        swapping = true; swapT = 0; swapA = swapPair; swapB = (swapPair + 1) % 10; swapPair = (swapPair + 2) % 10;
+      }
+      if (swapping) {
+        swapT += dt / 0.9;
+        const k = Math.min(1, swapT), e = k * k * (3 - 2 * k);
+        const aA = slotDiscs[swapA].baseAngle, aB = slotDiscs[swapB].baseAngle;
+        slotDiscs[swapA].angle = lerp(aA, aB, e);
+        slotDiscs[swapB].angle = lerp(aB, aA, e);
+        const lift = Math.sin(e * Math.PI) * 0.35;
+        slotDiscs[swapA].mesh.position.y = (slotDiscs[swapA].low ? 0.12 : 0.23) + lift;
+        slotDiscs[swapB].mesh.position.y = (slotDiscs[swapB].low ? 0.12 : 0.23) + lift;
+        if (k >= 1) {
+          slotDiscs[swapA].baseAngle = aB; slotDiscs[swapB].baseAngle = aA;
+          slotDiscs[swapA].angle = aB; slotDiscs[swapB].angle = aA;
+          slotDiscs[swapA].mesh.position.y = slotDiscs[swapA].low ? 0.12 : 0.23;
+          slotDiscs[swapB].mesh.position.y = slotDiscs[swapB].low ? 0.12 : 0.23;
+          swapping = false; swapTimer = 0;
+        }
+      }
+      for (const sd of slotDiscs) {
+        sd.mesh.position.x = Math.cos(sd.angle) * 0.95;
+        sd.mesh.position.z = Math.sin(sd.angle) * 0.95;
+      }
+      springGroup.scale.y = 0.65 + 0.35 * (0.5 + 0.5 * Math.sin(t * 2.5));
+      // Policy floor: when the short disc passes the bar at the front, it tips off.
+      const w = (((lowDisc.angle - platformGroup.rotation.y) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      if (prevW > Math.PI / 2 && w <= Math.PI / 2 && lowDisc.mesh.visible && dropCooldown <= 0) {
+        lowDisc.mesh.getWorldPosition(fallStart);
+        fallDisc.position.copy(fallStart); fallDisc.visible = true; fallT = 0;
+        lowDisc.mesh.visible = false; lowHiddenT = 8; dropCooldown = 4;
+      }
+      prevW = w; dropCooldown -= dt;
+      if (lowHiddenT > 0) { lowHiddenT -= dt; if (lowHiddenT <= 0) lowDisc.mesh.visible = true; }
+      if (fallDisc.visible) {
+        fallT += dt / 0.7;
+        const k = Math.min(1, fallT);
+        fallDisc.position.lerpVectors(fallStart, fallEnd, k);
+        fallDisc.position.y += Math.sin(k * Math.PI) * 0.3;
+        if (k >= 1) fallDisc.visible = false;
+      }
+      // Transfer disc state machine.
+      transfer.t += dt;
+      if (transfer.phase === "approach") {
+        const k = Math.min(1, transfer.t / 1.0);
+        transferDisc.position.set(-1.8 + k * 0.8, 0.55, 0);
+        transferDisc.material.opacity = 1;
+        if (k >= 1) { transfer.phase = "rise"; transfer.t = 0; }
+      } else if (transfer.phase === "rise") {
+        const k = Math.min(1, transfer.t / 0.7);
+        transferDisc.position.set(-1.0, 0.55 + k * 0.6, 0);
+        if (k >= 1) { transfer.phase = "ride"; transfer.theta = Math.PI; }
+      } else if (transfer.phase === "ride") {
+        transfer.theta -= speed * dt;
+        transferDisc.position.set(Math.cos(transfer.theta) * 0.95, 1.15, Math.sin(transfer.theta) * 0.95);
+        if (transfer.theta <= 0) { transfer.phase = "descend"; transfer.t = 0; }
+      } else if (transfer.phase === "descend") {
+        const k = Math.min(1, transfer.t / 0.7);
+        transferDisc.position.set(1.0, 1.15 - k * 0.6, 0);
+        if (k >= 1) { transfer.phase = "depart"; transfer.t = 0; }
+      } else {
+        const k = Math.min(1, transfer.t / 1.0);
+        transferDisc.position.set(1.0 + k * 0.8, 0.55, 0);
+        transferDisc.material.opacity = 1 - k;
+        if (k >= 1) { transfer.phase = "approach"; transfer.t = 0; transferDisc.material.opacity = 1; }
+      }
+    };
+    finishModule(m);
+  }
+
+  // ================= 6. SERVING — the Dispatch Dock =================
+  // The top-10 discs are packed into a delivery crate in order; the crate is
+  // stamped "served in X ms" (real latency) and sent down a dispatch chute
+  // toward the viewer. A timer dial shows the latency. The return pipe leaves
+  // from here back to Ingestion.
+  {
+    const m = makeModule("serving");
+    const accent = std(0xfb7185, { metal: 0.4, rough: 0.35 });
+    for (const [px, pz] of [[-1.15, -0.7], [1.15, -0.7], [-1.15, 0.7], [1.15, 0.7]]) {
+      const post = bx(0.16, 3.2, 0.16, darkMat); post.position.set(px, 0.6, pz); m.group.add(post);
+    }
+    const topBeam = bx(2.5, 0.16, 1.56, darkMat); topBeam.position.set(0, 2.2, 0); m.group.add(topBeam);
+    // Timer dial: real total latency.
+    const timerDialTex = dynTex(256, 128, (g, w, h) => {
+      g.fillStyle = "#0b1024"; g.fillRect(0, 0, w, h);
+      g.fillStyle = "#eef1fa"; g.font = "700 52px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(`${S.totalMs.toFixed(1)} ms`, w / 2, h / 2 - 12);
+      g.fillStyle = "#9aa7c7"; g.font = "400 24px system-ui, sans-serif";
+      g.fillText("to serve", w / 2, h / 2 + 38);
+    });
+    m.redrawTimerDial = () => timerDialTex.redraw((g, w, h) => {
+      g.fillStyle = "#0b1024"; g.fillRect(0, 0, w, h);
+      g.fillStyle = "#eef1fa"; g.font = "700 52px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(`${S.totalMs.toFixed(1)} ms`, w / 2, h / 2 - 12);
+      g.fillStyle = "#9aa7c7"; g.font = "400 24px system-ui, sans-serif";
+      g.fillText("to serve", w / 2, h / 2 + 38);
+    });
+    const dial = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.38), new THREE.MeshBasicMaterial({ map: timerDialTex.tex, transparent: true }));
+    dial.position.set(0, 2.2, 0.82); m.group.add(dial);
+    // Dispatch chute: ramp down toward the viewer.
+    const chute = bx(1.4, 0.08, 2.8, steelMat); chute.position.set(0, -0.35, 2.0); chute.rotation.x = 0.55; m.group.add(chute);
+    // The crate (fades as it ships, so its materials are collected here).
+    const crateGroup = new THREE.Group(); m.group.add(crateGroup);
+    const crateMats = [];
+    const crateMat = std(0xb08954, { metal: 0.1, rough: 0.7, transparent: true, opacity: 1 });
+    crateMats.push(crateMat);
+    const cBottom = bx(2.0, 0.1, 1.2, crateMat); cBottom.position.y = 0.5; crateGroup.add(cBottom);
+    for (const wz of [-0.56, 0.56]) {
+      const wall = bx(2.0, 0.85, 0.08, crateMat); wall.position.set(0, 0.95, wz); crateGroup.add(wall);
+    }
+    for (const wx of [-0.96, 0.96]) {
+      const wall = bx(0.08, 0.85, 1.12, crateMat); wall.position.set(wx, 0.95, 0); crateGroup.add(wall);
+    }
+    const crateDiscs = [];
+    for (let i = 0; i < 10; i++) {
+      const dm = std(DISC_COLORS[i % DISC_COLORS.length], { rough: 0.3, metal: 0.2, transparent: true, opacity: 1 });
+      crateMats.push(dm);
+      const d = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 16), dm);
+      d.position.set(-0.6 + (i % 5) * 0.3, 0.6, i < 5 ? -0.28 : 0.28);
+      d.visible = false; crateGroup.add(d); crateDiscs.push(d);
+    }
+    // Crate lid, hinged at the back top edge.
+    const lidPivot = new THREE.Group(); lidPivot.position.set(0, 1.4, -0.56);
+    const lid = bx(2.0, 0.06, 1.12, crateMat); lid.position.z = 0.56; lidPivot.add(lid);
+    const stampTex = dynTex(512, 128, (g, w, h) => {
+      g.strokeStyle = "#fb7185"; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12);
+      g.fillStyle = "#fb7185"; g.font = "700 52px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(`SERVED · ${S.totalMs.toFixed(1)} ms`, w / 2, h / 2, w - 30);
+    });
+    m.redrawStamp = () => stampTex.redraw((g, w, h) => {
+      g.strokeStyle = "#fb7185"; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12);
+      g.fillStyle = "#fb7185"; g.font = "700 52px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(`SERVED · ${S.totalMs.toFixed(1)} ms`, w / 2, h / 2, w - 30);
+    });
+    const stampPlaneMat = new THREE.MeshBasicMaterial({ map: stampTex.tex, transparent: true, opacity: 0 });
+    const stampPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), stampPlaneMat);
+    stampPlane.rotation.x = -Math.PI / 2; stampPlane.position.set(0, 0.05, 0.56); lidPivot.add(stampPlane);
+    m.group.add(lidPivot);
+    // Stamp press above the crate.
+    const stampPiston = cy(0.06, 0.06, 0.7, steelMat, 10); stampPiston.position.set(0, 1.9, 0); m.group.add(stampPiston);
+    const stampHead = bx(0.6, 0.16, 0.6, accent); stampHead.position.set(0, 1.6, 0); m.group.add(stampHead);
+    // Return pipe stub up to the feedback loop.
+    m.group.add(tubeBetween(new THREE.Vector3(0, 0.6, -0.5), new THREE.Vector3(0, 3.0, -2.2), 0.12, std(0x34d399, { em: 0x34d399, emi: 0.4 })));
+    m.update = (dt, t) => {
+      void t;
+      lidPivot.rotation.x = -m.openK * 1.9;
+      crateDiscs.forEach((cd, i) => { cd.visible = i < serving.fill; });
+      if (serving.state === "filling" && serving.fill >= 10 && m.openK < 0.5) {
+        serving.state = "stamping"; serving.stampT = 0;
+      }
+      if (serving.state === "stamping") {
+        serving.stampT += dt / 0.6;
+        const k = Math.min(1, serving.stampT);
+        stampHead.position.y = 1.6 - k * 0.18;
+        if (k >= 1) { serving.stamped = true; serving.state = "shipping"; serving.shipT = 0; }
+      } else if (serving.state === "shipping") {
+        serving.shipT += dt / 1.3;
+        const k = Math.min(1, serving.shipT);
+        crateGroup.position.set(0, -k * 2.16, k * 3.96);
+        for (const mt of crateMats) mt.opacity = 1 - k;
+        stampPlaneMat.opacity = serving.stamped ? 1 - k : 0;
+        if (k >= 1) {
+          serving.state = "filling"; serving.fill = 0; serving.stamped = false;
+          crateGroup.position.set(0, 0, 0);
+          for (const mt of crateMats) mt.opacity = 1;
+          stampHead.position.y = 1.6;
+        }
+      } else {
+        stampHead.position.y = 1.6;
+        stampPlaneMat.opacity = serving.stamped ? 1 : 0;
+      }
+    };
+    finishModule(m);
+  }
+
+  // ---- Trace: a highlighted batch of discs travelling the line ----
+  const glowTex = glowTexture();
+  const batchDiscs = [];
+  for (let i = 0; i < 5; i++) {
+    const d = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.1, 24), std(0xfbbf24, { em: 0xf59e0b, emi: 0.9, rough: 0.3 }));
+    d.castShadow = true; d.visible = false; scene.add(d); batchDiscs.push(d);
+  }
+  const batchHalo = new THREE.Group();
+  const batchGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, opacity: 0.9 }));
+  batchGlow.scale.set(3.0, 3.0, 1); batchHalo.add(batchGlow);
+  batchHalo.add(new THREE.PointLight(0xffd166, 25, 10));
+  batchHalo.visible = false; scene.add(batchHalo);
+  const traceLead = new THREE.Vector3(-13.5, 0.56, 0);
+  function batchPosAt(k) {
+    const x = -13.5 + k * 25.5;
+    let y = 0.56;
+    y += 0.55 * Math.exp(-((x - 7.2) * (x - 7.2)) / 1.0); // hop over the carousel
+    if (k > 0.94) y += 0.35 * ((k - 0.94) / 0.06); // lift into the crate
+    return new THREE.Vector3(x, y, 0);
+  }
+
   // Scroll + camera state
   let targetP = 0, currentP = 0, focusMode = null, tracing = false, traceStage = -1;
   let flyTween = null; // {fromPos, toPos, fromTgt, toTgt, t, dur, done}
@@ -217,7 +1010,7 @@ export function createStoryScene(container, callbacks = {}) {
   function smooth(f) { return f * f * (3 - 2 * f); }
 
   function setCountSprite(key, text, sub) {
-    const sp = countSprites[key]; if (!sp) return;
+    const sp = modules[key]?.label; if (!sp) return;
     const st = STAGES.find((s) => s.key === key);
     sp.material.map?.dispose();
     sp.material.map = textTexture([st.name, st.line, `${text} · ${sub}`], { accent: st.css });
@@ -239,12 +1032,12 @@ export function createStoryScene(container, callbacks = {}) {
       desiredPos.lerpVectors(flyTween.fromPos, flyTween.toPos, k);
       desiredTgt.lerpVectors(flyTween.fromTgt, flyTween.toTgt, k);
       if (flyTween.t >= 1) { const d = flyTween.done; flyTween = null; d?.(); }
-    } else if (tracing && orb.visible) {
-      desiredPos.set(orb.position.x, orb.position.y + 3.6, orb.position.z + 8.5);
-      desiredTgt.copy(orb.position);
+    } else if (tracing && batchHalo.visible) {
+      desiredPos.set(traceLead.x, traceLead.y + 3.6, traceLead.z + 8.5);
+      desiredTgt.copy(traceLead);
     } else if (focusMode) {
       const s = STAGES.find((x) => x.key === focusMode);
-      desiredPos.set(s.x, 3.6, 7.2); desiredTgt.set(s.x, 0.6, 0);
+      desiredPos.set(s.x, 4.8, 8.5); desiredTgt.set(s.x, 1.0, 0);
     } else {
       const i = Math.min(CHAPTERS.length - 2, Math.floor(cf)), f = smooth(cf - i);
       const A = CHAPTERS[i], B = CHAPTERS[i + 1];
@@ -255,22 +1048,23 @@ export function createStoryScene(container, callbacks = {}) {
     camPos.lerp(desiredPos, follow); camTgt.lerp(desiredTgt, follow);
     camera.position.copy(camPos); camera.lookAt(camTgt);
 
-    // Expand / collapse per stage + mechanisms
+    // Expand / collapse per stage + labels.
     // During a fast scroll jump the camera is flying — hide every label until
     // it lands, instead of letting pills flash past mid-flight.
     const flying = Math.abs(targetP - currentP) > 0.12;
     STAGES.forEach((s, idx) => {
-      const grp = nodeGroups[s.key];
+      const m = modules[s.key];
+      const grp = m.group;
       const d = cf - (idx + 1);
       const e = Math.exp(-(d * d) / 0.85);
       const ex = Math.max(e, s.key === focusMode ? 1 : 0, tracing && STAGES[traceStage]?.key === s.key ? 1 : 0);
       grp.scale.setScalar(1 + 0.3 * ex);
       grp.position.y = 0.45 * ex;
-      grp.userData.ring.material.emissiveIntensity = 0.5 + 1.2 * ex;
+      m.ring.material.emissiveIntensity = 0.5 + 1.2 * ex;
       // Apple-style: one label at a time, no overlap. A stage's label only
       // appears when the camera is settled at its chapter; mid-transition
       // both neighbours are hidden, so labels can never stack or clip.
-      const lab = grp.userData.label;
+      const lab = m.label;
       if (lab) {
         const dc = Math.abs(cf - (idx + 1));
         const target = flying ? 0 : cf > 6.3 ? Math.max(0, 1 - (cf - 6.3) / 0.4) : dc < 0.2 ? 1 : dc > 0.4 ? 0 : (0.4 - dc) / 0.2;
@@ -278,16 +1072,19 @@ export function createStoryScene(container, callbacks = {}) {
         // Snap fully off — a 10% ghost lingering behind the finale is worse than a cut.
         if (target === 0 && lab.material.opacity < 0.03) lab.material.opacity = 0;
       }
-      const model = grp.userData.model;
-      if (model) model.rotation.y += dt * (0.1 + 0.35 * ex);
     });
 
-    // Flow particles
-    for (let i = 0; i < PN; i++) {
-      const p = pState[i]; p.t += dt * p.speed; if (p.t > 1) { p.t = 0; p.curve = (p.curve + 1) % curves.length; }
-      const pos = curves[p.curve].getPoint(p.t); pPos.set([pos.x, pos.y, pos.z], i * 3);
+    // Modules: panels swing/lift open (~0.8 s, time-based), mechanisms keep running.
+    for (const m of moduleList) {
+      m.openK += THREE.MathUtils.clamp(m.openTarget - m.openK, -dt / 0.8, dt / 0.8);
+      m.update(dt, t);
     }
-    pGeo.attributes.position.needsUpdate = true;
+
+    // Belt: slats scroll, rollers spin, discs ride.
+    for (const s of slats) { s.position.x += BELT.speed * dt; if (s.position.x > BELT.x1) s.position.x -= (BELT.x1 - BELT.x0); }
+    for (const r of rollers) r.rotateY(dt * BELT.speed / 0.32);
+    updateDiscs(dt);
+
     loopDot.position.copy(loopCurve.getPoint((t * 0.06) % 1));
 
     // Rec cards fade in during the outro chapter
@@ -301,7 +1098,7 @@ export function createStoryScene(container, callbacks = {}) {
   animate();
   window.addEventListener("resize", () => { camera.aspect = container.clientWidth / container.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(container.clientWidth, container.clientHeight); });
 
-  // Click a node to dive in
+  // Click a module to dive in
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
   renderer.domElement.addEventListener("pointerdown", (e) => {
     const r = renderer.domElement.getBoundingClientRect();
@@ -319,26 +1116,22 @@ export function createStoryScene(container, callbacks = {}) {
 
   async function trace(onStage, onProgress) {
     if (tracing) return;
-    tracing = true; traceStage = -1; trailPts.length = 0; trail.visible = true; orb.visible = true;
-    const path = [];
-    for (let i = 0; i < STAGES.length; i++) {
-      path.push(new THREE.Vector3(STAGES[i].x, 0.6, 0.6));
-      if (i < STAGES.length - 1) path.push(new THREE.Vector3((STAGES[i].x + STAGES[i + 1].x) / 2, 1.9, 1.1));
-    }
-    const curve = new THREE.CatmullRomCurve3(path);
+    tracing = true; traceStage = -1;
+    for (const m of moduleList) m.openTarget = 0;
+    for (const d of batchDiscs) d.visible = true;
+    batchHalo.visible = true;
     const dur = 12000, t0 = performance.now();
     const completed = await new Promise((resolve) => {
       let k = -1, idx = -1;
       function step(now) {
         try {
           k = Math.min(1, Math.max(0, (now - t0) / dur));
-          const pos = curve.getPoint(k);
-          orb.position.copy(pos);
-          trailPts.push(pos.clone()); if (trailPts.length > TRAIL) trailPts.shift();
-          trailPts.forEach((p, i) => trailPos.set([p.x, p.y, p.z], i * 3));
-          trailGeo.setDrawRange(0, trailPts.length);
-          trailGeo.attributes.position.needsUpdate = true;
-          idx = Math.min(STAGES.length - 1, Math.floor(k * STAGES.length));
+          const pos = batchPosAt(k);
+          traceLead.copy(pos);
+          for (let i = 0; i < 5; i++) batchDiscs[i].position.copy(batchPosAt(Math.max(0, k - i * 0.03)));
+          batchHalo.position.copy(pos);
+          idx = STAGES.reduce((n, s) => n + (pos.x >= s.x ? 1 : 0), 0) - 1;
+          idx = Math.max(0, Math.min(STAGES.length - 1, idx));
           if (idx !== traceStage) { traceStage = idx; onStage?.(STAGES[idx].key, k); }
           onProgress?.(k);
           if (k < 1) requestAnimationFrame(step); else resolve(true);
@@ -351,7 +1144,9 @@ export function createStoryScene(container, callbacks = {}) {
       }
       requestAnimationFrame(step);
     });
-    tracing = false; orb.visible = false; trail.visible = false; traceStage = -1;
+    tracing = false;
+    for (const d of batchDiscs) d.visible = false;
+    batchHalo.visible = false; traceStage = -1;
     return completed;
   }
 
@@ -362,13 +1157,42 @@ export function createStoryScene(container, callbacks = {}) {
     setCountSprite,
     setUserData: (traceData) => {
       for (const st of traceData.stages) setCountSprite(st.key, `${st.inCount} → ${st.outCount}`, `${st.ms.toFixed(1)} ms · measured`);
+      const byKey = {};
+      for (const st of traceData.stages) byKey[st.key] = st;
+      if (byKey.ingest) S.ingestIn = byKey.ingest.inCount;
+      if (byKey.features) {
+        const tg = (byKey.features.sample || []).map((g) => g.genre || g);
+        if (tg.length) S.topGenres = tg;
+        modules.features.redrawBinLabels?.();
+      }
+      if (byKey.candidates) {
+        S.candIn = byKey.candidates.inCount; S.candOut = byKey.candidates.outCount;
+        modules.candidates.redrawBasinGauge?.();
+      }
+      if (byKey.ranking) {
+        const s = byKey.ranking.sample || [];
+        if (s.length) {
+          S.scores = s.map((r) => (r.finalScore != null ? r.finalScore : r.score)).filter((v) => v != null);
+          if (s[0].breakdown) S.breakdown = s[0].breakdown;
+        }
+      }
+      S.totalMs = traceData.totalMs;
+      modules.serving.redrawTimerDial?.();
+      modules.serving.redrawStamp?.();
       traceData.finalList.slice(0, 3).forEach((f, i) => drawRecCard(recCards[i], i + 1, f));
     },
     trace,
     isTracing: () => tracing,
-    focusStage: (key) => { focusMode = key; const s = STAGES.find((x) => x.key === key); flyTo([s.x, 3.6, 7.2], [s.x, 0.6, 0], 1.0); },
-    exitFocus: () => { focusMode = null; },
+    focusStage: (key) => {
+      focusMode = key;
+      for (const m of moduleList) m.openTarget = m.key === key ? 1 : 0;
+      const s = STAGES.find((x) => x.key === key);
+      flyTo([s.x, 4.8, 8.5], [s.x, 1.0, 0], 1.0);
+    },
+    exitFocus: () => { focusMode = null; for (const m of moduleList) m.openTarget = 0; },
     isFocused: () => !!focusMode,
     scrollToChapter: (ch) => { /* app scrolls the page; camera follows */ void ch; },
+    // Debug hook for automated checks (panel open/close state).
+    _debug: { moduleOpen: (key) => modules[key]?.openK ?? 0 },
   };
 }
