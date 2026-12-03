@@ -61,7 +61,7 @@ function textTexture(lines, opts = {}) {
 function makeLabel(lines, accent, scale = 1) {
   const H = lines.length > 2 ? 252 : 200;
   const w = 5.75 * scale, h = w * (H / 640);
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture(lines, { accent }), transparent: true, depthWrite: false }));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture(lines, { accent }), transparent: true, depthWrite: false, depthTest: false }));
   sp.scale.set(w, h, 1);
   return sp;
 }
@@ -160,23 +160,23 @@ export function createStoryScene(container, callbacks = {}) {
   const darkMat = std(0x121830, { metal: 0.4, rough: 0.5 });
   const segW = (BELT.x1 - BELT.x0) / STAGES.length;
   for (let i = 0; i < STAGES.length; i++) {
-    const seg = bx(segW, 0.18, 1.3, beltMat);
+    const seg = bx(segW, 0.18, 1.9, beltMat);
     seg.position.set(BELT.x0 + segW * (i + 0.5), 0.36, 0);
     seg.receiveShadow = true; seg.userData.stageKey = STAGES[i].key;
     scene.add(seg); nodeMeshes.push(seg);
   }
-  for (const z of [-0.68, 0.68]) {
+  for (const z of [-1.03, 1.03]) {
     const rail = bx(BELT.x1 - BELT.x0, 0.1, 0.08, steelMat);
     rail.position.set(0, 0.5, z); scene.add(rail);
   }
   const slats = [];
   for (let i = 0; i < 34; i++) {
-    const s = bx(0.16, 0.05, 1.24, std(0x2a3560, { metal: 0.3, rough: 0.55 }));
+    const s = bx(0.16, 0.05, 1.84, std(0x2a3560, { metal: 0.3, rough: 0.55 }));
     s.position.set(BELT.x0 + i * 0.8, 0.47, 0); scene.add(s); slats.push(s);
   }
   const rollers = [];
   for (const x of [BELT.x0, BELT.x1]) {
-    const r = cy(0.32, 0.32, 1.3, steelMat); r.rotation.x = Math.PI / 2;
+    const r = cy(0.32, 0.32, 1.9, steelMat); r.rotation.x = Math.PI / 2;
     r.position.set(x, 0.36, 0); scene.add(r); rollers.push(r);
   }
   for (const x of [-9.6, -4.8, 0, 4.8, 9.6]) {
@@ -196,12 +196,13 @@ export function createStoryScene(container, callbacks = {}) {
     // Score tab: appears on the disc as it passes the Ranking stamp, showing
     // the disc's real score. One small canvas texture per disc.
     const tabTex = dynTex(128, 48, (gg) => {
-      gg.fillStyle = "rgba(8,12,26,0.92)"; gg.fillRect(0, 0, 128, 48);
-      gg.fillStyle = "#fbbf24"; gg.font = "700 26px system-ui, sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
+      gg.fillStyle = "rgba(8,12,26,0.95)"; gg.fillRect(0, 0, 128, 48);
+      gg.strokeStyle = "#fbbf24"; gg.lineWidth = 4; gg.strokeRect(2, 2, 124, 44);
+      gg.fillStyle = "#fbbf24"; gg.font = "700 34px system-ui, sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
       gg.fillText("—", 64, 25);
     });
-    const tab = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.135), new THREE.MeshBasicMaterial({ map: tabTex.tex, transparent: true, side: THREE.DoubleSide }));
-    tab.position.set(0, 0.22, 0); tab.rotation.x = -0.35; tab.visible = false; g.add(tab);
+    const tab = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.2), new THREE.MeshBasicMaterial({ map: tabTex.tex, transparent: true, side: THREE.DoubleSide }));
+    tab.position.set(0, 0.26, 0); tab.rotation.x = -0.2; tab.visible = false; g.add(tab);
     const x = BELT.x0 + (i / 26) * (BELT.x1 - BELT.x0);
     g.position.set(x, 0.5, 0);
     scene.add(g); nodeMeshes.push(m);
@@ -219,8 +220,9 @@ export function createStoryScene(container, callbacks = {}) {
   }
   function drawScoreTab(d) {
     d.tabTex.redraw((gg) => {
-      gg.fillStyle = "rgba(8,12,26,0.92)"; gg.fillRect(0, 0, 128, 48);
-      gg.fillStyle = "#fbbf24"; gg.font = "700 26px system-ui, sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
+      gg.fillStyle = "rgba(8,12,26,0.95)"; gg.fillRect(0, 0, 128, 48);
+      gg.strokeStyle = "#fbbf24"; gg.lineWidth = 4; gg.strokeRect(2, 2, 124, 44);
+      gg.fillStyle = "#fbbf24"; gg.font = "700 34px system-ui, sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
       gg.fillText(d.score.toFixed(3), 64, 25);
     });
   }
@@ -245,8 +247,9 @@ export function createStoryScene(container, callbacks = {}) {
       }
       const prevX = d.x;
       const tier = d.scored ? scoreTier(d.score) : 1;
-      // After the arch the stream re-sorts by score tercile (speed + lane).
-      const speed = BELT.speed * (d.scored && d.x > 4.2 && d.x < 11.8 ? [1.3, 1.0, 0.7][tier] : 1);
+      // After the arch the stream re-sorts by score tercile (speed + lane):
+      // 1.6x in the far lane, 1.0x mid, 0.5x near — the best visibly pull ahead.
+      const speed = BELT.speed * (d.scored && d.x > 4.2 && d.x < 11.8 ? [1.6, 1.0, 0.5][tier] : 1);
       d.x += speed * dt;
       // Score advance: a new disc entering the scanning arch gets the next real score.
       if (prevX < 1.8 && d.x >= 1.8) { S.scoreIdx = (S.scoreIdx + 1) % S.scores.length; d.scored = true; d.score = S.scores[S.scoreIdx]; }
@@ -264,7 +267,7 @@ export function createStoryScene(container, callbacks = {}) {
       if (prevX < 11.8 && d.x >= 11.8 && serving.state !== "shipping") { d.loading = true; d.loadT = 0; }
       if (d.x > BELT.x1) { d.x = BELT.x0; d.tagged = false; d.tag.visible = false; d.scored = false; d.tab.visible = false; d.g.position.z = 0; }
       // Lane by tercile: best discs lead in the far lane, slowest trail near.
-      const targetZ = d.scored && d.x > 4.2 && d.x < 11.8 ? [-0.28, 0, 0.28][tier] : 0;
+      const targetZ = d.scored && d.x > 4.2 && d.x < 11.8 ? [-0.6, 0, 0.6][tier] : 0;
       d.g.position.z += (targetZ - d.g.position.z) * (1 - Math.pow(0.001, dt));
       d.g.position.set(d.x, 0.5, d.g.position.z);
       // Clicking a disc dives into the module it is passing through.
@@ -329,9 +332,10 @@ export function createStoryScene(container, callbacks = {}) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.05, 10, 56), new THREE.MeshStandardMaterial({ color: stage.color, emissive: stage.color, emissiveIntensity: 1.0 }));
     ring.rotation.x = Math.PI / 2; ring.position.y = -1.26; grp.add(ring);
     // Labels live at scene root (not in the module group): the group's 1.3x
-    // chapter expansion used to lift them above the frame.
+    // chapter expansion used to lift them above the frame. Pulled toward the
+    // camera (z +1.2) and depthTest off, so no 3D object can ever cover a pill.
     const label = makeLabel([stage.name, stage.line, "—"], stage.css, 0.73);
-    label.position.set(stage.x, stage.labelY, 0); scene.add(label);
+    label.position.set(stage.x, stage.labelY, 1.2); scene.add(label);
     scene.add(grp);
     const m = { key, stage, group: grp, ring, label, openK: 0, openTarget: 0, update(dt, t) { void dt; void t; } };
     modules[key] = m; moduleList.push(m);
@@ -349,7 +353,7 @@ export function createStoryScene(container, callbacks = {}) {
   {
     const m = makeModule("ingest");
     const accent = std(0x38bdf8, { metal: 0.4, rough: 0.35 });
-    for (const [lx, lz] of [[-0.85, -0.55], [0.85, -0.55], [-0.85, 0.55], [0.85, 0.55]]) {
+    for (const [lx, lz] of [[-0.85, -1.1], [0.85, -1.1], [-0.85, 1.1], [0.85, 1.1]]) {
       const leg = bx(0.12, 2.2, 0.12, darkMat); leg.position.set(lx, -0.2, lz); m.group.add(leg);
     }
     const funnel = cone(1.35, 1.5, std(0x38bdf8, { metal: 0.4, rough: 0.35, side: THREE.DoubleSide }), 28, true);
@@ -424,23 +428,25 @@ export function createStoryScene(container, callbacks = {}) {
   {
     const m = makeModule("features");
     const accent = std(0xa78bfa, { metal: 0.4, rough: 0.35 });
+    // The rack stands behind the widened belt (posts at z=-1.1 clear the belt
+    // edge at -0.95); the bottom shelf is raised so its bins clear the belt top.
     for (const px of [-1.05, 1.05]) {
-      const post = bx(0.14, 3.7, 0.14, darkMat); post.position.set(px, 0.55, -0.35); m.group.add(post);
+      const post = bx(0.14, 3.7, 0.14, darkMat); post.position.set(px, 0.55, -1.1); m.group.add(post);
     }
-    const back = bx(2.24, 3.7, 0.06, darkMat); back.position.set(0, 0.55, -0.82); m.group.add(back);
-    const topBeam = bx(2.24, 0.12, 0.14, darkMat); topBeam.position.set(0, 2.42, -0.35); m.group.add(topBeam);
-    const shelfYs = [0.05, 0.85, 1.65];
+    const back = bx(2.24, 3.7, 0.06, darkMat); back.position.set(0, 0.55, -1.57); m.group.add(back);
+    const topBeam = bx(2.24, 0.12, 0.14, darkMat); topBeam.position.set(0, 2.42, -1.1); m.group.add(topBeam);
+    const shelfYs = [0.55, 1.15, 1.75];
     const binLabelTexs = [];
     for (let s = 0; s < 3; s++) {
-      const shelf = bx(2.1, 0.1, 0.85, steelMat); shelf.position.set(0, shelfYs[s], -0.35); m.group.add(shelf);
+      const shelf = bx(2.1, 0.1, 0.85, steelMat); shelf.position.set(0, shelfYs[s], -1.1); m.group.add(shelf);
       for (let b = 0; b < 3; b++) {
         const bx0 = -0.68 + b * 0.68;
         const bin = bx(0.62, 0.42, 0.7, std(s === 0 ? 0x2e3a6b : s === 1 ? 0x1d3a4d : 0x4d3a1d, { metal: 0.3, rough: 0.5 }));
-        bin.position.set(bx0, shelfYs[s] + 0.26, -0.35); m.group.add(bin);
+        bin.position.set(bx0, shelfYs[s] + 0.26, -1.1); m.group.add(bin);
         // Feature parts visible inside the bin.
         for (let p = 0; p < 3; p++) {
           const part = bx(0.14, 0.1, 0.14, std(TAG_COLORS[(s + b + p) % 3], { em: TAG_COLORS[(s + b + p) % 3], emi: 0.35 }));
-          part.position.set(bx0 - 0.16 + p * 0.16, shelfYs[s] + 0.52, -0.35 + (rnd(s * 9 + b * 3 + p) - 0.5) * 0.3);
+          part.position.set(bx0 - 0.16 + p * 0.16, shelfYs[s] + 0.52, -1.1 + (rnd(s * 9 + b * 3 + p) - 0.5) * 0.3);
           m.group.add(part);
         }
         if (s === 0) {
@@ -451,7 +457,7 @@ export function createStoryScene(container, callbacks = {}) {
             g.fillText(S.topGenres[b] || "—", w / 2, h / 2, w - 16);
           });
           const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.16), new THREE.MeshBasicMaterial({ map: tex.tex, transparent: true }));
-          plane.position.set(bx0, shelfYs[s] + 0.26, 0.02); m.group.add(plane);
+          plane.position.set(bx0, shelfYs[s] + 0.26, -0.73); m.group.add(plane);
           binLabelTexs.push(tex);
         }
       }
@@ -487,15 +493,15 @@ export function createStoryScene(container, callbacks = {}) {
       }
     });
     const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.06, 28), new THREE.MeshStandardMaterial({ map: dialTex.tex, metalness: 0.3, roughness: 0.5 }));
-    dial.rotation.x = Math.PI / 2; dial.position.set(0, 2.78, -0.3); m.group.add(dial);
-    const clockNeedlePivot = new THREE.Group(); clockNeedlePivot.position.set(0, 2.78, -0.26); m.group.add(clockNeedlePivot);
+    dial.rotation.x = Math.PI / 2; dial.position.set(0, 2.78, -1.05); m.group.add(dial);
+    const clockNeedlePivot = new THREE.Group(); clockNeedlePivot.position.set(0, 2.78, -1.01); m.group.add(clockNeedlePivot);
     const needle = bx(0.04, 0.26, 0.02, std(0xfbbf24, { em: 0xfbbf24, emi: 0.6 })); needle.position.y = 0.11; clockNeedlePivot.add(needle);
     // Interior detail behind the bins (revealed when the side door opens).
-    const gear = cy(0.22, 0.22, 0.08, steelMat, 20); gear.rotation.x = Math.PI / 2; gear.position.set(-0.8, 1.0, -0.6); m.group.add(gear);
-    const cable = tubeBetween(new THREE.Vector3(-0.8, 1.0, -0.6), new THREE.Vector3(-0.8, 2.4, -0.35), 0.03, std(0xa78bfa, { em: 0xa78bfa, emi: 0.4 }));
+    const gear = cy(0.22, 0.22, 0.08, steelMat, 20); gear.rotation.x = Math.PI / 2; gear.position.set(-0.8, 1.0, -1.35); m.group.add(gear);
+    const cable = tubeBetween(new THREE.Vector3(-0.8, 1.0, -1.35), new THREE.Vector3(-0.8, 2.4, -1.1), 0.03, std(0xa78bfa, { em: 0xa78bfa, emi: 0.4 }));
     m.group.add(cable);
     // Hinged side door (swings open to the left, revealing the rail works).
-    const doorPivot = new THREE.Group(); doorPivot.position.set(-1.12, 0.55, -0.82);
+    const doorPivot = new THREE.Group(); doorPivot.position.set(-1.12, 0.55, -1.57);
     const door = bx(0.06, 3.5, 1.0, std(0x1a2242, { metal: 0.5, rough: 0.4 })); door.position.z = 0.5; doorPivot.add(door);
     const doorStripe = bx(0.07, 3.5, 0.08, accent); doorStripe.position.set(0, 0, 0.96); doorPivot.add(doorStripe);
     m.group.add(doorPivot);
@@ -550,12 +556,14 @@ export function createStoryScene(container, callbacks = {}) {
   {
     const m = makeModule("candidates");
     const accent = std(0x34d399, { metal: 0.4, rough: 0.35 });
-    const basin = cy(1.5, 1.05, 0.9, std(0x2e6b4f, { metal: 0.5, rough: 0.4 }), 28);
+    // Glass basin: the merged pool and swirling discs inside must be visible
+    // from the chapter camera, not hidden behind an opaque green wall.
+    const basin = cy(1.5, 1.05, 0.9, std(0x2e6b4f, { metal: 0.2, rough: 0.15, transparent: true, opacity: 0.3, side: THREE.DoubleSide }), 28);
     basin.position.y = 1.05; m.group.add(basin);
     const basinFloor = cy(1.05, 1.05, 0.06, darkMat, 28); basinFloor.position.y = 0.65; m.group.add(basinFloor);
     const basinRim = tor(1.5, 0.06, accent); basinRim.rotation.x = Math.PI / 2; basinRim.position.y = 1.5; m.group.add(basinRim);
     // Merged liquid: the three streams become one visible pool in the basin.
-    const liquid = cy(1.32, 1.32, 0.04, std(0x34d399, { transparent: true, opacity: 0.45, em: 0x34d399, emi: 0.3, rough: 0.2 }), 28);
+    const liquid = cy(1.32, 1.32, 0.04, std(0x4ade80, { transparent: true, opacity: 0.65, em: 0x22c55e, emi: 0.9, rough: 0.2 }), 28);
     liquid.position.y = 1.08; m.group.add(liquid);
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2;
@@ -579,7 +587,8 @@ export function createStoryScene(container, callbacks = {}) {
     const gateBar = bx(0.5, 0.06, 0.06, accent); gateBar.position.set(0, 0.6, 1.1); m.group.add(gateBar);
     const gateDiscs = [];
     for (let i = 0; i < 4; i++) {
-      const gd = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.06, 16), std(DISC_COLORS[i % DISC_COLORS.length], { rough: 0.3, metal: 0.2 }));
+      const gc = DISC_COLORS[i % DISC_COLORS.length];
+      const gd = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 16), std(gc, { rough: 0.3, metal: 0.2, em: gc, emi: 0.45 }));
       gd.castShadow = true; m.group.add(gd);
       gateDiscs.push({ mesh: gd, off: i / 4 });
     }
@@ -625,9 +634,10 @@ export function createStoryScene(container, callbacks = {}) {
     gauge.rotation.x = Math.PI / 2; gauge.position.set(0, 1.15, 1.58); m.group.add(gauge);
     const basinNeedlePivot = new THREE.Group(); basinNeedlePivot.position.set(0, 1.15, 1.64); m.group.add(basinNeedlePivot);
     const bNeedle = bx(0.05, 0.4, 0.03, std(0xfbbf24, { em: 0xfbbf24, emi: 0.6 })); bNeedle.position.y = 0.18; basinNeedlePivot.add(bNeedle);
-    // Basin lid, hinged at the back edge: lifts to show the pipes joining.
+    // Basin lid, hinged at the back edge: glass, so the pool and swirl are
+    // visible from above even while closed; lifts to show the pipes joining.
     const lidPivot = new THREE.Group(); lidPivot.position.set(0, 1.62, -1.5);
-    const lid = cy(1.56, 1.56, 0.12, std(0x2e6b4f, { metal: 0.5, rough: 0.4 }), 28); lid.position.set(0, 0, 1.5); lidPivot.add(lid);
+    const lid = cy(1.56, 1.56, 0.12, std(0x2e6b4f, { metal: 0.2, rough: 0.15, transparent: true, opacity: 0.35, side: THREE.DoubleSide }), 28); lid.position.set(0, 0, 1.5); lidPivot.add(lid);
     const lidHandle = tor(0.22, 0.04, steelMat, Math.PI); lidHandle.position.set(0, 0.1, 1.5); lidPivot.add(lidHandle);
     m.group.add(lidPivot);
     // Pipe discs: pour in, swirl, leave through the gate (or the overflow).
@@ -643,12 +653,23 @@ export function createStoryScene(container, callbacks = {}) {
         exitA: new THREE.Vector3(1.35, 1.0, 0.75), exitB: new THREE.Vector3(2.0, -0.6, 1.4),
       });
     }
+    // Looping demo overflow disc: one is always seen sliding down the
+    // overflow trough into the drain box, every ~3 s.
+    const demoOverflow = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.07, 18), std(0xfbbf24, { rough: 0.3, metal: 0.2, em: 0xfbbf24, emi: 0.6 }));
+    demoOverflow.castShadow = true; m.group.add(demoOverflow);
     m.update = (dt, t) => {
       lidPivot.rotation.x = -m.openK * 1.05;
       for (const gd of gateDiscs) {
         const ph = (t * 0.45 + gd.off) % 1;
         gd.mesh.position.set(0, 0.92 - ph * 0.42, 0.45 + ph * 0.75);
         gd.mesh.scale.setScalar(1 - ph * 0.25);
+      }
+      {
+        const ph = (t % 3) / 3;
+        if (ph < 0.12) { demoOverflow.position.copy(ovA); demoOverflow.visible = true; }
+        else if (ph < 0.7) { demoOverflow.position.lerpVectors(ovA, ovB, (ph - 0.12) / 0.58); demoOverflow.visible = true; }
+        else if (ph < 0.85) { demoOverflow.position.copy(ovB); demoOverflow.visible = true; }
+        else demoOverflow.visible = false;
       }
       const r = S.candIn ? S.candOut / S.candIn : 0.69;
       const target = THREE.MathUtils.lerp(2.094, -2.094, Math.max(0, Math.min(1, r)));
@@ -674,6 +695,12 @@ export function createStoryScene(container, callbacks = {}) {
         } else pd.mesh.visible = false;
       }
     };
+    m.debugState = () => ({
+      basinOpacity: basin.material.opacity, poolOpacity: liquid.material.opacity,
+      poolEmissive: liquid.material.emissiveIntensity,
+      demoOverflowVisible: demoOverflow.visible,
+      gateDiscsVisible: gateDiscs.filter((gd) => gd.mesh.visible).length,
+    });
     finishModule(m);
   }
 
@@ -734,8 +761,10 @@ export function createStoryScene(container, callbacks = {}) {
     const pan = cy(0.22, 0.22, 0.04, steelMat, 18); pan.position.set(0.62, -0.15, 0); beamPivot.add(pan);
     const panDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.05, 18), std(0x38bdf8, { rough: 0.3 }));
     panDisc.position.set(0.62, -0.1, 0); beamPivot.add(panDisc);
-    // Stamp: presses down on each disc as it passes.
-    const stampBar = bx(0.8, 0.1, 0.1, steelMat); stampBar.position.set(1.35, 2.6, 0); m.group.add(stampBar);
+    // Stamp: presses down on each disc as it passes. The piston is a
+    // telescoping rod: it always spans from the bar down to the stamp head,
+    // so the head never reads as a cube floating in mid-air.
+    const stampBar = bx(0.8, 0.1, 0.1, steelMat); stampBar.position.set(1.5, 2.6, 0); m.group.add(stampBar);
     const stampPiston = cy(0.05, 0.05, 0.5, steelMat, 10); stampPiston.position.set(1.5, 2.3, 0); m.group.add(stampPiston);
     const stampHead = bx(0.42, 0.3, 0.42, accent); stampHead.position.set(1.5, 1.35, 0); m.group.add(stampHead);
     m.update = (dt, t) => {
@@ -750,7 +779,17 @@ export function createStoryScene(container, callbacks = {}) {
       scanBar.material.emissiveIntensity += ((S.archActive ? 2.4 : 0.6) - scanBar.material.emissiveIntensity) * (1 - Math.pow(0.005, dt));
       const stampTarget = S.stampActive ? 0.72 : 1.35;
       stampHead.position.y += (stampTarget - stampHead.position.y) * (1 - Math.pow(0.0005, dt));
+      // Piston follows the head: always connected, bar to head top.
+      const pLen = 2.55 - (stampHead.position.y + 0.15);
+      stampPiston.scale.y = pLen / 0.5;
+      stampPiston.position.y = (2.55 + stampHead.position.y + 0.15) / 2;
     };
+    // Lane divider strips, painted on the belt (scene, not the module group:
+    // the group lifts/scales when the chapter expands, the belt must not).
+    for (const lz of [-0.3, 0.3]) {
+      const strip = bx(7.6, 0.008, 0.05, std(0xfbbf24, { em: 0xfbbf24, emi: 0.4 }));
+      strip.position.set(8.0, 0.452, lz); scene.add(strip);
+    }
     finishModule(m);
   }
 
@@ -784,7 +823,8 @@ export function createStoryScene(container, callbacks = {}) {
     }
     // Glowing arc spanning the swapping pair while it moves. Rotation order
     // YXZ: the flat lay-down applies first, then the Y spin positions the arc.
-    const swapArc = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.035, 8, 24, 0.66), std(0xf472b6, { em: 0xf472b6, emi: 1.2 }));
+    // Thick and bright: the arc is the visible path of the exchange.
+    const swapArc = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.06, 8, 24, 0.66), std(0xf472b6, { em: 0xf472b6, emi: 2.2 }));
     swapArc.rotation.order = "YXZ"; swapArc.rotation.x = Math.PI / 2;
     swapArc.position.y = 0.75; swapArc.visible = false;
     platformGroup.add(swapArc);
@@ -814,15 +854,26 @@ export function createStoryScene(container, callbacks = {}) {
     for (const [wx, wz, ww, wd] of [[0, -0.4, 0.8, 0.08], [0, 0.4, 0.8, 0.08], [-0.4, 0, 0.08, 0.8], [0.4, 0, 0.08, 0.8]]) {
       const w = bx(ww, 0.5, wd, darkMat); w.position.set(wx, -0.8, wz); dropBin.add(w);
     }
+    // Bright pink rim on the bin top, so the bin reads as a destination.
+    for (const [rx, rz, rw, rd] of [[0, -0.4, 0.84, 0.08], [0, 0.4, 0.84, 0.08], [-0.4, 0, 0.08, 0.84], [0.4, 0, 0.08, 0.84]]) {
+      const rim = bx(rw, 0.06, rd, std(0xf472b6, { em: 0xf472b6, emi: 0.8 }));
+      rim.position.set(rx, -0.55, rz); dropBin.add(rim);
+    }
     m.group.add(dropBin);
     // Open discard chute: sloped trough from the platform front edge down to
-    // the drop bin, so the fall is seen, not implied.
+    // the drop bin, so the fall is seen, not implied. Pink floor: the chute
+    // itself must read as part of the drop, not grey scenery.
     const chuteGroup = new THREE.Group(); chuteGroup.position.set(0, 0.05, 1.5); chuteGroup.rotation.x = 1.14; m.group.add(chuteGroup);
-    const chuteFloor = bx(0.7, 0.06, 2.1, steelMat); chuteGroup.add(chuteFloor);
+    const chuteFloor = bx(0.7, 0.06, 2.1, std(0xf472b6, { em: 0xf472b6, emi: 0.5 })); chuteGroup.add(chuteFloor);
     for (const sx of [-0.32, 0.32]) { const rail = bx(0.06, 0.18, 2.1, steelMat); rail.position.set(sx, 0.09, 0); chuteGroup.add(rail); }
-    const fallDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.08, 20), std(0x475569, { rough: 0.3, metal: 0.2 }));
+    // Bright pink fall disc: the drop must be unmistakable, not a small grey
+    // disc vanishing below the belt line.
+    const fallDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.08, 20), std(0xf472b6, { rough: 0.3, metal: 0.2, em: 0xf472b6, emi: 0.8 }));
     fallDisc.visible = false; scene.add(fallDisc);
-    const fallStart = new THREE.Vector3(), fallEnd = new THREE.Vector3(7.2, -0.8, 1.9);
+    const fallStart = new THREE.Vector3();
+    // Chute path in world coords: the fall slides down the open trough.
+    const chuteTopW = new THREE.Vector3(m.group.position.x, 1.08, 1.06);
+    const chuteBotW = new THREE.Vector3(m.group.position.x, -0.82, 1.9);
     // Carousel lid: lifts to show the slots, swap arms and floor bar.
     const lid = cy(1.55, 1.55, 0.1, std(0x2e3a6b, { metal: 0.5, rough: 0.4 }), 32);
     lid.position.set(0, 2.0, 0); m.group.add(lid);
@@ -832,27 +883,40 @@ export function createStoryScene(container, callbacks = {}) {
     const transferDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.09, 24), std(0xf8fafc, { rough: 0.3, metal: 0.2, transparent: true, opacity: 1 }));
     transferDisc.castShadow = true; m.group.add(transferDisc);
     const transfer = { phase: "approach", t: 0, theta: Math.PI };
-    let swapTimer = 0, swapping = false, swapT = 0, swapA = 0, swapB = 1, swapPair = 0;
+    let swapTimer = 0, swapping = false, swapT = 0, swapA = 0, swapB = 1, drops = 0;
     let fallT = 0, kickT = 99, barPulse = 0;
     for (const sd of slotDiscs) if (sd.low) { sd.prevW = 0; sd.dropCd = 0; sd.hiddenT = 0; }
     m.update = (dt, t) => {
       lid.position.y = 2.0 + m.openK * 1.5;
       lid.rotation.z = m.openK * 0.2;
       lidKnob.position.y = 2.1 + m.openK * 1.5;
-      const speed = 0.65 + 0.4 * m.openK;
-      platformGroup.rotation.y += dt * speed;
-      // Swap arms: every ~5 s two adjacent slot discs lift and exchange places.
+      // Swap trigger FIRST: pick the adjacent pair nearest the front
+      // (world angle π/2), so the exchange happens facing the chapter camera.
       swapTimer += dt;
       if (swapTimer > 3.5 && !swapping) {
-        swapping = true; swapT = 0; swapA = swapPair; swapB = (swapPair + 1) % 10; swapPair = (swapPair + 2) % 10;
+        swapping = true; swapT = 0;
+        let best = 0, bestD = 1e9;
+        for (let i = 0; i < 10; i++) {
+          const a = slotDiscs[i].angle, b = slotDiscs[(i + 1) % 10].angle;
+          const wa = (((a - platformGroup.rotation.y) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+          const wb = (((b - platformGroup.rotation.y) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+          const mid = Math.atan2(Math.sin(wa) + Math.sin(wb), Math.cos(wa) + Math.cos(wb));
+          let d = Math.abs(mid - Math.PI / 2); if (d > Math.PI) d = 2 * Math.PI - d;
+          if (d < bestD) { bestD = d; best = i; }
+        }
+        swapA = best; swapB = (best + 1) % 10;
       }
+      // Rotation PAUSES during a swap, so the exchange is readable instead
+      // of being smeared around by the turning platform.
+      const speed = swapping ? 0 : 0.65 + 0.4 * m.openK;
+      platformGroup.rotation.y += dt * speed;
       if (swapping) {
-        swapT += dt / 1.2;
+        swapT += dt / 1.5;
         const k = Math.min(1, swapT), e = k * k * (3 - 2 * k);
         const aA = slotDiscs[swapA].baseAngle, aB = slotDiscs[swapB].baseAngle;
         slotDiscs[swapA].angle = lerp(aA, aB, e);
         slotDiscs[swapB].angle = lerp(aB, aA, e);
-        const lift = Math.sin(e * Math.PI) * 0.55;
+        const lift = Math.sin(e * Math.PI) * 0.95;
         // The glow arc tracks the swapping pair.
         swapArc.visible = true;
         swapArc.rotation.y = -((slotDiscs[swapA].angle + slotDiscs[swapB].angle) / 2) + 0.33;
@@ -880,23 +944,24 @@ export function createStoryScene(container, callbacks = {}) {
         if (!swapping && sd.prevW > Math.PI / 2 && w <= Math.PI / 2 && sd.mesh.visible && sd.dropCd <= 0) {
           sd.mesh.getWorldPosition(fallStart);
           fallDisc.position.copy(fallStart); fallDisc.visible = true; fallT = 0; fallDisc.rotation.set(0, 0, 0);
-          sd.mesh.visible = false; sd.hiddenT = 8; sd.dropCd = 4;
+          sd.mesh.visible = false; sd.hiddenT = 8; sd.dropCd = 2.5; drops++;
           kickT = 0; barPulse = 1;
         }
         sd.prevW = w; sd.dropCd -= dt;
         if (sd.hiddenT > 0) { sd.hiddenT -= dt; if (sd.hiddenT <= 0) sd.mesh.visible = true; }
       }
       // Kicker swing: parked tucked up (1.5), fires down-forward (-0.9) and back.
-      kickT += dt / 0.5;
+      kickT += dt / 0.35;
       const kk = Math.min(1, kickT);
       kickerPivot.rotation.x = 1.5 - 2.4 * Math.sin(kk * Math.PI);
       barPulse = Math.max(0, barPulse - dt * 1.5);
       floorBarMat.emissiveIntensity = 0.5 + barPulse * 2.0;
       if (fallDisc.visible) {
-        fallT += dt / 0.9;
+        fallT += dt / 1.4;
         const k = Math.min(1, fallT);
-        fallDisc.position.lerpVectors(fallStart, fallEnd, k);
-        fallDisc.position.y += Math.sin(k * Math.PI) * 0.12;
+        // Down the open chute, not a straight fall: onto the trough, then sliding.
+        if (k < 0.2) fallDisc.position.lerpVectors(fallStart, chuteTopW, k / 0.2);
+        else fallDisc.position.lerpVectors(chuteTopW, chuteBotW, (k - 0.2) / 0.8);
         fallDisc.rotation.x += dt * 7; // tumble down the chute
         if (k >= 1) fallDisc.visible = false;
       }
@@ -926,6 +991,11 @@ export function createStoryScene(container, callbacks = {}) {
         if (k >= 1) { transfer.phase = "approach"; transfer.t = 0; transferDisc.material.opacity = 1; }
       }
     };
+    m.debugState = () => ({
+      swapping, swapMaxY: Math.max(...slotDiscs.map((sd) => sd.mesh.position.y)),
+      arcVisible: swapArc.visible, rotationY: platformGroup.rotation.y,
+      fallVisible: fallDisc.visible, drops, kickAngle: kickerPivot.rotation.x,
+    });
     finishModule(m);
   }
 
@@ -937,27 +1007,14 @@ export function createStoryScene(container, callbacks = {}) {
   {
     const m = makeModule("serving");
     const accent = std(0xfb7185, { metal: 0.4, rough: 0.35 });
-    for (const [px, pz] of [[-1.15, -0.7], [1.15, -0.7], [-1.15, 0.7], [1.15, 0.7]]) {
+    for (const [px, pz] of [[-1.15, -1.15], [1.15, -1.15], [-1.15, 1.15], [1.15, 1.15]]) {
       const post = bx(0.16, 3.2, 0.16, darkMat); post.position.set(px, 0.6, pz); m.group.add(post);
     }
-    const topBeam = bx(2.5, 0.16, 1.56, darkMat); topBeam.position.set(0, 2.2, 0); m.group.add(topBeam);
-    // Timer dial: real total latency.
-    const timerDialTex = dynTex(256, 128, (g, w, h) => {
-      g.fillStyle = "#0b1024"; g.fillRect(0, 0, w, h);
-      g.fillStyle = "#eef1fa"; g.font = "700 52px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText(`${S.totalMs.toFixed(1)} ms`, w / 2, h / 2 - 12);
-      g.fillStyle = "#9aa7c7"; g.font = "400 24px system-ui, sans-serif";
-      g.fillText("to serve", w / 2, h / 2 + 38);
-    });
-    m.redrawTimerDial = () => timerDialTex.redraw((g, w, h) => {
-      g.fillStyle = "#0b1024"; g.fillRect(0, 0, w, h);
-      g.fillStyle = "#eef1fa"; g.font = "700 52px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText(`${S.totalMs.toFixed(1)} ms`, w / 2, h / 2 - 12);
-      g.fillStyle = "#9aa7c7"; g.font = "400 24px system-ui, sans-serif";
-      g.fillText("to serve", w / 2, h / 2 + 38);
-    });
-    const dial = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.38), new THREE.MeshBasicMaterial({ map: timerDialTex.tex, transparent: true }));
-    dial.position.set(0, 2.2, 0.82); m.group.add(dial);
+    const topBeam = bx(2.5, 0.16, 2.4, darkMat); topBeam.position.set(0, 2.2, 0); m.group.add(topBeam);
+    // No separate timer dial: the latency already lives in the stage pill
+    // ("10 → 10 · X ms · measured") — a second chip below the pill reads as
+    // a duplicate label. redrawTimerDial stays as a no-op for setUserData.
+    m.redrawTimerDial = () => {};
     // Dispatch chute: short, raised ramp down toward the viewer.
     const chute = bx(1.4, 0.08, 2.2, steelMat); chute.position.set(0, -0.05, 2.0); chute.rotation.x = 0.3; m.group.add(chute);
     // The crate (fades as it ships, so its materials are collected here).
@@ -965,14 +1022,18 @@ export function createStoryScene(container, callbacks = {}) {
     const crateMats = [];
     const crateMat = std(0xb08954, { metal: 0.1, rough: 0.7, transparent: true, opacity: 1 });
     crateMats.push(crateMat);
+    // Glass walls + lid: the packed discs must be visible from the settled
+    // chapter camera, not only when the crate is opened.
+    const glassMat = std(0x9db4d8, { transparent: true, opacity: 0.28, rough: 0.15, metal: 0.1 });
+    crateMats.push(glassMat);
     const cBottom = bx(2.0, 0.1, 1.2, crateMat); cBottom.position.y = 0.5; crateGroup.add(cBottom);
     const backWall = bx(2.0, 0.85, 0.08, crateMat); backWall.position.set(0, 0.95, -0.56); crateGroup.add(backWall);
     // Front wall hinges at its bottom edge and folds down when the crate
     // opens, so the packed discs are visible instead of hidden behind it.
     const frontWallPivot = new THREE.Group(); frontWallPivot.position.set(0, 0.55, 0.56); crateGroup.add(frontWallPivot);
-    const frontWall = bx(2.0, 0.85, 0.08, crateMat); frontWall.position.y = 0.4; frontWallPivot.add(frontWall);
+    const frontWall = bx(2.0, 0.85, 0.08, glassMat); frontWall.position.y = 0.4; frontWallPivot.add(frontWall);
     for (const wx of [-0.96, 0.96]) {
-      const wall = bx(0.08, 0.85, 1.12, crateMat); wall.position.set(wx, 0.95, 0); crateGroup.add(wall);
+      const wall = bx(0.08, 0.85, 1.12, glassMat); wall.position.set(wx, 0.95, 0); crateGroup.add(wall);
     }
     const crateDiscs = [];
     for (let i = 0; i < 10; i++) {
@@ -982,9 +1043,9 @@ export function createStoryScene(container, callbacks = {}) {
       d.position.set(-0.6 + (i % 5) * 0.3, 0.78, i < 5 ? -0.28 : 0.28);
       d.visible = false; crateGroup.add(d); crateDiscs.push(d);
     }
-    // Crate lid, hinged at the back top edge.
+    // Crate lid, hinged at the back top edge. Glass, like the walls.
     const lidPivot = new THREE.Group(); lidPivot.position.set(0, 1.4, -0.56);
-    const lid = bx(2.0, 0.06, 1.12, crateMat); lid.position.z = 0.56; lidPivot.add(lid);
+    const lid = bx(2.0, 0.06, 1.12, glassMat); lid.position.z = 0.56; lidPivot.add(lid);
     const stampTex = dynTex(512, 128, (g, w, h) => {
       g.strokeStyle = "#fb7185"; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12);
       g.fillStyle = "#fb7185"; g.font = "700 52px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
@@ -1005,8 +1066,9 @@ export function createStoryScene(container, callbacks = {}) {
     // Return pipe stub up to the feedback loop.
     m.group.add(tubeBetween(new THREE.Vector3(0, 0.6, -0.5), new THREE.Vector3(0, 3.0, -2.2), 0.12, std(0x34d399, { em: 0x34d399, emi: 0.4 })));
     // Looping demo disc on the dispatch chute + return token on the pipe stub.
-    const chuteDiscMat = std(0xf8fafc, { rough: 0.3, metal: 0.2, transparent: true, opacity: 1 });
-    const chuteDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.07, 20), chuteDiscMat);
+    // Big and gold: the chute flow must be seen, not implied.
+    const chuteDiscMat = std(0xfbbf24, { rough: 0.3, metal: 0.2, em: 0xfbbf24, emi: 0.6, transparent: true, opacity: 1 });
+    const chuteDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.07, 20), chuteDiscMat);
     chuteDisc.rotation.x = 0.3; chuteDisc.castShadow = true; m.group.add(chuteDisc);
     const returnTokenMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 1 });
     const returnToken = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), returnTokenMat);
@@ -1015,11 +1077,15 @@ export function createStoryScene(container, callbacks = {}) {
       lidPivot.rotation.x = -m.openK * 1.9;
       frontWallPivot.rotation.x = m.openK * 1.5;
       crateDiscs.forEach((cd, i) => { cd.visible = i < serving.fill; });
-      // Looping chute disc: one slides down the dispatch chute every ~3.5 s.
+      // Looping chute disc: holds at the top, then slides down every ~3 s.
       {
-        const ph = (t % 3.5) / 3.5;
-        chuteDisc.position.set(0, 0.34 - ph * 0.65, 0.95 + ph * 2.1);
-        chuteDisc.material.opacity = ph < 0.85 ? 1 : 1 - (ph - 0.85) / 0.15;
+        const ph = (t % 3) / 3;
+        let k = 0, op = 1;
+        if (ph < 0.15) k = 0;
+        else if (ph < 0.6) k = (ph - 0.15) / 0.45;
+        else { k = 1; op = 1 - (ph - 0.6) / 0.4; }
+        chuteDisc.position.set(0, 0.34 - k * 0.65, 0.95 + k * 2.1);
+        chuteDisc.material.opacity = op;
         chuteDisc.visible = true;
       }
       // Looping return token: a green click rises up the return-pipe stub every ~6 s.
@@ -1050,14 +1116,21 @@ export function createStoryScene(container, callbacks = {}) {
           stampHead.position.y = 1.6;
         }
       } else {
-        // While open, the stamp demo-presses on a 4 s cycle.
-        if (m.openK > 0.5) {
-          const ph = (t % 4) / 4;
-          stampHead.position.y = 1.6 - (ph < 0.2 ? Math.sin((ph / 0.2) * Math.PI) * 0.18 : 0);
+        // Press on a ~1 s cycle whenever the crate is full or open: a
+        // 4 s cycle with a short stroke was never seen pressing.
+        if (m.openK > 0.5 || serving.fill >= 10) {
+          const ph = t % 1.0;
+          stampHead.position.y = 1.6 - (ph < 0.4 ? Math.sin((ph / 0.4) * Math.PI) * 0.3 : 0);
         } else stampHead.position.y = 1.6;
         stampPlaneMat.opacity = serving.stamped ? 1 : 0;
       }
     };
+    m.debugState = () => ({
+      stampY: stampHead.position.y, fill: serving.fill, state: serving.state,
+      chuteDiscVisible: chuteDisc.visible, chuteDiscZ: chuteDisc.position.z,
+      crateDiscsVisible: crateDiscs.filter((d) => d.visible).length,
+      frontWallAngle: frontWallPivot.rotation.x,
+    });
     finishModule(m);
   }
 
@@ -1072,12 +1145,13 @@ export function createStoryScene(container, callbacks = {}) {
     const bTag = bx(0.2, 0.08, 0.2, std(TAG_COLORS[i % 3], { em: TAG_COLORS[i % 3], emi: 0.5 }));
     bTag.position.y = 0.09; bTag.visible = false; d.add(bTag);
     const bTabTex = dynTex(128, 48, (gg) => {
-      gg.fillStyle = "rgba(8,12,26,0.92)"; gg.fillRect(0, 0, 128, 48);
-      gg.fillStyle = "#fbbf24"; gg.font = "700 26px system-ui, sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
+      gg.fillStyle = "rgba(8,12,26,0.95)"; gg.fillRect(0, 0, 128, 48);
+      gg.strokeStyle = "#fbbf24"; gg.lineWidth = 4; gg.strokeRect(2, 2, 124, 44);
+      gg.fillStyle = "#fbbf24"; gg.font = "700 34px system-ui, sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
       gg.fillText("—", 64, 25);
     });
-    const bTab = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.15), new THREE.MeshBasicMaterial({ map: bTabTex.tex, transparent: true, side: THREE.DoubleSide }));
-    bTab.position.set(0, 0.26, 0); bTab.rotation.x = -0.35; bTab.visible = false; d.add(bTab);
+    const bTab = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.2), new THREE.MeshBasicMaterial({ map: bTabTex.tex, transparent: true, side: THREE.DoubleSide }));
+    bTab.position.set(0, 0.26, 0); bTab.rotation.x = -0.2; bTab.visible = false; d.add(bTab);
     batchDiscs.push({ mesh: d, tag: bTag, tab: bTab, tabTex: bTabTex, tagShown: false, tabShown: false });
   }
   // Gold glow trail following the lead disc's recent path.
@@ -1167,7 +1241,7 @@ export function createStoryScene(container, callbacks = {}) {
       grp.position.y = 0.45 * ex;
       // Label lift follows the expansion only — no scale, so it never clips the top.
       if (m.label) m.label.position.y = s.labelY + 0.45 * ex;
-      m.ring.material.emissiveIntensity = 0.5 + 1.2 * ex;
+      m.ring.material.emissiveIntensity = 0.15 + 1.4 * ex;
       // Apple-style: one label at a time, no overlap. A stage's label only
       // appears when the camera is settled at its chapter; mid-transition
       // both neighbours are hidden, so labels can never stack or clip.
@@ -1237,27 +1311,55 @@ export function createStoryScene(container, callbacks = {}) {
     for (const b of batchDiscs) { b.mesh.visible = true; b.tag.visible = false; b.tab.visible = false; b.tagShown = false; b.tabShown = false; }
     batchHalo.visible = true;
     for (const sp of trailSprites) sp.visible = true;
-    const dur = 12000, t0 = performance.now();
+    // 18 s with a ~1.5 s dwell at each module: the batch must be seen
+    // changing (tag at the rack, stamp at Ranking, crate at Serving), not
+    // just panned past. [seconds, k] waypoints; moves ease, dwells hold k.
+    const TRACE_DUR = 18;
+    const TRACE_WAYPOINTS = [
+      [0, 0], [1.5, 0.059], [3.0, 0.059], [4.5, 0.247], [6.0, 0.247],
+      [7.5, 0.435], [9.0, 0.435], [10.5, 0.694], [12.0, 0.694],
+      [13.5, 0.812], [15.0, 0.812], [16.5, 1.0], [18.0, 1.0],
+    ];
+    function traceKAtTime(sec) {
+      if (sec <= 0) return 0;
+      if (sec >= TRACE_DUR) return 1;
+      for (let i = 0; i < TRACE_WAYPOINTS.length - 1; i++) {
+        const [t0, k0] = TRACE_WAYPOINTS[i], [t1, k1] = TRACE_WAYPOINTS[i + 1];
+        if (sec >= t0 && sec <= t1) {
+          if (k1 === k0) return k0; // dwell
+          const u = (sec - t0) / (t1 - t0);
+          return k0 + (k1 - k0) * (u * u * (3 - 2 * u));
+        }
+      }
+      return 1;
+    }
+    const t0 = performance.now();
     const completed = await new Promise((resolve) => {
       let k = -1, idx = -1;
       function step(now) {
         try {
-          k = Math.min(1, Math.max(0, (now - t0) / dur));
+          const elapsed = (now - t0) / 1000;
+          k = traceKAtTime(elapsed);
           const pos = batchPosAt(k);
           traceLead.copy(pos);
           traceK = k;
+          // The crate opens as the batch approaches, so the settling into
+          // crate slots at the end is visible instead of hidden behind a lid.
+          if (k > 0.88) modules.serving.openTarget = 1;
           for (let i = 0; i < 5; i++) {
             const b = batchDiscs[i];
             const p = batchPosAt(Math.max(0, k - i * 0.03));
-            // State changes along the line: a feature tag after the rack,
-            // a score tab after the Ranking stamp, crate slots at the end.
-            if (p.x > -7.2 && !b.tagShown) { b.tagShown = true; b.tag.visible = true; }
-            if (p.x > 3.9 && !b.tabShown) {
+            // State changes along the line: a feature tag during the rack
+            // dwell, a score tab during the Ranking dwell, crate slots at
+            // the end. k-based, so they fire during the dwell, not after it.
+            if (k >= 0.247 && !b.tagShown) { b.tagShown = true; b.tag.visible = true; }
+            if (k >= 0.694 && !b.tabShown) {
               b.tabShown = true;
               const sc = S.scores[i % S.scores.length] ?? 0.9;
               b.tabTex.redraw((gg) => {
-                gg.fillStyle = "rgba(8,12,26,0.92)"; gg.fillRect(0, 0, 128, 48);
-                gg.fillStyle = "#fbbf24"; gg.font = "700 26px system-ui, sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
+                gg.fillStyle = "rgba(8,12,26,0.95)"; gg.fillRect(0, 0, 128, 48);
+                gg.strokeStyle = "#fbbf24"; gg.lineWidth = 4; gg.strokeRect(2, 2, 124, 44);
+                gg.fillStyle = "#fbbf24"; gg.font = "700 34px system-ui, sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
                 gg.fillText(sc.toFixed(3), 64, 25);
               });
               b.tab.visible = true;
@@ -1280,7 +1382,7 @@ export function createStoryScene(container, callbacks = {}) {
           idx = Math.max(0, Math.min(STAGES.length - 1, idx));
           if (idx !== traceStage) { traceStage = idx; onStage?.(STAGES[idx].key, k); }
           onProgress?.(k);
-          if (k < 1) requestAnimationFrame(step); else resolve(true);
+          if (elapsed < TRACE_DUR) requestAnimationFrame(step); else resolve(true);
         } catch (err) {
           // Never leave the trace hanging: friendly banner, full stack to the console.
           console.error("Trace error", err);
@@ -1294,6 +1396,7 @@ export function createStoryScene(container, callbacks = {}) {
     for (const b of batchDiscs) b.mesh.visible = false;
     batchHalo.visible = false;
     for (const sp of trailSprites) sp.visible = false;
+    for (const m of moduleList) m.openTarget = 0;
     traceStage = -1;
     return completed;
   }
@@ -1340,7 +1443,16 @@ export function createStoryScene(container, callbacks = {}) {
     exitFocus: () => { focusMode = null; for (const m of moduleList) m.openTarget = 0; },
     isFocused: () => !!focusMode,
     scrollToChapter: (ch) => { /* app scrolls the page; camera follows */ void ch; },
-    // Debug hook for automated checks (panel open/close state).
-    _debug: { moduleOpen: (key) => modules[key]?.openK ?? 0 },
+    // Debug hooks for automated checks (panel open/close state, and the
+    // visible states the clarity evaluation depends on).
+    _debug: {
+      moduleOpen: (key) => modules[key]?.openK ?? 0,
+      discStates: () => discs.map((d) => ({ x: d.x, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible })),
+      labelInfo: () => STAGES.map((s) => ({ key: s.key, y: modules[s.key].label.position.y, z: modules[s.key].label.position.z, depthTest: modules[s.key].label.material.depthTest })),
+      traceK: () => traceK,
+      batchStates: () => batchDiscs.map((b) => ({ tag: b.tag.visible, tab: b.tab.visible, x: b.mesh.position.x, visible: b.mesh.visible })),
+      moduleOpenTarget: (key) => modules[key]?.openTarget ?? 0,
+      moduleState: (key) => modules[key]?.debugState?.() ?? null,
+    },
   };
 }
