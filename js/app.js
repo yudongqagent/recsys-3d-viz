@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=18";
-import { traceUser } from "./recsys.js?v=18";
-import { createStoryScene, STAGES } from "./scene.js?v=18";
+import { USERS } from "./data.js?v=19";
+import { traceUser } from "./recsys.js?v=19";
+import { createStoryScene, STAGES } from "./scene.js?v=19";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -13,7 +13,7 @@ const STAGE_INFO = {
   features: { how: "A picker crane rides the rack, takes a feature part from the bin matching the event's time, and clips a tag onto each disc.", checks: ["Genre vector refreshed < 5 min ago", "No null embeddings in this trace"] },
   candidates: { how: "Three glass pipes — collaborative filtering, content, popularity — pour into an open basin with a glowing merged pool; a ramp gate lets a shortlist through and the excess drains away.", checks: ["All 3 sources returned results", "Cold-start users fall back to popularity"] },
   ranking: { how: "A scanning arch measures every disc: the gauge reads its real score, a stamp prints it on a tag, and the stream re-sorts itself onto stepped lanes — the best ride a raised rail, the slowest drop into a side trough. Nothing is removed here. Inside, a balance beam weighs 0.65·CF + 0.15·popularity + 0.20·quality.", checks: ["Scores calibrated, none stuck at 0 or 1", "Model version pinned: ranker v14"] },
-  rerank: { how: "A carousel under an open ring lid rearranges the order: the rotation pauses while two discs rise and exchange along a bright arc, a spring pushes fresh discs forward, and anything shorter than the policy floor bar is kicked down a chute into a bin.", checks: ["No genre takes more than 40% of the top 10", "Low-rated items dropped, listed below"] },
+  rerank: { how: "A carousel under an open ring lid rearranges the order continuously: two discs stay raised on a bridge above the carousel and trade places on a loop, a spring pushes fresh discs forward, and gold discs slide down a chute into a lit bin whenever anything shorter than the policy floor bar is kicked out.", checks: ["No genre takes more than 40% of the top 10", "Low-rated items dropped, listed below"] },
   serving: { how: "The top 10 are packed into an open crate, heaped above the rim with the front wall folded down, stamped with the real serving latency by a press that travels a full unit down onto the top disc, and sent down the dispatch chute. Clicks travel the return pipe back to ingestion.", checks: ["p99 latency inside the 120 ms SLO", "Impressions + clicks feed the next training round"] },
 };
 
@@ -52,7 +52,10 @@ function renderUsers() {
   }
 }
 
-// Dots (8 chapters)
+// Dots (8 chapters). The <i> stays 7px visually, but the hit target is
+// 27px tall / 23px wide via padding + background-clip: content-box in
+// css/style.css — the old 7px target was nearly unclickable (round 6:
+// dot clicks at (1000, 978) did not move the page).
 const dotsWrap = $("#dots");
 for (let i = 0; i < 8; i++) {
   const d = document.createElement("i");
@@ -62,6 +65,16 @@ for (let i = 0; i < 8; i++) {
   };
   dotsWrap.appendChild(d);
 }
+
+// End / Home jump to the last / first chapter explicitly. Native scrolling
+// normally handles them, but a keydown handler makes the jump reliable
+// even when focus sits on a button (round 6: End did nothing).
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "End" && e.key !== "Home") return;
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  window.scrollTo({ top: e.key === "End" ? max : 0, behavior: "smooth" });
+  e.preventDefault();
+});
 
 // Scroll -> camera
 function onScroll() {

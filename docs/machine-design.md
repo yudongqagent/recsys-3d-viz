@@ -292,3 +292,67 @@ Report per-module pass/fail with what the viewer said, not just a score.
   Serving: stamp presses to 1.38, fill reaches 10. Trace: resolves true,
   stages in order at the exact waypoint times, tag flight max y 1.59 /
   min x -0.90, flash 1.00.
+
+## Round 6 (2026-12-03, ?v=19) — the pills were hiding the machines
+- ROOT CAUSE (confirmed by projection, not guessed): a `depthTest:false`
+  label sprite is a fullscreen overlay in disguise — it draws over
+  everything behind its screen rect, and every stage's pill sat exactly
+  over its own mechanism. The Re-ranking pill (world y 3.12–4.78, x
+  5.1–9.3) covered the exchange bridge (y 3.77, x 6.55–7.85) dead centre;
+  the bright arc showed faintly through the 82%-opaque fill as a "thin
+  tilted pink ring" and the dimmer discs not at all. That explains every
+  earlier round: the swap was never missing, it was always behind the
+  label. Same class at Serving (pill over the stamp column), Ranking
+  (pill over the gauge + arch beam) and Feature Store (pill over the
+  clock), and Ingestion (pill over the feed pipe — the pipe top is taller
+  than the frame allows the pill to clear by height alone, so that pill
+  moved sideways instead).
+- LESSON: no working part may sit behind a pill's screen rect. Verify by
+  projection, not by world coordinates: a real PerspectiveCamera(48,
+  1919/998) + Vector3.project in the Node harness, asserting each
+  mechanism point lies outside its stage's pill rect (≥0.01 screen
+  margin) in the settled chapter view AND in Dive, and that every pill
+  is fully inside the frame. Pills now carry per-stage anchors
+  (labelDX / labelY / labelScale in STAGES): Ingestion dx −3.0 (the pipe
+  is too tall to clear by height), Ranking labelY 5.25, Re-ranking
+  labelY 4.5 / scale 0.5, Serving labelY 4.9 / scale 0.55, Feature
+  Store labelY 4.9 / scale 0.55.
+- The Ranking arch itself dropped 0.5 (beam/gauge 3.05 → 2.55, posts,
+  scan bar, arch top/back, cover, balance-beam pivot 2.32 → 2.05, stamp
+  bar/piston): the old gauge top (world 5.13) left no pill height that
+  fits both the chapter frame and the Dive frame. The gauge now sits
+  closer to the stream it scores; the longest balance weight still hangs
+  clear of the score tabs (top ~1.05).
+- Captions: the Re-ranking camera target dropped to y −0.5 and Serving's
+  to −0.3, so the bin, the full chute length and the crate pedestal all
+  project above the caption band (screen y < 0.70, verified: bin plinth
+  bottom 0.67, chute bottom 0.64, chute disc end 0.67).
+- Ranking lanes: the lane stretch now ENDS at the carousel (x 3.8–5.6,
+  was 4.2–10.8 through it) with a stronger speed split (2.0/1.0/0.45x)
+  — no camera could show the old stretch unbroken, because the carousel
+  platform physically sits astride the lane line. The chapter view shows
+  the arch + lanes unbroken (carousel at the right edge, 0.53–0.64 vs
+  lane span 0.47–0.53); the Dive is the close look (span 0.49–0.58).
+- Serving: the module base shrank to a 0.55× ground pad (it read as a
+  solid pedestal) with the crate on four slim steel legs; the dispatch
+  chute now runs THREE gold discs staggered 1 s apart on the 3 s cycle,
+  so it is never empty (was a gap in 2 of 9 frames).
+- Trace: tag flight 1.5 s (was 1.0 s), tag 0.5 (was 0.34), higher arc
+  (from 1.2 aside / 2.0 up); tab flash 1.5 s (was 0.5 s) with the tab
+  scaling to 1.5× while flashing white. Pills snap instantly during a
+  trace (no 0.2 s crossfade), and the trace step now snaps the pills in
+  the same statement as the button (snapTracePills) — the rAF order
+  (animate before the trace step) otherwise leaves the button one frame
+  ahead of the pill at every stage change.
+- End/Home: explicit keydown handler (native scrolling was unreliable
+  when focus sat on a button); dots keep their 7 px visual but the hit
+  target is 27×23 px (padding + background-clip: content-box).
+- Dive copy: Re-ranking now describes the continuous exchange.
+- Smoke: 117/117 assertions in /tmp/smoke/smoke6.mjs (rebuilt harness
+  after /tmp was wiped: real three r160 + faked WebGLRenderer + resolve
+  hook + DOM stubs + controlled clock). Rest 60 s (a full serving cycle:
+  fill reaches 10, stamps, ships, resets), expanded rerank 30 s, ranking
+  camera, outro cards, full 21 s trace (tag flight 1.5 s, flash 1.5 s,
+  tab peak ≥1.4×, exactly one pill at every sample, button == pill),
+  and the new screen-space phase: pill-vs-mechanism in all 6 chapters +
+  4 Dives, caption band, lane middle-third vs carousel.
