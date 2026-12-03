@@ -20,15 +20,21 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
   (large, bright, with a glow trail) travels the line over 21 s with a
   2.5 s dwell at each module, the camera frames the batch centre, and each
   disc visibly changes state — the feature tag FLIES IN from the crane and
-  clips on over ~1 s during the rack dwell, the score tab STAMPS ON with a
-  white flash during the Ranking dwell, then it settles into a crate slot
-  at Serving with the crate open on arrival. The actions are animated, not
-  pre-attached: a ~15px square that is already there teaches nothing.
-  During a trace ONLY the current stop's pill is shown (all other pills
-  and all movie cards are forced hidden for the whole trace), the tag
-  flight is big (rises to 1.59, arcs over ~1 s) and the stamp flash fills
-  the tab at opacity 1.0 for ~0.5 s — micro-events are invisible in a
-  still, so trace actions are sized to be seen in a single frame.
+  clips on over 2.0 s during the rack dwell (mid-flight at the dwell
+  midpoint, so it is catchable in a 1 s-sampled watch), the score tab
+  STAMPS ON with a white flash on the LEAD disc only during the Ranking
+  dwell (five simultaneous flashes piled into one unreadable blob), then
+  it settles into a crate slot at Serving with the crate open on arrival.
+  The actions are animated, not pre-attached: a ~15px square that is
+  already there teaches nothing. During a trace ONLY the current stop's
+  pill is shown (all other pills and all movie cards are forced hidden
+  for the whole trace), and the pill + button switch to the NEXT stop
+  when its travel starts (destination semantics) — the old arrival
+  semantics left the previous stop's pill on screen for the whole 1 s
+  travel. The trace camera is pulled back and up and looks slightly up,
+  so the current pill stays fully in frame during flights.
+  Micro-events are invisible in a still, so trace actions are sized to be
+  seen in a single frame.
 
 ## Per-module design (form = function)
 
@@ -81,30 +87,40 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
 - **Form:** the belt passes under a scanning arch. A big analog gauge
   needle swings to each disc's real score; a large high-contrast stamp
   prints the score on a tag on the disc; past the arch the stream re-sorts
-  itself onto STEPPED lanes — the best ride a raised rail bridge (+0.45,
-  with supports), mid stays on the belt, the slowest run in a lowered side
-  trough (lane heights 0.99 / 0.5 / 0.12, beside the belt: the belt is
-  solid, so a trough cannot run through it). Tall emissive divider rails
-  (0.35 high) separate the lanes, each with a continuous emissive strip
-  (2.5) along the top edge, so the rails read from the chapter camera.
-  The bridge is a thick 0.16 slab with a bright emissive front edge, and
-  the trough has tall 0.16 glowing yellow lips and a mid-grey floor — the
-  round-3 rails (0.18, emissive 0.9) read as thin bars and the trough
-  vanished against the dark floor, so a browser tester mistook the
-  Candidate pipes for the lanes.
-  The chapter camera is reframed to centre the lane stretch (pos
-  [3.0, 8.6, 15.5], target [6.8, 0.45, 0]) with the Re-ranking carousel
-  out of the lane stretch, not just the arch. Ranking removes nothing
-  (33 in, 33 out); the cut happens later, at Re-ranking.
+  itself onto STEPPED lanes — the best ride a raised rail bridge (1.15,
+  +0.65 above the belt, with tall supports), mid stays on the belt, the
+  slowest run in a DEEP side trough (lane heights 1.15 / 0.5 / 0.05,
+  beside the belt: the belt is solid, so a trough cannot run through it).
+  The lane stretch is SHORT (x 3.0–4.6, 1.6 units): the carousel
+  platform's left edge is at world x 5.62 and the fast-lane tabs sit
+  inside the platform past it, so the lanes end at 4.6 and the tab zone's
+  right edge (5.15) clears the platform. Tall emissive divider rails
+  separate the lanes — the fast/mid rail is 0.55 high (spanning the whole
+  fast–mid gap) with a continuous emissive strip (2.5) along the top edge,
+  the mid/slow rail is 0.35 (it sits in front of the mid discs, and a
+  taller rail would hide them) — so the rails read from the chapter
+  camera. The bridge is a thick 0.16 slab (top 1.15) with a bright
+  emissive front edge, and the trough has tall 0.16 glowing yellow lips
+  and a mid-grey floor — the round-3 rails (0.18, emissive 0.9) read as
+  thin bars and the trough vanished against the dark floor, so a browser
+  tester mistook the Candidate pipes for the lanes.
+  The chapter camera frames TIGHTLY on the short stretch (pos
+  [-1.0, 8.0, 13.0], target [3.8, 0.6, 0]) with the Re-ranking carousel
+  at the right edge, its screen rect clear of the lane span AND the tab
+  zone in full 2D. Ranking removes nothing (33 in, 33 out); the cut
+  happens later, at Re-ranking.
 - **Mechanism visible:** scanner arch + gauge + telescoping stamp piston
   (the head is never a floating cube) + LARGE score tabs (1.1 wide, thick
-  bright border, tilted up — every scored disc carries one) + stepped-lane
-  re-sort with a decisive speed split (1.6× / 1.0× / 0.5×). Height
-  separation reads from the front camera; a Z split foreshortens to ~0.28
-  units on screen while discs are ~0.55 wide, so three Z lanes collapse
-  into one visible file. Inside the arch, the scoring formula is a physical
-  balance beam with three brass weights: 0.65 CF, 0.15 popularity, 0.20
-  quality, lit by an interior light when the cover opens.
+  bright border, tilted up, depthTest OFF so no module can cover them —
+  every scored disc carries one: a dim "—" placeholder from the moment
+  it is scored at the arch, printed with the real score at the stamp;
+  "—" means not-yet-stamped, never a score the disc doesn't have) +
+  stepped-lane re-sort with a decisive speed split (1.6× / 1.0× / 0.6×).
+  Height separation reads from the front camera; a Z split foreshortens
+  to ~0.28 units on screen while discs are ~0.55 wide, so three Z lanes
+  collapse into one visible file. Inside the arch, the scoring formula
+  is a physical balance beam with three brass weights: 0.65 CF, 0.15
+  popularity, 0.20 quality, lit by an interior light when the cover opens.
 - **Open up:** the arch cover opens to show the balance beam and weights.
 - **Viewer should conclude:** "every candidate is measured and stamped;
   the best pull ahead on a high rail, the slowest drop into a trough;
@@ -183,14 +199,23 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
   so the crate interior reads as open space from the front, and the
   drawbridge is LIGHT WOOD (0xd9a441, 0.95 long, folded to 1.75) running
   from the crate mouth to the floor — the round-4 ramp read as dark slate.
+  The crate stands on four TALL BRIGHT steel legs (0.12 thick, light
+  steel with emissive 0.25) at its own corners (±0.95, ±0.55), OUTSIDE the
+  drawbridge (narrowed to 1.4) and the dispatch chute (narrowed to 0.9),
+  on a FLAT THIN ground plate (0.14 thick, not a tapered pedestal) — so
+  daylight shows under the crate from the chapter camera. The old 0.07
+  legs sat inside the 2.0-wide drawbridge's footprint and were hidden
+  behind it, and the tapered base did the rest of the pedestal illusion.
   There is NO crate lid: the discs protrude, so a lid would rest on
   them and the stamp head would pass through it. The stamp presses on a
   1.5 s beat with a 1.02-unit stroke (rest 2.4, press 1.38), travelling
   visibly down ONTO the top disc on a telescoping piston under a frame
   of two cross-beams + a thin spine (the old solid top slab read as a flat
-  lid over the crate); a big gold disc loops down the dispatch chute in one
-  continuous 2.5 s slide (no static hold, no fade mid-chute), and a green
-  token loops up the return pipe, so both flows are seen in motion.
+  lid over the crate); three big gold discs loop down the dispatch chute
+  in continuous 2.5 s slides (fade only in the last 5% of the slide, so
+  ≥2 are fully solid at every sample — the old 17% fade window left one
+  disc almost always a fading ghost), and a green token loops up the
+  return pipe, so both flows are seen in motion.
   The movie cards (#1/#2/#3) belong only to the Outcome chapter: they fade
   out whenever the camera is at Serving or earlier, and stay hidden during
   a trace — they used to overlap the Serving scene and clutter trace
@@ -356,3 +381,56 @@ Report per-module pass/fail with what the viewer said, not just a score.
   tab peak ≥1.4×, exactly one pill at every sample, button == pill),
   and the new screen-space phase: pill-vs-mechanism in all 6 chapters +
   4 Dives, caption band, lane middle-third vs carousel.
+
+## Round 7 (2026-12-03, ?v=20) — tabs, lanes, trace flights, legs, dots
+- **Score tabs (the single biggest remaining flaw).** Tabs are now
+  depthTest-off (like the pills) and ride clearly above their discs
+  (y 0.55, tilted −0.5), so no module can ever cover them — the carousel
+  used to clip them ("0.85…"). Every scored disc carries a tab: a dim
+  "—" placeholder (opacity 0.55) from the moment it is scored at the arch
+  (x 1.8), printed with the real score at full opacity at the stamp
+  (x 3.9); discs spawning past the arch start scored so every disc has a
+  tab from the first frame, and recycled discs redraw "—" so a stale score
+  never survives a lap. The trace flash fires on the LEAD disc only (the
+  other four tabs appear at scale 1, no flash), and the batch spacing
+  widened 0.03 → 0.045 in k (~1.15 units) so the 1.1-wide tabs no longer
+  overlap into a stack.
+- **Ranking lanes.** Height separation is now decisive: fast 1.15 / mid
+  0.5 / slow 0.05 (gaps 0.65 / 0.45 world). The fast/mid divider rail is
+  0.55 tall with its glowing strip at the top of the gap; the mid/slow
+  rail stays 0.35 (in front of the mid discs). The lane stretch is SHORT
+  (x 3.0–4.6): the first try (x 3.0–6.0) still failed the full-2D check
+  because the carousel platform's left edge is at world x 5.62 and the
+  fast-lane tabs sit inside the platform past it — a camera move alone
+  did NOT move the carousel (camera and look direction rotate together),
+  so the separation comes from the shorter lanes plus tighter framing.
+  Chapter camera [-1.0, 8.0, 13.0] → [3.8, 0.6, 0]; Dive
+  [0.0, 8.0, 12.5] → [3.5, 1.5, 0]. Speed split 1.6× / 1.0× / 0.6×.
+- **Trace pills during flights.** Destination semantics: the pill and the
+  button switch to a stop when its travel starts (in the same statement),
+  so they agree at every moment including the 1 s travels — the old
+  arrival semantics showed the previous stop's pill during travel. The
+  trace camera is pulled back/up ([+5.0, +12.5], target y +1.2) so the
+  current pill stays fully in frame during flights (the old framing put
+  the Ranking pill ~25° off-axis against a 24° half-FOV). Tag flight
+  2.0 s (was 1.5 s), tag 0.7 with emissive 1.5, from 1.5 aside / 2.2 up —
+  mid-flight at the Feature Store dwell midpoint.
+- **Serving legs + chute + dots.** The crate stands on four tall bright
+  steel legs (0.12 thick) at its corners (±0.95, ±0.55), outside the
+  drawbridge (narrowed 2.0 → 1.4) and the chute (narrowed 1.4 → 0.9), on
+  a flat thin ground plate (0.75×, 0.5 tall) — daylight under the crate,
+  verified by screen-space projection of the leg midpoints and the gap
+  band against the drawbridge/chute rects. The dispatch-chute fade window
+  shrank to the last 5% of the slide, so ≥2 discs are fully solid at
+  every sample. **Dots bug found by CSS reading:** `* { box-sizing:
+  border-box }` + `#dots i { width:7px; padding:10px 8px;
+  background-clip:content-box }` zeroed the content box (7 − 16 = 0), so
+  the dots were invisible — the round-6 padding change broke them. Fix:
+  `box-sizing:content-box` on `#dots i` (7 px dot, 27×23 px hit target).
+- Smoke: 145/145 assertions in /tmp/smoke/smoke7.mjs, including the new
+  screen-space phase: lane-stretch tab zone vs carousel rect in full 2D
+  (chapter + Dive), lane levels ≥0.35 world apart AND ≥0.03 screen-Y
+  apart, trace pill fully in frame + button==pill at every 0.1 s sample
+  including flights, tag mid-flight at the dwell midpoint, lead-only
+  flash, ≥2 fully-opaque chute discs at every sample, Serving daylight
+  gap, 8 dots in the DOM with a working click.
