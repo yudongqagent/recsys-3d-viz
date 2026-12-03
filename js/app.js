@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=23";
-import { traceUser } from "./recsys.js?v=23";
-import { createStoryScene, STAGES } from "./scene.js?v=23";
+import { USERS } from "./data.js?v=24";
+import { traceUser } from "./recsys.js?v=24";
+import { createStoryScene, STAGES } from "./scene.js?v=24";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -162,6 +162,15 @@ $("#trace-btn").onclick = async () => {
   btn.disabled = true;
   closeDetail();
   $("#trace-progress i").style.width = "0%";
+  // Round 11: captions switch INSTANTLY during a trace. The .cap rule
+  // crossfades over 0.35 s, so for the first ~0.35 s of every 1 s
+  // travel the OLD caption was still the brighter, readable one while
+  // the button and the pill had already switched — the exact
+  // single-frame lag evaluation #11 caught (button "Ranking 4/6" +
+  // pill "Ranking" while the caption still read the Candidates line).
+  // The `tracing` class on <body> kills the transition for the trace's
+  // duration only; normal scrolling keeps its fade.
+  document.body.classList.add("tracing");
   try {
     const ok = await scene.trace(
       (key) => setTraceStage(key),
@@ -179,6 +188,7 @@ $("#trace-btn").onclick = async () => {
     } else btn.textContent = "▶ Trace one request";
   } finally {
     btn.disabled = false;
+    document.body.classList.remove("tracing");
   }
 };
 

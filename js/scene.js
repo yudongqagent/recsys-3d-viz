@@ -195,6 +195,40 @@ export function createStoryScene(container, callbacks = {}) {
     topGenres: ["Action", "Drama", "Comedy"], ingestIn: 15,
   };
   const crane = { x: 0.35, arm: 0, tagHeld: false, bin: 0, tagColor: 0x34d399, dipping: false };
+  // Tercile-rotating dealing (round 11): the stamp deals scores from
+  // the real ranked list, but in tercile rotation (top, mid, bottom,
+  // top, ...) instead of straight down the sorted list. The belt is a
+  // LOOP, not the real one-pass stream: dealing straight down the
+  // sorted list puts consecutive discs in the same tercile, so the
+  // three lanes are populated in waves and a still usually catches
+  // only one lane with discs on it. Stratified dealing (a standard way
+  // to show a distribution) keeps all three bands populated at once,
+  // so the sort reads in any single frame. The scores are the real
+  // engine scores and the lane assignment (scoreTier, by range
+  // tercile) is unchanged — the queues are built BY scoreTier, so a
+  // score dealt from a queue is always in that queue's lane. Only
+  // which disc gets which score — the presentation order around the
+  // loop — changes.
+  function rebuildTerciles() {
+    const qs = [[], [], []];
+    S.scores.forEach((sc, i) => qs[scoreTier(sc)].push(i));
+    S.tercileQueues = qs; S.tercilePtr = [0, 0, 0]; S.dealCount = 0;
+  }
+  function nextScore() {
+    if (!S.tercileQueues) rebuildTerciles();
+    for (let k = 0; k < 3; k++) {
+      const ti = (S.dealCount + k) % 3;
+      const q = S.tercileQueues[ti];
+      if (q.length) {
+        const idx = q[S.tercilePtr[ti] % q.length];
+        S.tercilePtr[ti]++; S.dealCount++;
+        S.scoreIdx = idx; // the gauge needle follows the latest stamp
+        return S.scores[idx];
+      }
+    }
+    return S.scores[0] ?? 0.9;
+  }
+  rebuildTerciles();
   const serving = { fill: 0, state: "filling", stampT: 0, shipT: 0, stamped: false };
   // The trace batch stays settled in the crate after a completed trace
   // (round 8) instead of vanishing: it occupies the front-row crate
@@ -342,7 +376,7 @@ export function createStoryScene(container, callbacks = {}) {
     // drawScoreTab is hoisted, so it is callable here.
     if (x >= 2.0) {
       const d0 = discs[discs.length - 1];
-      d0.scored = true; d0.score = S.scores[i % S.scores.length]; d0.tab.visible = true;
+      d0.scored = true; d0.score = nextScore(); d0.tab.visible = true;
       drawScoreTab(d0); d0.tab.material.opacity = 1;
     }
   }
@@ -432,8 +466,7 @@ export function createStoryScene(container, callbacks = {}) {
       if (Math.abs(d.x - 2.4) < 0.6) archActive = true;
       if (Math.abs(d.x - 2.0) < 0.3) stampActive = true;
       if (prevX < 2.0 && d.x >= 2.0 && !d.scored) {
-        S.scoreIdx = (S.scoreIdx + 1) % S.scores.length;
-        d.scored = true; d.score = S.scores[S.scoreIdx];
+        d.scored = true; d.score = nextScore();
         drawScoreTab(d); d.tab.visible = true; d.tab.material.opacity = 1;
       }
       // Feature Store: the crane tags the disc only while it is dipping at the belt.
@@ -460,9 +493,14 @@ export function createStoryScene(container, callbacks = {}) {
       // Tab visibility, one rule for every path (spawn, arch, stamp,
       // recycle): a scored disc shows its tab everywhere EXCEPT inside
       // the carousel, where the disc is under the platform and the tab
-      // would draw over the rim. The tab's opacity (dim "—" vs printed
-      // score) is still set by the arch/stamp triggers above.
-      d.tab.visible = d.scored && !(d.x > CAROUSEL_X0 && d.x < CAROUSEL_X1);
+      // would draw over the rim — and except at the Recommendations
+      // chapter (cf > 6.5), where the 3D tabs float over the rec-card
+      // titles (round 11: 0.955 over "Star Wars: Episode…", 0.861 over
+      // "…Adventure" in every frame). The cards ARE the score display
+      // at that chapter, so the belt tabs hide before the cards fade in
+      // (cf 6.85). The tab's opacity (dim "—" vs printed score) is
+      // still set by the arch/stamp triggers above.
+      d.tab.visible = d.scored && !(d.x > CAROUSEL_X0 && d.x < CAROUSEL_X1) && chapterFloat() < 6.5;
       // Clicking a disc dives into the module it is passing through.
       let nearest = STAGES[0];
       for (const s of STAGES) if (Math.abs(d.x - s.x) < Math.abs(d.x - nearest.x)) nearest = s;
@@ -1053,62 +1091,72 @@ export function createStoryScene(container, callbacks = {}) {
     // (fast/mid at z −0.5, mid/slow at z 0.9) — the old rails sat close
     // to the discs (z −0.28 / 0.65) and read as trim on one belt, not
     // as dividers between separate tracks.
+    // Three BELTS, not one belt with steps (round 11). Diagnosis
+    // (probe-verified): the old 0.8-tall fast/mid divider rail was a
+    // solid GOLD WALL spanning the whole fast–mid gap — it sat directly
+    // in front of the fast deck's posts (z −1.0) and covered ~80% of
+    // each post in screen space, so no posts were ever seen; the rail,
+    // the strips and the trough lips were all gold, clustered in 3.1
+    // units, so the whole assembly read as "a short gold stepped bar",
+    // and the mid lane IS the main belt (27 units), so it dominated.
+    // The lanes are now three separate conveyor strips in the SAME
+    // material family as the main belt (dark blue + transverse slats),
+    // at three heights, with OPEN dark space between them — no walls,
+    // no gold bars. A same-depth vertical stack is not buildable: the
+    // arch posts sit at z 0, so any deck at z 0 below the beam would
+    // collide with them; the separation stays in Z (which the 32°
+    // camera projects as vertical separation) and the decks are made
+    // to read as belts. The fast deck stands on THICK bright posts at
+    // its FRONT edge (z −0.65, facing the camera) — the old posts sat
+    // at the deck centre (z −1.0), behind the rail.
     const LANE_X0 = LANES.x0, LANE_X1 = LANES.x1, LANE_CX = (LANES.x0 + LANES.x1) / 2, LANE_LEN = LANES.x1 - LANES.x0;
-    const dividerRails = [];
-    const railStrips = [];
-    for (const { z: lz, h: rh, cy: rcy, sy: rsy } of [
-      { z: -0.5, h: 0.8, cy: 0.9, sy: 1.32 }, // fast/mid: tall, behind the mid discs
-      { z: 0.9, h: 0.35, cy: 0.625, sy: 0.82 }, // mid/slow: low, in front of the mid discs
-    ]) {
-      const rail = bx(LANE_LEN, rh, 0.1, std(0xfbbf24, { em: 0xfbbf24, emi: 1.6 }));
-      rail.position.set(LANE_CX, rcy, lz); scene.add(rail); dividerRails.push(rail);
-      const strip = bx(LANE_LEN, 0.08, 0.12, std(0xfff3c4, { em: 0xffe9b0, emi: 3.0 }));
-      strip.position.set(LANE_CX, rsy, lz); scene.add(strip); railStrips.push(strip);
+    const deckMat = std(0x22305a, { metal: 0.3, rough: 0.55 });
+    const deckSlatMat = std(0x2a3560, { metal: 0.3, rough: 0.55 });
+    const postMat = std(0xe2e8f0, { metal: 0.6, rough: 0.3, em: 0xe2e8f0, emi: 0.8 });
+    function laneStrip(y, z) {
+      const strip = bx(LANE_LEN, 0.12, 0.9, deckMat); strip.position.set(LANE_CX, y, z); scene.add(strip);
+      for (const sx of [LANE_X0 + 0.3, LANE_CX - 0.45, LANE_CX + 0.45, LANE_X1 - 0.3]) {
+        const slat = bx(0.12, 0.03, 0.86, deckSlatMat); slat.position.set(sx, y + 0.075, z); scene.add(slat);
+      }
+      return strip;
     }
-    // Fast-lane rail bridge: thick raised slab (top 1.3, the fast lane's
-    // floor) with tall support posts and a bright emissive front edge,
-    // so the raised lane reads as a structure, not a grey strip.
-    // Round 10: NO solid fascia — the round-9 fascia panel dropped from
-    // the slab's front edge down to the belt and FILLED the gap between
-    // the fast deck and the belt, so the three levels read as one solid
-    // stepped block. The deck is now a bridge on VISIBLE posts (three,
-    // thick bright steel) with OPEN dark space beneath it, so the fast
-    // lane reads as a separate elevated track. The glowing front edge
-    // still marks the deck's outline.
-    const fastRail = bx(LANE_LEN, 0.16, 0.7, steelMat); fastRail.position.set(LANE_CX, 1.22, -1.0); scene.add(fastRail);
-    const bridgeEdge = bx(LANE_LEN, 0.05, 0.08, std(0xfbbf24, { em: 0xfbbf24, emi: 1.4 }));
-    bridgeEdge.position.set(LANE_CX, 1.32, -0.68); scene.add(bridgeEdge);
+    // Fast lane: a belt strip at y 1.3 (top), z −1.0, with a thin gold
+    // front edge (an accent line, not a wall) and three thick bright
+    // posts at its front edge, standing in the open gap down to the
+    // belt level so the deck reads as a bridge.
+    const fastRail = laneStrip(1.24, -1.0);
+    const bridgeEdge = bx(LANE_LEN, 0.05, 0.06, std(0xfbbf24, { em: 0xfbbf24, emi: 1.4 }));
+    bridgeEdge.position.set(LANE_CX, 1.32, -0.58); scene.add(bridgeEdge);
     for (const px of [LANE_X0 + 0.3, LANE_CX, LANE_X1 - 0.3]) {
-      const post = bx(0.12, 0.85, 0.12, std(0xe2e8f0, { metal: 0.6, rough: 0.3, em: 0xe2e8f0, emi: 0.5 })); post.position.set(px, 0.88, -1.0); scene.add(post);
+      const post = bx(0.18, 1.22, 0.18, postMat); post.position.set(px, 0.61, -0.65); scene.add(post);
     }
-    // Slow-lane trough beside the belt: floor slab + TALL glowing lips +
-    // legs. The slow lane is now DEEP (y 0.0) AND FAR OUT (z 1.8) so the
-    // three lane heights read at a glance: fast 1.3 / mid 0.5 / slow 0.0,
-    // with a dark gap between the belt edge (z 0.95) and the trough
-    // (z 1.35). The lips stay LOW (top 0.17) — the sightline from the
-    // high chapter camera passes above them, so the slow discs stay
-    // visible. The trough ends at x 6.0, clear of the carousel plinth.
-    const troughFloor = bx(LANE_LEN, 0.06, 0.9, std(0x33415e, { metal: 0.3, rough: 0.5 })); troughFloor.position.set(LANE_CX, -0.075, 1.8); scene.add(troughFloor);
-    for (const lz of [1.35, 2.25]) {
-      const lip = bx(LANE_LEN, 0.16, 0.08, std(0xfbbf24, { em: 0xfbbf24, emi: 1.2 })); lip.position.set(LANE_CX, 0.09, lz); scene.add(lip);
-    }
+    // Slow lane: a belt strip at y 0.0, z +1.8, with a thin steel front
+    // edge and two thick bright legs down to the floor.
+    const troughFloor = laneStrip(-0.06, 1.8);
+    const troughEdge = bx(LANE_LEN, 0.05, 0.06, std(0xe2e8f0, { em: 0xe2e8f0, emi: 0.8 }));
+    troughEdge.position.set(LANE_CX, 0.02, 2.22); scene.add(troughEdge);
     for (const px of [LANE_X0 + 0.3, LANE_X1 - 0.3]) {
-      const leg = bx(0.08, 1.95, 0.08, darkMat); leg.position.set(px, -0.72, 1.8); scene.add(leg);
+      const leg = bx(0.12, 1.6, 0.12, postMat); leg.position.set(px, -0.86, 1.8); scene.add(leg);
     }
     m.debugState = () => ({
       tabWidth: discs[0].tab.geometry.parameters.width,
       tabDepthTest: discs[0].tab.material.depthTest,
       tabY: discs[0].tab.position.y,
       tabRowYs: [discs[0].tab.position.y, discs[1].tab.position.y],
-      fastRailTopY: fastRail.position.y + 0.08,
-      troughFloorTopY: troughFloor.position.y + 0.03,
-      dividerHeightFast: dividerRails[0].geometry.parameters.height,
-      dividerHeightSlow: dividerRails[1].geometry.parameters.height,
-      dividerHeight: dividerRails[0].geometry.parameters.height,
-      railStripEmissive: railStrips[0].material.emissiveIntensity,
+      fastRailTopY: fastRail.position.y + 0.06,
+      troughFloorTopY: troughFloor.position.y + 0.06,
+      // Round 11: the divider rails and glowing strips are GONE — they
+      // were gold walls filling the inter-deck gaps. The decks are belt
+      // strips now (same family as the main belt), and the only gold
+      // left is the thin front-edge accent on the fast deck.
+      dividerRailsRemoved: true,
+      fastDeckIsBelt: true,
+      slowDeckIsBelt: true,
+      deckEdgeEmissive: bridgeEdge.material.emissiveIntensity,
+      postThickness: 0.18,
+      postZ: -0.65,
       bridgeSlabThickness: fastRail.geometry.parameters.height,
       bridgeEdgeEmissive: bridgeEdge.material.emissiveIntensity,
-      troughLipHeight: 0.16,
       laneYs: LANES.y, laneZs: LANES.z, laneAmp: LANES.amp,
       laneX0: LANE_X0, laneX1: LANE_X1,
       fastDeckZ: -1.0, troughZ: 1.8, fastFascia: false, fastDeckPosts: 3,
@@ -1945,7 +1993,15 @@ export function createStoryScene(container, callbacks = {}) {
     // depth read weakly from the low Dive. Targeting right of the lanes
     // puts the whole tab zone in the left two-thirds of the frame, clear
     // of the panel, and the steeper angle separates the three decks.
-    if (key === "ranking") return { pos: [3.55, 9.0, 11.0], tgt: [5.0, 1.0, 0] };
+    // Round 11: target shifted FURTHER right (x 7.0) and the camera
+    // pulled back a little — probe-verified over a full belt lap: the
+    // old Dive let belt-disc tabs at x 9.23–13.6 (right of the carousel,
+    // past the hide zone) slide under the open detail panel (max tab
+    // screen-x 0.86, 13 panel hits per lap). With the target at 7.0
+    // the whole tab field shifts left: max tab screen-x 0.74, ZERO
+    // panel hits over a lap, pill still in frame, lane bands still
+    // separate, carousel still clear of the tab zone.
+    if (key === "ranking") return { pos: [3.55, 9.5, 12.0], tgt: [7.0, 1.0, 0] };
     // Serving Dive (round 8): a 3/4 view from the RIGHT SIDE, high enough
     // that the raised pill stays in frame. The leg-post vector is mostly
     // -z, and a front camera looks mostly -z, so from the front the legs
@@ -2108,6 +2164,14 @@ export function createStoryScene(container, callbacks = {}) {
               const bk = (k - 0.94) / 0.06;
               const slot = new THREE.Vector3(12 - 0.6 + (i % 5) * 0.3, 1.27, -0.28);
               p.lerp(slot, bk);
+              // The tabs go away as the discs pack: five 0.70-wide tabs
+              // on discs 0.30 apart in the crate overlap into one
+              // truncated strip ("0.955, 0.9, 0.9, 0.9, 0.955") at
+              // every Serving hold (round 11). The crate is a packing
+              // station, not a score display — the scores live on the
+              // Recommendations cards. The tabs return on the next
+              // trace at the Ranking stamp.
+              b.tab.visible = false; b.flash.material.opacity = 0;
             }
             b.mesh.position.copy(p);
           }
@@ -2214,6 +2278,7 @@ export function createStoryScene(container, callbacks = {}) {
         const s = byKey.ranking.sample || [];
         if (s.length) {
           S.scores = s.map((r) => (r.finalScore != null ? r.finalScore : r.score)).filter((v) => v != null);
+          rebuildTerciles(); // the real scores replace the defaults
           if (s[0].breakdown) S.breakdown = s[0].breakdown;
         }
       }
@@ -2258,6 +2323,9 @@ export function createStoryScene(container, callbacks = {}) {
       loopOpacity: () => loopTube.material.opacity,
       camera: () => ({ pos: camera.position.toArray(), tgt: camTgt.toArray(), chapterFloat: chapterFloat() }),
       traceK: () => traceK,
+      // Round 11: the real score list (for the harness to verify the
+      // sort's score bands per lane).
+      scores: () => [...S.scores],
       batchStates: () => batchDiscs.map((b) => ({ tag: b.tag.visible, tab: b.tab.visible, x: b.mesh.position.x, pos: b.mesh.position.toArray(), visible: b.mesh.visible, tagAnim: b.tagAnim, tabAnim: b.tabAnim, tagPos: b.tag.position.toArray(), tagWorld: [b.mesh.position.x + b.tag.position.x, b.mesh.position.y + b.tag.position.y, b.mesh.position.z + b.tag.position.z], tagGlow: b.tagGlow.material.opacity, tagScale: b.tag.scale.x, tabScale: b.tab.scale.x, flash: b.flash.material.opacity, flashScale: b.flash.scale.x })),
       settledBatch: () => settledBatch,
       moduleOpenTarget: (key) => modules[key]?.openTarget ?? 0,

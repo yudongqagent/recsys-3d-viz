@@ -730,3 +730,98 @@ as a closed box in the wide view).
   check), plus a 360-sample tab-overlap stress: 0 overlapping pairs.
   Live-verified: all 6 files SHA-match the live deploy, index.html
   references ?v=23.
+
+## Round 11 — lanes rebuilt as belts, sort as bands, tabs that never collide, instant captions (2026-12-03, ?v=24)
+
+Evaluation #11 (commit c85fdea, ?v=23, polish 7/10) left six failures.
+The fixes:
+
+- **Ranking lanes REBUILT as three belt strips, not re-tuned.** Diagnosis
+  (probe-verified, probe11.mjs): the old 0.8-tall fast/mid divider rail
+  was a solid GOLD WALL spanning the whole fast–mid gap — it sat
+  directly in front of the fast deck's posts (z −1.0) and covered ~80%
+  of each post in screen space, so no posts were ever seen; the rail,
+  the glowing strips and the trough lips were all gold, clustered in
+  3.1 units, so the whole assembly read as "a short gold stepped bar";
+  the mid lane IS the main belt (27 units), so it dominated. A literal
+  same-depth vertical stack is NOT buildable: the arch posts sit at
+  z 0, so any deck at z 0 below the beam would collide with them. The
+  lanes are now three separate conveyor strips in the SAME material
+  family as the main belt (dark blue + transverse slats), at three
+  heights, with OPEN dark space between them — no walls, no gold bars.
+  The fast deck (y 1.3, z −1.0) is a belt strip with a thin gold front
+  edge (an accent line, emissive 1.4, not a wall) and three THICK
+  (0.18) BRIGHT (emissive 0.8) posts at its FRONT edge (z −0.65)
+  where nothing sits in front of them; the slow deck (y 0.0, z +1.8)
+  is a belt strip with a thin steel front edge and two thick bright
+  legs to the floor. LANES geometry and the chapter camera are
+  unchanged. Measured: chapter bands 0.42/0.51/0.62, Dive
+  0.48/0.57/0.70; the post mid-segments project as ~12px-wide bright
+  rects in the open gap, clear of the deck rect; the gap point
+  (2.9, 0.9, −1.0) projects at screen y 0.44, between the deck bottom
+  (0.42) and the belt top (0.51). The harness asserts the rails are
+  removed, the decks are belt strips, the posts are 0.18 at z −0.65,
+  the post mid-segments are visible and clear of the deck rect, and
+  the gap reads as a band — in the chapter view (the Dive bands are
+  checked separately).
+- **The sort reads as score bands (tercile-rotating dealing).** The
+  lanes were populated in WAVES: the stamp dealt scores straight down
+  the sorted list, so consecutive discs got consecutive (similar)
+  scores and the ~3-disc stretch usually sat in one tercile. Now the
+  stamp deals in tercile rotation (top, mid, bottom, top, ...) from
+  three queues built BY scoreTier (range terciles, the same rule as
+  the lane assignment), so a score dealt from a queue is always in
+  that queue's lane and all three lanes are populated at once. The
+  scores are the real engine scores and the lane assignment is
+  unchanged — only the presentation order around the loop changes
+  (the belt is a loop, not the real one-pass stream). The batch discs
+  keep the top-5 scores. Measured over 60 s (two laps): lane counts
+  51/44/51, ranges fast 0.949–0.955 / mid 0.899 / slow 0.861 — the
+  bands are strictly ordered. The harness asserts all three lanes
+  populated and each lane's discs within its band.
+- **Batch tabs hidden in the crate.** At the Serving hold the five
+  0.70-wide tabs on discs 0.30 apart in the crate overlapped into
+  "0.955, 0.9, 0.9, 0.9, 0.955" (the round-8 tab stress covered the
+  belt, not the crate). The tabs now hide when settling starts
+  (k > 0.94): the crate is a packing station, not a score display —
+  the scores live on the Recommendations cards. The tabs return on
+  the next trace at the Ranking stamp. Harness: 0 overlapping tab
+  pairs at every 0.25 s sample over an 8 s Serving hold, and the
+  batch tabs are hidden in the crate.
+- **Belt tabs hidden at Recommendations.** The 3D tabs floated over
+  the rec-card titles in every frame (0.955 over "Star Wars:
+  Episode…", 0.861 over "…Adventure"). The tab-visibility rule now
+  also requires chapterFloat() < 6.5, so the tabs are gone before the
+  cards fade in (cf 6.85). Harness: at cf 6.5/6.7/6.9/7.0 no visible
+  tab rect intersects any card rect, and the tabs are hidden once the
+  cards are visible.
+- **Caption switches INSTANTLY during trace.** The cause was the CSS
+  `.cap { transition: opacity .35s ease }` — the old caption faded out
+  over 0.35 s while the new faded in, so for the first third of every
+  1 s travel the OLD caption was still the brighter, readable one
+  while the button and the pill had already switched (evaluation #11's
+  single-frame lag). The trace button handler now adds
+  `body.tracing` before `scene.trace(...)` and removes it in the
+  `finally`; the CSS rule `body.tracing .cap { transition: none }`
+  kills the crossfade for the trace's duration only — normal
+  scrolling keeps its fade. Harness: static checks for the CSS rule
+  and the add/remove, plus a simulation of the caption's VISUAL state
+  at every 0.25 s sample of the real trace (Phase 5's stage-call
+  timings) — 0 violations with the fix, and a negative control (the
+  0.35 s fade forced on) showing violations > 0, proving the
+  simulation detects the lag.
+- **Ranking Dive: tab zone fully clear of the panel.** The clip was
+  the belt-disc tabs at x 9.23–13.6 (right of the carousel, past the
+  hide zone) sliding under the panel as the belt moves — the old
+  single-phase check could not see it. The Dive camera target moved
+  right (x 5.0 → 7.0) and the camera pulled back ([3.55, 9.5, 12.0]):
+  probe-verified over a full belt lap, max tab screen-x 0.74 (was
+  0.86), 0 panel hits (was 13), pill still in frame, lane bands still
+  separate, carousel still clear of the tab zone. The harness now
+  samples the FULL 30 s lap (every 0.5 s) instead of one phase.
+- Smoke: 207/207 assertions in smoke11.mjs (+22 round-11
+  assertions: the belt-strip/post/gap checks, the score-band checks,
+  the Serving-hold tab checks, the Recommendations tab/card checks,
+  the caption static + simulation + negative-control checks, the
+  full-lap panel check), plus a 360-sample tab-overlap stress: 0
+  overlapping pairs.
