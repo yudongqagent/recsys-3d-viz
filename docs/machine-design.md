@@ -628,3 +628,105 @@ Report per-module pass/fail with what the viewer said, not just a score.
   plus a 360-sample tab-overlap stress: 0 overlapping pairs.
   Negative control verified: disabling the trace step's `renderFrame()`
   fails the rendered-pill check 6/1260 (one per stage transition).
+
+## Fix round 10 (commit c85fdea, ?v=23) — evaluation #10: 6/10 (flat)
+Evaluation #10 passed Candidates, Serving, Navigation, Re-ranking and
+the tabs, but failed four things: the trace indicators disagreed
+mid-travel (now in the REVERSE direction — pill+caption ahead of the
+button); the tag arc was never seen as a high parabola; the Ranking
+dwell still glowed as a broad wash (now the gantry span); the lanes
+still read as one belt. Plus the Ranking Dive panel covered the
+rightmost tab, the Recommendations score chips overlapped the card
+titles, and two Serving minors (fading lowest chute disc, crate reading
+as a closed box in the wide view).
+
+- **Trace sync: the Dive button was the genuinely broken surface.**
+  A probe at 1 fps (cloud-browser-like) found pill/button/caption
+  consistent at every 0.25 s sample over the full 22 s trace (0
+  mismatches, 1 pill max) — the live "disagreement" the tester reports
+  is a measurement artifact of reading the DOM and the screenshot
+  seconds apart, straddling a 1 s travel (the direction flipped
+  between rounds 9 and 10 as the operation order changed). The REAL
+  bug: the Dive button was set only by `syncChrome` from the scroll
+  position, which never moves during a trace, so it read "Dive into
+  Ingestion" through the whole trace. Fix at the root: one top-level
+  `setTraceStage(key)` in app.js sets ALL FOUR indicators — Trace
+  button (`Tracing… <name> <i+1>/6`), caption (`.cap` with
+  `data-ch === i+1`), Dive button label + `dataset.stage` — from the
+  same stage key, called by the trace's onStage callback at travel
+  start; `syncChrome` skips the Dive-button update while
+  `scene.isTracing()`; a Dive click mid-trace is ignored (it would
+  fight the trace camera). Verified functionally: the real
+  `setTraceStage` is extracted from app.js and run in a vm sandbox
+  for all six stage keys — button + caption + Dive button must agree
+  after each call. Negative control: round-9 app.js has no
+  `setTraceStage` and its onStage callback never touched the Dive
+  button, so the check fails on the old code.
+- **Tag arc: bigger, slower, brighter — and the glow no longer fades.**
+  The old flight was a 1.5 s, 1.6-bulge arc with the glow fading as
+  `1 − e`, so mid-flight the tag was a small pale disc roughly level
+  with the shelf. Now: 1.8 s flights staggered 0.15 s (last clips at
+  6.9 s, inside the dwell), bulge 2.0, scale 1.1 + 0.2·e, glow HELD at
+  1.0 for the whole flight, glow sprite 2.2. The arc peak (world y
+  3.84) sits below the Feature Store pill bottom (4.28) so it never
+  hides behind the pill. The harness samples the whole dwell (5.0–
+  6.9 s) and asserts bulge ≥ 1.5 (was 0.8), glow ≥ 0.9, scale ≥ 1.1,
+  and the tag never intersecting the pill's screen rect. Measured:
+  max bulge 2.00, glow 1.00, scale 1.20, peak screen y 0.32.
+- **The Ranking-dwell wash was the halo LIGHT, not the flash.**
+  Round 9 faded the trail and the halo SPRITE, but the batch's
+  PointLight (intensity 25, distance 10) was anonymous and never
+  faded — it sat on the stationary batch through every dwell and lit
+  the whole gantry span as a broad white wash. It is now a named
+  `batchLight` whose intensity follows the batch speed: `2 + 23 ·
+  trailK` (2 at dwell, 25 in motion); the halo sprite floor drops
+  0.25 → 0.10. The harness asserts during the Ranking dwell: light
+  ≤ 3, halo sprite ≤ 0.15, trail < 0.05, strips emissive 3.0 — and
+  that the light still blazes (≥ 20) during a travel. Measured:
+  dwell light 2.0, travel light 25.0.
+- **Lanes read as one belt because the solid fascia filled the gap.**
+  The frontal camera was not enough: the lanes were separated in Z
+  (−0.55/0/1.3) as well as Y, and the solid fascia panel under the
+  fast deck filled the inter-lane gap, so three levels read as one
+  solid stepped block. Restructured, not re-tuned: Z widened to fast
+  −1.0 / slow +1.8 (dividers moved into the wide gaps at −0.5 and
+  0.9), the fascia REMOVED — the fast deck is now a bridge on 3
+  visible bright-steel support posts (x 2.3/3.55/4.8) with open dark
+  space beneath it — and the chapter camera raised to ~32° elevation
+  (pos y 8.5) so the Z spread projects as vertical separation (the
+  old 25° camera projected Z at only 0.42x). Measured screen-Y bands:
+  chapter 0.42/0.51/0.62 (gaps 0.09/0.12, was 0.07/0.08), Dive
+  0.44/0.54/0.67 (gaps 0.10/0.13). The harness threshold is now 0.08
+  (was 0.03) in both chapter and Dive views, plus the no-fascia and
+  3-post checks. The Dive camera also moved ([3.55, 9.0, 11.0] →
+  [5.0, 1.0, 0], ~36°) so the tab zone sits in the left two-thirds,
+  clear of the right-side detail panel (harness asserts no visible
+  tab intersects the panel rect x 0.804–0.992, y 0.12–0.88).
+- **Recommendations chips overlapped titles because the score sat
+  below the title inside the card.** A probe proved the cards never
+  overlapped each other — the collision was intra-card (font metrics).
+  Fixed structurally: the score now lives on the RANK line (top-right,
+  gold, 700 34px at x 480, y 58), the title is 32px wrapping at
+  400px, the old bottom "score 0.949" line is deleted, card spacing
+  is 3.6 → 4.0 (x 2.2/6.2/10.2), and the cards fade in only once the
+  camera is settled (`cardK = (cf − 6.85)/0.15`, never mid-transition).
+  The harness checks the three card rects never overlap at cf
+  6.5/6.7/6.9/7.0 and statically that the score is drawn on the rank
+  line.
+- **Serving minors.** The chute fade window was 5% (0.15 s) ON the
+  chute, so the lowest disc read as a dark/olive ghost against the
+  two solid gold discs above it. Now the fade is only the last 2%
+  (0.06 s), and while fading the disc drops PAST the visible chute
+  end (z 3.05 → 3.35, y −0.31 → −0.55) — on the visible chute every
+  disc is fully opaque at every sample (harness asserts it). The
+  crate's solid riser slab read as a closed-box lid from the chapter
+  camera; it is now 4 slats (0.18 wide, 0.12 gaps) with open gaps
+  showing the dark interior (harness asserts slats ≥ 3, gap ≥ 0.1).
+- Smoke: 185/185 assertions in smoke10.mjs (+23 round-10
+  assertions: the functional setTraceStage test, the arc bulge/glow/
+  scale/pill checks, the halo-light dwell/travel checks, the 0.08
+  lane-band checks in chapter + Dive, the panel check, the card
+  overlap + score-layout checks, the chute-fade check, the slat
+  check), plus a 360-sample tab-overlap stress: 0 overlapping pairs.
+  Live-verified: all 6 files SHA-match the live deploy, index.html
+  references ?v=23.
