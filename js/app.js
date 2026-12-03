@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=21";
-import { traceUser } from "./recsys.js?v=21";
-import { createStoryScene, STAGES } from "./scene.js?v=21";
+import { USERS } from "./data.js?v=22";
+import { traceUser } from "./recsys.js?v=22";
+import { createStoryScene, STAGES } from "./scene.js?v=22";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -112,9 +112,20 @@ function syncChrome() {
   const chT = Math.max(0, Math.min(7, Math.round(tp * 7)));
   if (chT !== lastTargetChapter) {
     lastTargetChapter = chT;
-    const stage = chT >= 1 && chT <= 6 ? STAGES[chT - 1] : chT === 7 ? STAGES[5] : STAGES[0];
-    $("#dive-btn").textContent = `Dive into ${stage.name} ↓`;
-    $("#dive-btn").dataset.stage = stage.key;
+    // Round 9: chapter 7 (Recommendations) has no stage to dive into —
+    // the old mapping forced it to Serving, so the button read "Dive
+    // into Serving" while the page showed the recommendations, which the
+    // tester (rightly) read as a lagging label. Hide the button at the
+    // outro; everywhere else it follows the scroll target immediately,
+    // so it never trails a chapter behind after a jump.
+    const btn = $("#dive-btn");
+    if (chT === 7) { btn.hidden = true; }
+    else {
+      btn.hidden = false;
+      const stage = chT >= 1 && chT <= 6 ? STAGES[chT - 1] : STAGES[0];
+      btn.textContent = `Dive into ${stage.name} ↓`;
+      btn.dataset.stage = stage.key;
+    }
   }
   requestAnimationFrame(syncChrome);
 }
