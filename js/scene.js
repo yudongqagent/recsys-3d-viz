@@ -116,7 +116,17 @@ const CHAPTERS = [
   // tried first still measured only -58° true visual angle (the
   // probe's -72° had no aspect correction), so the entry went to
   // 0.25.
-  { pos: [5.2, 4.5, 14], tgt: [5.2, 0.7, 0] },
+  // Round 19: the camera is 0.5 HIGHER ([5.2, 5.0, 14], same distance).
+  // Probe19a/b: the mid belt at x 7-8 was hidden behind the Re-ranking
+  // discard chute floor — the sightline from the old camera grazed the
+  // chute floor's top edge (sightline y 0.86 vs the slab plane ~0.78
+  // plus its half-thickness ~0.07). Raising the camera 0.5 lifts the
+  // sightline to 0.90, clearing the slab by ~0.05, while the bands
+  // (0.39/0.51/0.62 vs 0.40/0.51/0.61) and pill margin (0.07) are
+  // unchanged. The height spread between the lanes is NOT the problem
+  // (probe19a: the open stretch is 0.0 deg with 0.119/0.097 daylight
+  // gaps) — the hidden mid belt and the return diagonals were.
+  { pos: [5.2, 5.0, 14], tgt: [5.2, 0.7, 0] },
   // Re-ranking: raised target so the bin, the full chute and the plinth
   // sit above the caption band (round 6: the old target y 0.5 put the bin
   // plinth bottom at screen y 0.78, inside the caption text).
@@ -355,8 +365,20 @@ export function createStoryScene(container, callbacks = {}) {
   // x 8.5, beside the carousel's front edge — the fast deck ends at
   // z −2.6, the slow at z +2.2, separated by daylight for their whole
   // length. Past the terminus the discs glide back to the belt over
-  // LANE_RETURN (1.5 units, x 8.5–10.0) so they rejoin the belt before
-  // the crate; the decks themselves end at the terminus.
+  // LANE_RETURN (0.25 units, x 8.5-8.75) so they rejoin the belt before
+  // the crate; the decks themselves end at the terminus. Round 19: the
+  // return was 1.5 units and projected as long shallow diagonals at the
+  // terminus (probe19a: fast +38.4 deg over 190px, slow -52.2 deg over
+  // 123px) — the "front conveyor angles toward the viewer" evaluation
+  // #19 saw. A return's screen length is set by its z-change (2.2-2.6),
+  // not its x-extent, so shortening the x-extent steepens it toward a
+  // near-vertical gate, mirroring the 0.25-unit entry: the fast return
+  // now projects at ~63 deg over ~103px and the slow at ~73 deg over
+  // ~74px. The returning discs dive under the carousel platform's edge
+  // (the platform spans x 5.75-8.65, y 1.09-1.26 scaled; the fast disc
+  // at x 8.7 is at y 0.72, below the platform bottom, and the slow at
+  // y 0.40) — the same under-platform pass the belt discs make, and
+  // their tabs hide under it by the existing |z| < 1.3 rule.
   // The terminus is as long as it can be: the carousel platform spans
   // x 5.75–8.65, so a track ending past x 8.5 would run under the
   // platform; ending at 8.5 puts the terminus just past the platform's
@@ -373,7 +395,7 @@ export function createStoryScene(container, callbacks = {}) {
   // its tab clears the caption band (round 15: at −0.2 the 0.861 tab
   // rode the caption's top edge, screen y 0.71 against a 0.70 band).
   const LANES = { x0: 2.0, x1: [8.5, 8.5, 8.5], y: [1.6, 0.5, 0.0], z: [-2.6, 0, 2.2], amp: [0.5, 0, -0.5] };
-  const LANE_RETURN = 1.5;
+  const LANE_RETURN = 0.25;
   // Round 15: PARALLEL tracks, not a fan, and ALL THREE end together
   // at x 8.5 (the mid lane's x1 was 6.0 — it rejoined under the
   // carousel platform while fast/slow ran to 8.5, so there was no
@@ -901,7 +923,7 @@ export function createStoryScene(container, callbacks = {}) {
       // the flash in evaluation #14: five equally-lit tabs in a row,
       // and the harness never compared the lead tab against them.
       const rankingDwell = tracing && Math.abs(traceK - 0.694) < 1e-9;
-      if (d.scored) d.tab.material.opacity = rankingDwell ? 0.4 : 1;
+      if (d.scored) d.tab.material.opacity = rankingDwell ? 0.25 : 1;
       // Round 15 (brief 6a): at the Recommendations chapter the belt
       // discs hide — the outro is about the cards, and a gold fast-lane
       // disc (y 1.6) projects above card #2's top edge. The belt stays;
@@ -935,14 +957,14 @@ export function createStoryScene(container, callbacks = {}) {
     const c = document.createElement("canvas"); c.width = 512; c.height = 300;
     const tex = new THREE.CanvasTexture(c);
     const card = new THREE.Mesh(new THREE.PlaneGeometry(2.95, 1.82), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0 }));
-    card.position.set(2.2 + i * 4.0, 2.3, 2.4); card.rotation.y = -0.28;
+    card.position.set(2.2 + i * 4.0, 2.6, 2.4); card.rotation.y = -0.28;
     card.userData.canvas = c; card.userData.tex = tex;
     scene.add(card); recCards.push(card);
   }
   function drawRecCard(card, rank, item) {
     const g = card.userData.canvas.getContext("2d");
     g.clearRect(0, 0, 512, 300);
-    g.fillStyle = "rgba(10,15,32,0.92)"; roundRectPath(g, 4, 4, 504, 292, 28); g.fill();
+    g.fillStyle = "rgb(10,15,32)"; roundRectPath(g, 4, 4, 504, 292, 28); g.fill();
     g.strokeStyle = "rgba(255,255,255,0.28)"; g.lineWidth = 3; roundRectPath(g, 4, 4, 504, 292, 28); g.stroke();
     // Round 10: the score lives on the RANK line (top-right), never
     // below the title — the old bottom "score 0.949" line was read as a
@@ -1705,7 +1727,13 @@ export function createStoryScene(container, callbacks = {}) {
       stripe.position.set(8.35, laneYAt(8.35, tier) + 0.01, laneZAt(8.35, tier));
       scene.add(stripe);
     }
-    const beltStripe = bx(0.3, 0.02, 1.9, finishMat);
+    // Round 19: the belt stripe is 1.5 wide in z (was 1.9). Probe19b:
+    // its near tip (z +0.95) was permanently hidden behind the belt's
+    // front edge rail (z +1.03, y 0.45-0.55) and only the middle ~1.0
+    // of the 1.9 width read — the "middle belt shows blue diagonal
+    // stripes" evaluation #19 saw. At 1.5 the tips (±0.75) clear the
+    // rails on both sides.
+    const beltStripe = bx(0.3, 0.02, 1.5, finishMat);
     beltStripe.position.set(8.35, 0.46, 0);
     scene.add(beltStripe);
     // Round 16: TERMINUS — the merge deck slab is GONE, and the gate
@@ -1925,10 +1953,21 @@ export function createStoryScene(container, callbacks = {}) {
     // Open discard chute: sloped trough from the platform front edge down to
     // the drop bin, so the fall is seen, not implied. NO side rails — the
     // old steel rails made it read as a closed pink tube/column. The floor
-    // is WIDE (1.0) and BRIGHT (emissive 0.9) so the open trough and the
-    // gold discs sliding on it read from the chapter camera.
+    // is BRIGHT (emissive 0.9) so the open trough and the gold discs
+    // sliding on it read from the chapter camera. Round 19: the floor is
+    // NARROW (0.55, was 1.0) — the wide floor was a pink wall standing
+    // in front of the mid belt: probe19f proved it blocks the belt at
+    // x 7 and x 8 from the Ranking chapter camera (its top end, y 1.24,
+    // sits above the belt's sightline, and no camera height clears it —
+    // the sightline would need y ~10). At 0.55 the floor spans x
+    // 6.90-7.50, so the sightlines to the belt at x 7 (passing x 6.83)
+    // and x 8 (passing x 7.73) clear it, while the 0.6-diameter discs
+    // still fit on it (0.025 overhang per side). The belt at x 7.5
+    // stays behind the chute's centreline + the thin spring post — its
+    // far edge is visible there, and a narrow chute crossing the belt
+    // is honest factory machinery, not a wall.
     const chuteGroup = new THREE.Group(); chuteGroup.position.set(0, 0.05, 1.5); chuteGroup.rotation.x = 1.14; m.group.add(chuteGroup);
-    const chuteFloor = bx(1.0, 0.06, 2.1, std(0xf472b6, { em: 0xf472b6, emi: 0.9 })); chuteGroup.add(chuteFloor);
+    const chuteFloor = bx(0.55, 0.06, 2.1, std(0xf472b6, { em: 0xf472b6, emi: 0.9 })); chuteGroup.add(chuteFloor);
     // A disc staged on the chute at rest: the drop mechanism is visible even
     // between drops — the chute is never empty. (Hidden while a real fall
     // slides past it, so the two never overlap.) GOLD, not pink: a pink disc
@@ -2226,8 +2265,12 @@ export function createStoryScene(container, callbacks = {}) {
     // edge −0.141) and from the 3/4 Dive; the top beams widen to
     // match (3.2, was 2.5). The posts stand just past the belt end
     // (13.6) on the floor — a dock gantry frame, not a pedestal.
+    // Round 19: the posts are collected so the whole frame can hide at
+    // the Recommendations chapter (probe19d: the back posts peek 22-24px
+    // above rec card #3).
+    const gantryPosts = [];
     for (const [px, pz] of [[-1.5, -1.15], [1.5, -1.15], [-1.5, 1.15], [1.5, 1.15]]) {
-      const post = bx(0.12, 4.0, 0.12, darkMat); post.position.set(px, 1.0, pz); m.group.add(post);
+      const post = bx(0.12, 4.0, 0.12, darkMat); post.position.set(px, 1.0, pz); m.group.add(post); gantryPosts.push(post);
     }
     // Open frame top: two cross-beams + a thin spine, NOT a solid slab —
     // the old 2.4-deep slab read as a flat lid over the crate. The stamp
@@ -2323,7 +2366,8 @@ export function createStoryScene(container, callbacks = {}) {
     const stampPiston = cy(0.06, 0.06, 1.0, steelMat, 10); stampPiston.position.set(0, 2.0, 0); m.group.add(stampPiston);
     const stampHead = bx(0.6, 0.16, 0.6, accent); stampHead.position.set(0, 2.4, 0); m.group.add(stampHead);
     // Return pipe stub up to the feedback loop.
-    m.group.add(tubeBetween(new THREE.Vector3(0, 0.6, -0.5), new THREE.Vector3(0, 3.0, -2.2), 0.12, std(0x34d399, { em: 0x34d399, emi: 0.4 })));
+    const returnPipe = tubeBetween(new THREE.Vector3(0, 0.6, -0.5), new THREE.Vector3(0, 3.0, -2.2), 0.12, std(0x34d399, { em: 0x34d399, emi: 0.4 }));
+    m.group.add(returnPipe);
     // Looping demo discs on the dispatch chute + return token on the pipe stub.
     // Big and gold: the chute flow must be seen, not implied. THREE discs
     // staggered 1 s apart on the 3 s cycle: at any moment at least one is
@@ -2369,6 +2413,21 @@ export function createStoryScene(container, callbacks = {}) {
         returnToken.material.opacity = ph < 0.8 ? 1 : 1 - (ph - 0.8) / 0.2;
         returnToken.visible = ph > 0.05;
       }
+      // Round 19: the Serving gantry frame + return pipe hide at the
+      // Recommendations chapter (cf >= 6.5). Probe19d: the return pipe's
+      // top (world y 3.0) projects 39px ABOVE rec card #3, and the back
+      // gantry posts (22-24px) and back beam (13px) peek above it too,
+      // while the front posts/beam sit inside the card rects (hidden by
+      // the now-opaque cards). The whole frame hides — the piston/head
+      // stay (they project inside card #3, occluded by the opaque card)
+      // and the crate stays (below the cards). Same precedent as the
+      // Ranking gauge (round 17) and the floor rings (round 18).
+      const showGantry = chapterFloat() < 6.5;
+      m.gantryVisible = showGantry; // round 19: harness asserts the hide
+      returnPipe.visible = showGantry;
+      returnToken.visible = returnToken.visible && showGantry;
+      gantryPosts.forEach((p) => { p.visible = showGantry; });
+      topBeamBack.visible = showGantry; topBeamFront.visible = showGantry; topSpine.visible = showGantry;
       // Stamp: rest 2.4, press 1.38 — a 1.02-unit stroke ending ON the top
       // disc (tops at 1.30). The real stamp event presses fast (0.6 s); the
       // demo beat is a 1.5 s cosine whenever the crate holds discs or
@@ -2408,6 +2467,10 @@ export function createStoryScene(container, callbacks = {}) {
     };
     m.debugState = () => ({
       stampY: stampHead.position.y, fill: serving.fill, state: serving.state,
+      // Round 19: the gantry frame + return pipe hide at the
+      // Recommendations chapter (cf >= 6.5) so nothing peeks above the
+      // rec cards.
+      gantryVisible: m.gantryVisible ?? true, returnPipeVisible: returnPipe.visible,
       chuteDiscVisible: chuteDiscs.some((d) => d.visible && d.material.opacity > 0.5),
       chuteDiscsOnChute: chuteDiscs.filter((d) => d.visible && d.material.opacity > 0.5).length,
       chuteDiscsOpaque: chuteDiscs.filter((d) => d.visible && d.material.opacity >= 0.99).length,
@@ -2547,7 +2610,7 @@ export function createStoryScene(container, callbacks = {}) {
     { pos: [-12.0, 4.5, 7.5], tgt: [-13.5, 3.6, 0] }, // Ingestion
     { pos: [-6.2, 5.0, 8.0], tgt: [-7.2, 4.0, 0] }, // Feature Store (tags in frame)
     { pos: [-1.4, 5.0, 8.0], tgt: [-2.4, 4.0, 0] }, // Candidate Generation
-    { pos: [6.2, 4.0, 7.5], tgt: [3.3, 3.6, 0] }, // Ranking (lead tab 156px)
+    { pos: [6.2, 4.0, 7.0], tgt: [3.3, 3.6, 0] }, // Ranking (lead tab 165px, probe19c; was z 7.5 / 155px)
     { pos: [7.2, 4.5, 7.0], tgt: [7.2, 4.0, 0] }, // Re-ranking
     { pos: [11.4, 4.0, 7.0], tgt: [11.7, 4.0, 0] }, // Serving (crate)
   ];
@@ -2715,7 +2778,7 @@ export function createStoryScene(container, callbacks = {}) {
     // still moving, which is when their titles and scores were read as
     // overlapping.
     const cardK = tracing ? 0 : Math.max(0, Math.min(1, (cf - 6.85) / 0.15));
-    recCards.forEach((card, i) => { card.material.opacity = cardK; card.position.y = 2.3 + Math.sin(t * 0.9 + i * 1.4) * 0.08; });
+    recCards.forEach((card, i) => { card.material.opacity = cardK; card.position.y = 2.6 + Math.sin(t * 0.9 + i * 1.4) * 0.08; });
     // The feedback-loop label only reads from the overview.
     loopLabel.material.opacity += ((cf < 0.7 ? 0.85 : 0) - loopLabel.material.opacity) * (1 - Math.pow(0.001, dt));
 
@@ -2980,6 +3043,25 @@ export function createStoryScene(container, callbacks = {}) {
             camera.position.copy(camPos);
             camera.lookAt(camTgt);
           }
+          // Round 19: SNAP the camera to the dwell camera when a dwell
+          // starts (mirror of the travel-start snap above). The dwell
+          // camera lerps from the wide travel camera (~0.5 s to settle),
+          // so the first ~0.5 s of every 2.5 s dwell was shot mid-lerp —
+          // probe19c: the lead tab measured 120px at t=11.6 (0.1 s into
+          // the Ranking dwell) against 155px settled, and evaluation
+          // #19's live capture (~115px) matches the mid-lerp frame, not
+          // the harness's midpoint sample. Snapping at the dwell start
+          // makes the dwell close from its first frame; animate()'s
+          // lerp then holds it there. (At the trace's first step the
+          // dwell is Ingestion and prevDwellIdx is -1, so the snap also
+          // fires at trace start — the first dwell starts close too.)
+          if (prevDwellIdx < 0 && traceDwellIdx >= 0) {
+            const dc = DWELL_CAMS[traceDwellIdx];
+            camPos.set(dc.pos[0], dc.pos[1], dc.pos[2]);
+            camTgt.set(dc.tgt[0], dc.tgt[1], dc.tgt[2]);
+            camera.position.copy(camPos);
+            camera.lookAt(camTgt);
+          }
           prevDwellIdx = traceDwellIdx;
           const pos = batchPosAt(k);
           traceLead.copy(pos);
@@ -3100,7 +3182,7 @@ export function createStoryScene(container, callbacks = {}) {
                 b.tab.scale.setScalar(inDwell ? 1.5 : 1);
               } else {
                 b.tabAnim = 1; b.flash.material.opacity = 0;
-                b.tab.material.opacity = inDwell ? 0.4 : 1;
+                b.tab.material.opacity = inDwell ? 0.25 : 1;
               }
             }
             if (k > 0.94) {
