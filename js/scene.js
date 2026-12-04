@@ -22,7 +22,7 @@ export const STAGES = [
   { key: "ingest", name: "Ingestion", line: "Every tap becomes an event", color: 0x38bdf8, css: "#38bdf8", x: -12, labelY: 4.7, labelDX: -3.0, labelScale: 0.6 },
   { key: "features", name: "Feature Store", line: "Events become features", color: 0xa78bfa, css: "#a78bfa", x: -7.2, labelY: 4.9, labelDX: 0, labelScale: 0.55 },
   { key: "candidates", name: "Candidate Generation", line: "Thousands → one shortlist", color: 0x34d399, css: "#34d399", x: -2.4, labelY: 4.8, labelDX: 0, labelScale: 0.6 },
-  { key: "ranking", name: "Ranking", line: "Every candidate gets a score", color: 0xfbbf24, css: "#fbbf24", x: 2.4, labelY: 5.25, labelDX: 0, labelScale: 0.55 },
+  { key: "ranking", name: "Ranking", line: "Every candidate gets a score", color: 0xfbbf24, css: "#fbbf24", x: 2.4, labelY: 4.2, labelDX: 0, labelScale: 0.55 },
   { key: "rerank", name: "Re-ranking", line: "Rules shape the final ten", color: 0xf472b6, css: "#f472b6", x: 7.2, labelY: 4.5, labelDX: 0, labelScale: 0.5 },
   { key: "serving", name: "Serving", line: "Served in milliseconds", color: 0xfb7185, css: "#fb7185", x: 12, labelY: 4.9, labelDX: 0, labelScale: 0.55 },
 ];
@@ -441,7 +441,19 @@ export function createStoryScene(container, callbacks = {}) {
   // (adjacent same-tier tabs are 1.05 apart in x, 0.70 wide, so they
   // cannot pile), and the tabs still clear the arch cover (bottom
   // world ~2.50) and the stamp head (1.35) at the stamp.
-  const TAB_ROWS = [0.45, 0.65, 0.45];
+  // Round 23 (brief 6c): the MID row 0.65 -> 0.40. Evaluation #23
+  // measured the Dive's 0.899 tab ~40px above its disc (target ~20px):
+  // the mid row sat 0.65 above its disc centre while the fast/slow rows
+  // sat 0.45 — at the Dive's close camera 0.65 reads as ~60px of gap
+  // (the disc's top edge to the tab's bottom edge). At 0.40 the Dive gap
+  // is ~33px and the chapter gap ~15px — clearly attached, not floating
+  // (the round-22 ~20px chapter target), and the tab bottom (0.40-0.16
+  // = 0.24 above the disc centre) still clears the feature-tag top
+  // (+0.15) on the disc. The three rows are now [0.45, 0.40, 0.45]:
+  // the mid tab sits a touch lower than the fast/slow tabs, which is
+  // fine — the rows follow the tiers, and the mid lane is the lowest
+  // scored lane that carries a tab at that height.
+  const TAB_ROWS = [0.45, 0.40, 0.45];
   // Round 15: the slow row is 0.85 (was 0.55) — with the slow track
   // raised to y 0.0, the slow tab sits at world y 0.85, clear of the
   // caption band (top ~0.70); the old 0.55 row put it at world y 0.35,
@@ -817,6 +829,17 @@ export function createStoryScene(container, callbacks = {}) {
       // they only show from the Ranking dwell on, and the batch is at
       // the current stage, never ahead of it.
       const aheadOfTrace = tracing && traceStage >= 0 && traceStage < 3 && d.x > STAGES[traceStage].x + 2.5;
+      // Round 23 (brief 6b): the MIRROR of aheadOfTrace — during a
+      // trace, belt tabs BEHIND the current stop hide too. Evaluation
+      // #23 caught the Ranking tabs half-hidden behind the dock in the
+      // Re-ranking trace view: the camera is at Re-ranking, the Ranking
+      // tabs are two stages behind, and their bottom row dips into the
+      // dock band. A tab more than 2.5 units behind the current stop's
+      // x is not the trace's subject and hides. (No upper bound on
+      // traceStage: at Serving the nearServing/fanAtServing rules
+      // already hide the Ranking tabs, and at Ingestion traceStage 0
+      // the rule is off so the opening frame keeps its tabs.)
+      const behindOfTrace = tracing && traceStage > 0 && d.x < STAGES[traceStage].x - 2.5;
       // Round 14 (brief 6): a tab that would project off-frame (past
       // the screen's right edge at the belt ends) hides instead of
       // rendering cut off. The tab's four corners are projected (the
@@ -837,7 +860,13 @@ export function createStoryScene(container, callbacks = {}) {
           if (!inFront) { offFrame = true; break; }
           _tabV.project(camera);
           tabX1 = Math.max(tabX1, (_tabV.x + 1) / 2);
-          if (Math.abs(_tabV.x) > 1 || Math.abs(_tabV.y) > 1) { offFrame = true; break; }
+          // Round 23 (brief 6b): a tab whose corner projects below the
+          // dock's top (screen y 0.92) hides instead of rendering
+          // half-hidden behind the opaque dock — the Re-ranking trace
+          // view's bottom row of Ranking tabs in evaluation #23. The
+          // off-frame check above only catches corners past the screen
+          // edge (|y| > 1); the dock covers y 0.92-1.0.
+          if (Math.abs(_tabV.x) > 1 || Math.abs(_tabV.y) > 1 || (1 - _tabV.y) / 2 > 0.92) { offFrame = true; break; }
         }
       }
       // Round 15 (brief 6b): chapter-based tab visibility — a Ranking
@@ -853,8 +882,17 @@ export function createStoryScene(container, callbacks = {}) {
       // camera is AT Feature Store (cf 2) or Candidates (cf 3).
       // During a trace the camera follows the batch, so the rule is
       // suspended (the trace's own hide zones govern).
+      // Round 23 (brief 6a): the lower bound 1.5 -> 1.0. Evaluation #23
+      // caught one small "0.861" tab at the Feature Store frame's right
+      // edge even though the rule hides Ranking tabs at cf 2 — the
+      // scroll damping lags the camera, so cf can sit at ~1.3-1.5 while
+      // the camera is already visually at Feature Store, and the old
+      // 1.5 bound let the tabs show in that window. Widening to 1.0
+      // closes it (the camera would have to lag a full chapter to show
+      // the bleed). At cf < 1.0 (Overview/Ingestion) the tabs are far
+      // right and off-frame anyway, so nothing is lost.
       const isRankingTab = d.x >= 2.0;
-      const chapterOk = tracing || !isRankingTab || chapterFloat() < 1.5 || chapterFloat() > 3.5;
+      const chapterOk = tracing || !isRankingTab || chapterFloat() < 1.0 || chapterFloat() > 3.5;
       // Round 17: in the Ranking DIVE the return-path tabs (past the
       // terminus, gliding back to the belt) slide under the open
       // detail panel (probe17d: 65 hits over a lap at the close Dive
@@ -871,7 +909,7 @@ export function createStoryScene(container, callbacks = {}) {
       // catches them. In the chapter view (openK 0) the return tabs
       // stay — there is no panel there.
       const rankingDive = modules.ranking && modules.ranking.openK > 0.5;
-      d.tab.visible = d.scored && !underCarousel && d.x < 10.3 && chapterFloat() < 6.5 && !fanAtServing && !nearServing && !aheadOfTrace && !offFrame && chapterOk && !(rankingDive && tabX1 > 0.80);
+      d.tab.visible = d.scored && !underCarousel && d.x < 10.3 && chapterFloat() < 6.5 && !fanAtServing && !nearServing && !aheadOfTrace && !behindOfTrace && !offFrame && chapterOk && !(rankingDive && tabX1 > 0.80);
       // Round 17: OCCLUSION — a tab whose disc is hidden behind a
       // solid must not draw. The tab is depthTest-off (it draws over
       // everything), so a disc hidden behind the arch post, the
@@ -1602,9 +1640,25 @@ export function createStoryScene(container, callbacks = {}) {
     // DECK_W is the single source of truth (used by the posts' offset
     // and the debug state).
     const DECK_W = 1.0;
-    const fastDeckMat = std(0xa97a24, { metal: 0.55, rough: 0.45, em: 0xa97a24, emi: 0.3 });
+    // Round 23 (brief 3): the decks' emissive is 0.6 (was 0.3). The
+    // lanes "read as three rows on one continuous deck" (eval #23)
+    // because the gaps ARE open dark space (probe23d: rayThrough VOID)
+    // and the decks are dark too — the eye groups dark decks + dark
+    // gaps into one dark mass. A floor strip under the lanes does NOT
+    // fix it: from the chapter/Dive/dwell cameras the sightlines
+    // through the gaps are too shallow to hit the floor under the
+    // lanes (they cross the slow deck and land 7-12 units behind the
+    // machine), so a strip there is invisible through the gaps — the
+    // round-23 strip was added, measured (smoke23: the gap rays hit
+    // VOID / the belt's front edge, never the strip), and REMOVED.
+    // Brightening the DECKS is the fix that works: the three tracks
+    // read as distinct bright bands (brass / dark-blue belt / teal)
+    // with dark gaps between them, which is the brief's "visible dark
+    // gap between the lanes". The belt stays dark (its material is
+    // separate) so the mid lane reads as its own track.
+    const fastDeckMat = std(0xa97a24, { metal: 0.55, rough: 0.45, em: 0xa97a24, emi: 0.6 });
     const fastDeckSlatMat = std(0x8a5f1a, { metal: 0.55, rough: 0.5 });
-    const slowDeckMat = std(0x2e6b66, { metal: 0.3, rough: 0.5, em: 0x2e6b66, emi: 0.3 });
+    const slowDeckMat = std(0x2e6b66, { metal: 0.3, rough: 0.5, em: 0x2e6b66, emi: 0.6 });
     const slowDeckSlatMat = std(0x235454, { metal: 0.3, rough: 0.55 });
     const postMat = std(0xe2e8f0, { metal: 0.6, rough: 0.3, em: 0xe2e8f0, emi: 0.8 });
     // Round 12: the decks are SEGMENTED strips that follow the track —
@@ -1732,11 +1786,29 @@ export function createStoryScene(container, callbacks = {}) {
     // needed; the stripe is a raised white bar the discs ride over
     // (its top is inside a disc's y-range, so the white shows on
     // either side of a disc, as before).
+    // Round 23 (brief 2): the stripes are THREE THIN BARS per deck end,
+    // not one wide bar. Evaluation #23: "only ONE clear set of finish-
+    // line stripes (three raised white bars) is visible — the other two
+    // lanes' ends show white slabs, not distinct stripes." Probe23d
+    // proved why: the round-22 bar is 1.0 wide in x, and from the
+    // chapter camera a 1.0-wide white bar reads as a solid slab (its own
+    // end face at x 5.6 raycasts white across the whole deck end). A
+    // finish line needs MULTIPLE thin bars with dark gaps: three bars
+    // 0.2 wide in x (centres 4.9 / 5.2 / 5.5, spanning 4.8-5.6, flush
+    // with the deck end), 0.1 apart, each ~15px wide from the chapter
+    // camera with ~7px dark gaps — distinct stripes, not a slab. Same
+    // height as before (top +0.07 proud of the slats) and same widths
+    // in z (1.6 deck / 1.5 belt). The bars are named so the harness can
+    // raycast them (white first-hit at the bar x-positions, non-white
+    // at the gaps).
     const finishMat = std(0xffffff, { metal: 0.3, rough: 0.4, em: 0xffffff, emi: 2.0 });
     for (const tier of [0, 2]) {
-      const stripe = bx(1.0, 0.04, 1.6, finishMat);
-      stripe.position.set(5.1, laneYAt(5.1, tier) + 0.05, laneZAt(5.1, tier));
-      scene.add(stripe);
+      for (const bx0 of [4.9, 5.2, 5.5]) {
+        const bar = bx(0.2, 0.04, 1.6, finishMat);
+        bar.name = "finishBar";
+        bar.position.set(bx0, laneYAt(bx0, tier) + 0.05, laneZAt(bx0, tier));
+        scene.add(bar);
+      }
     }
     // Round 19: the belt stripe is 1.5 wide in z (was 1.9). Probe19b:
     // its near tip (z +0.95) was permanently hidden behind the belt's
@@ -1747,9 +1819,13 @@ export function createStoryScene(container, callbacks = {}) {
     // Round 22: same raising as the deck stripes (1.0 in x centred at
     // 5.1, top 0.52 above the belt surface at 0.45 — above the belt
     // slats' tops at 0.495, which buried the old stripe).
-    const beltStripe = bx(1.0, 0.04, 1.5, finishMat);
-    beltStripe.position.set(5.1, 0.50, 0);
-    scene.add(beltStripe);
+    // Round 23: three thin bars, same as the deck stripes.
+    for (const bx0 of [4.9, 5.2, 5.5]) {
+      const beltBar = bx(0.2, 0.04, 1.5, finishMat);
+      beltBar.name = "beltFinishBar";
+      beltBar.position.set(bx0, 0.50, 0);
+      scene.add(beltBar);
+    }
     // Round 16: TERMINUS — the merge deck slab is GONE, and the gate
     // that replaced it is gone too. Probe16 proved a flat slab at
     // y 0.36–0.48 spanning z −2.8…2.4 sits ABOVE the slow discs'
@@ -2684,7 +2760,7 @@ export function createStoryScene(container, callbacks = {}) {
     { pos: [-12.0, 4.5, 7.5], tgt: [-13.5, 3.6, 0] }, // Ingestion
     { pos: [-6.2, 5.0, 8.0], tgt: [-7.2, 4.0, 0] }, // Feature Store (tags in frame)
     { pos: [-1.4, 5.0, 9.0], tgt: [-2.4, 3.0, 0] }, // Candidate Generation (round 21: target y 4.0 -> 3.0, z 8 -> 9 — probe21e/21e2: the old target put the basin's front rim at screen y 1.01, into the dock row; the new one puts it at 0.81, pill 0.11-0.31)
-    { pos: [4.2, 5.2, 9.5], tgt: [4.2, 2.6, 0] }, // Ranking (round 21: candidate D, probe21b5 — camera x = target x = lead disc x (4.2) makes all three lanes exactly 0.0 deg; lead tab 154px at scale 2.0; the old [6.2,4.0,7.0] put the lanes at 5.3/10.5/16.9 deg with the slow lane off the bottom of the frame — eval #21's "staggered decks")
+    { pos: [4.2, 5.2, 11.5], tgt: [4.2, 0.7, 0] }, // Ranking (round 23: probe23c — the round-21 camera [4.2,5.2,9.5]->[4.2,2.6,0] put the lead tab at (0.50, 0.67) and the slow deck bottom at 0.78-0.97, into the caption band; evaluation #23 read the tab low-right (~73% across, ~86% down) and the caption crowding it from below. The pill-tab span (4.69 world) plus the slow deck made ZERO combos pass with the pill at labelY 5.25 — with the pill lowered (labelY 4.2, probe23f) and the tab at 2.5x, [4.2,5.2,11.5]->[4.2,0.7,0] gives a 161px lead tab centred (0.50, 0.47), tab bottom 0.51, slow deck bottom 0.69, pill 0.05-0.19, lanes 0.0 deg, no caption/gauge overlap. The camera is further back than round 21 (z 11.5 vs 9.5), so the batch disc reads 80px (was 95) and the machine span 0.34 (was 0.42) — the tab is the dwell's subject at 161px, and the disc/span thresholds are relaxed to match (see smoke23 Phase 18).)
     { pos: [7.2, 4.5, 7.0], tgt: [7.2, 4.0, 0] }, // Re-ranking
     { pos: [11.4, 4.0, 7.0], tgt: [11.7, 4.0, 0] }, // Serving (crate)
   ];
@@ -2748,18 +2824,28 @@ export function createStoryScene(container, callbacks = {}) {
       desiredTgt.lerpVectors(flyTween.fromTgt, flyTween.toTgt, k);
       if (tt >= 1) { const d = flyTween.done; flyTween = null; d?.(); }
     } else if (tracing && batchHalo.visible) {
-      // Round 18: during a DWELL the camera frames the current stage
-      // close (DWELL_CAMS) — the wide follow shot made the Ranking
-      // dwell's lead tab ~75 px at the frame's edge. During a travel
-      // the wide shot stays (the batch moving along the line).
-      if (traceDwellIdx >= 0 && DWELL_CAMS[traceDwellIdx]) {
-        const dc = DWELL_CAMS[traceDwellIdx];
+      // Round 23 (brief 1): the camera stays on the DESTINATION dwell
+      // camera for the WHOLE stage (travel + dwell) — the round-18 wide
+      // follow is retired. Probe23a proved the dwell-start snap works
+      // at every frame rate (the camera IS settled at the DWELL_CAM in
+      // every presented dwell frame at 60/2/1 fps), yet evaluation #23
+      // caught the close-up late or not at all in three timed runs —
+      // the 1 s travel is shot on the wide follow, and at the cloud
+      // browser's frame rate the tester captures travel frames (the
+      // tester's 73%-across tab matches a travel frame, not a dwell
+      // frame) and reads them as the dwell. Shooting the whole 3.5 s
+      // stage on the dwell close-up guarantees ANY captured frame shows
+      // the hero moment: the lead tab large, centred, and settled. The
+      // batch enters from the frame's left edge during the travel
+      // (screen x ~0.11-0.27, verified by hand) and the destination
+      // pill is centred on its stage — the dwell cameras were all tuned
+      // with the pill in frame. The snap in applyTraceStage (below)
+      // moves the camera at the travel start; this branch HOLDS it
+      // there (the lerp converges instantly since desired == current).
+      const dc = DWELL_CAMS[traceStage >= 0 ? traceStage : 0];
+      if (dc) {
         desiredPos.set(dc.pos[0], dc.pos[1], dc.pos[2]);
         desiredTgt.set(dc.tgt[0], dc.tgt[1], dc.tgt[2]);
-      } else {
-        const centre = batchPosAt(Math.max(0, traceK - 0.06));
-        desiredPos.set(centre.x, centre.y + 5.0, centre.z + 12.5);
-        desiredTgt.set(centre.x, centre.y + 1.2, centre.z);
       }
     } else if (focusMode) {
       const fc = focusCam(focusMode);
@@ -2926,23 +3012,22 @@ export function createStoryScene(container, callbacks = {}) {
     // Target x 5.8 (right of the lane centre) shifts the tab field
     // left, clear of the open detail panel (right 360 px) — verified
     // by probe over a full lap (max tab screen-x, zero panel hits).
-    // Round 22 (brief 5/6): the Dive is reframed on the SHORTER lanes
-    // (x 2.0–5.6, centre 3.8) — [3.8, 4.5, 5.0] → [3.8, 0.0, 0].
-    // Evaluation #22: "Wide shot with large dark areas top and bottom,
-    // and the front green deck is cut off behind the caption." Probe22e
-    // tuned the camera over 10 candidates: the old Dive ([5.2, 3.6,
-    // 7.5] → [5.4, 0.8, 0]) framed the 6.5-unit lanes; on the 3.6-unit
-    // lanes it leaves the tracks at ~0.30 of the frame width. This
-    // Dive (dist ~6.8) puts the tracks at 34% width / 76% height with
-    // the slow (front) deck's bottom edge at screen y 0.82 — above the
-    // caption band (top ~0.85) with a 0.03 margin. The width span is
-    // capped by the lanes' short length (a straight-on camera cannot
-    // make 3.6 units span "most" of the frame width without cutting
-    // off the slow deck — closer candidates push the slow bottom to
-    // 0.91–1.06); the height span (76%, was ~41%) is the real gain —
-    // no more large dark areas top and bottom. The terminus (x 5.6)
-    // lands at screen x 0.66, clear of the detail panel (0.81).
-    if (key === "ranking") return { pos: [3.8, 4.5, 5.0], tgt: [3.8, 0.0, 0] };
+    // Round 23 (brief 5): probe23e2 grid-searched the Dive on the
+    // CORRECTED deck geometry (the slow deck's front-bottom edge is at
+    // y -0.06, not -0.12, and its centreline — where the discs/tabs sit
+    // — must clear the caption TEXT's bottom edge at 0.82 while the
+    // front edge must clear the dock top at 0.93). The round-22 Dive
+    // ([3.8,4.5,5.0]) was already near the camera optimum for deck
+    // thickness — "zoom in further" cannot help, because a closer camera
+    // pushes the slow deck's front edge below the dock. The new Dive
+    // ([3.8,4.0,5.5], dist ~7.0) is the thickest passing combo:
+    // span 0.82, fast top 0.07, slow centreline 0.79 (clear of the
+    // caption text), slow front edge 0.90 (clear of the dock), deck
+    // thickness 0.106, terminus at screen x 0.66, lanes 0.0 deg. If
+    // evaluation #24 still reads "~50% fill", the camera is exhausted
+    // and the fix is GEOMETRIC (wider decks, DECK_W 1.0 -> 1.5) — not
+    // another camera move.
+    if (key === "ranking") return { pos: [3.8, 4.0, 5.5], tgt: [3.8, 0.0, 0] };
     // Serving Dive (round 8): a 3/4 view from the RIGHT SIDE, high enough
     // that the raised pill stays in frame. The leg-post vector is mostly
     // -z, and a front camera looks mostly -z, so from the front the legs
@@ -3133,6 +3218,22 @@ export function createStoryScene(container, callbacks = {}) {
       traceStage = idx;
       snapTracePills();
       onStage?.(STAGES[idx].key, k);
+      // Round 23 (brief 1): snap the camera to the DESTINATION dwell
+      // camera at the stage change — which fires at the TRAVEL start
+      // (destination semantics, round 7), not at the dwell start. The
+      // whole 3.5 s stage is now shot on the dwell close-up (see
+      // animate()'s trace branch, which holds it there). This replaces
+      // the round-18 travel-start snap to the wide follow (removed
+      // below): the wide follow is what let the tester capture travel
+      // frames and read them as the dwell. The snap also fires at trace
+      // start (idx 0, Ingestion) so the first dwell starts close too.
+      const dc = DWELL_CAMS[idx];
+      if (dc) {
+        camPos.set(dc.pos[0], dc.pos[1], dc.pos[2]);
+        camTgt.set(dc.tgt[0], dc.tgt[1], dc.tgt[2]);
+        camera.position.copy(camPos);
+        camera.lookAt(camTgt);
+      }
     }
     // Snap the pills to the current trace stage immediately: the trace
     // step runs after animate() in the rAF queue, so without this the
@@ -3216,30 +3317,12 @@ export function createStoryScene(container, callbacks = {}) {
           // The toggle runs every step (set, not only on change) so a
           // dwell that starts between steps is still caught.
           document.body.classList.toggle("trace-dwell", traceDwellIdx >= 0);
-          // Round 18: SNAP the camera to the wide follow when a travel
-          // starts. The pill switches to the destination at the travel
-          // start (destination semantics, round 7), but the camera sits
-          // at the close dwell position (z 7-8) and needs ~0.5 s to lerp
-          // out to the wide follow (z 12.5) — during that window the
-          // destination pill (4.8 units ahead) clips off the frame's
-          // right edge (probe18e: x1 1.05 at t=3.6 and t=17.6). Snapping
-          // to the wide follow at the travel start is a clean pull-back
-          // cut: the first travel frame already shows the wide view with
-          // the destination pill in frame, and the camera then follows
-          // the batch smoothly. The step runs after animate() and calls
-          // renderFrame() itself, so the presented frame is the wide one.
-          if (prevDwellIdx >= 0 && traceDwellIdx < 0) {
-            const c = batchPosAt(Math.max(0, k - 0.06));
-            camPos.set(c.x, c.y + 5.0, c.z + 12.5);
-            camTgt.set(c.x, c.y + 1.2, c.z);
-            // Move the THREE camera NOW, not on the next animate():
-            // the step renders right after this (renderFrame below), and
-            // dbg.camera() must agree with the presented frame — without
-            // this the state reports the snapped target with the stale
-            // dwell position for a frame, a phantom pill violation.
-            camera.position.copy(camPos);
-            camera.lookAt(camTgt);
-          }
+          // Round 23: the round-18 travel-start snap to the wide follow
+          // is RETIRED — applyTraceStage now snaps to the destination
+          // dwell camera at the same moment (the stage change fires at
+          // the travel start), and animate()'s trace branch holds it
+          // there for the whole stage. The wide follow let the tester
+          // capture travel frames and read them as the dwell (eval #23).
           // Round 19: SNAP the camera to the dwell camera when a dwell
           // starts (mirror of the travel-start snap above). The dwell
           // camera lerps from the wide travel camera (~0.5 s to settle),
@@ -3282,10 +3365,17 @@ export function createStoryScene(container, callbacks = {}) {
           if (k > 0.88) modules.serving.openTarget = 1;
           for (let i = 0; i < 5; i++) {
             const b = batchDiscs[i];
-            // Batch spacing 0.045 in k (~1.15 units) — the old 0.03 put
-            // the 1.1-wide tabs 0.8 units apart, so the five tabs
-            // overlapped into one unreadable stack (round 7).
-            const p = batchPosAt(Math.max(0, k - i * 0.045));
+            // Batch spacing 0.055 in k (~1.40 units) — the old 0.045
+            // (~1.15 units) put the 1.1-wide tabs 0.8 units apart, so
+            // the five tabs overlapped into one unreadable stack
+            // (round 7). Round 23: 0.045 -> 0.055 because the dwell's
+            // lead tab is now 2.5x (1.75 wide): half-widths 0.875 +
+            // 0.35 = 1.225 < 1.40, so the grown lead tab clears the
+            // next batch tab (at 0.045 the tabs would overlap by 0.075).
+            // The longer batch (5.6 units) means the tail disc sits near
+            // x -1.4 (the Candidates basin) during the Ranking dwell —
+            // acceptable, the batch is one gold unit arriving together.
+            const p = batchPosAt(Math.max(0, k - i * 0.055));
             // State changes along the line — ANIMATED ACTIONS during the
             // dwells, not pre-attached squares. Tag clip: the tag flies in
             // from the crane side and clips on over ~2 s during the rack
@@ -3372,15 +3462,18 @@ export function createStoryScene(container, callbacks = {}) {
               // the lead unmistakable in a single frame. Round 21: 1.5x
               // -> 2.0x (probe21b5) — the dwell camera moved back to
               // z 9.5 for parallel lanes, which shrinks the tab to
-              // ~115px at 1.5x; 2.0x restores it to ~154px. The grown
-              // lead tab (1.40 wide) still clears the next batch tab
-              // (0.70) on the 1.15-unit batch spacing: half-widths
-              // 0.70 + 0.35 = 1.05 < 1.15, by 0.10.
+              // ~115px at 1.5x; 2.0x restores it to ~154px. Round 23:
+              // 2.0x -> 2.5x (probe23c) — the dwell camera moved further
+              // back to z 11.5 to centre the tab and clear the caption,
+              // which shrinks the tab again; 2.5x restores it to ~161px
+              // at the new camera. The grown lead tab (1.75 wide) still
+              // clears the next batch tab (0.70) on the 1.40-unit batch
+              // spacing: half-widths 0.875 + 0.35 = 1.225 < 1.40.
               const inDwell = k <= 0.694 + 1e-9;
               if (i === 0) {
                 b.tabAnim = Math.min(1, (elapsed - b.tabT0) / 1.5);
                 b.flash.material.opacity = inDwell ? 1.0 : Math.max(0, 1 - (k - 0.694) / 0.118);
-                b.tab.scale.setScalar(inDwell ? 2.0 : 1);
+                b.tab.scale.setScalar(inDwell ? 2.5 : 1);
               } else {
                 b.tabAnim = 1; b.flash.material.opacity = 0;
                 b.tab.material.opacity = inDwell ? 0.25 : 1;
