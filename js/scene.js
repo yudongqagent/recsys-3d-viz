@@ -122,7 +122,22 @@ const CHAPTERS = [
   // of covering the lanes, and the lanes fill the frame. The round-19
   // height (+0.5) is kept: it lifts the sightline over the Re-ranking
   // discard chute floor.
-  { pos: [3.8, 5.0, 14], tgt: [3.8, 0.7, 0] },
+  // Round 25 (brief 4): raised and closed — [3.8, 5.5, 14]. The
+  // side-elevation view foreshortened the lanes into a stacked edge-on
+  // structure (evaluation #25: the bright-band reading is clear in the
+  // Dive, not the chapter view). Probe25c: at y 5 / z 14 the bands are
+  // fast 13px / mid 23px / slow 35px; at y 7 / z 12 they are fast 25px
+  // / mid 39px / slow 55px with the pill top at 0.12. But probe25h
+  // proves y >= 6.0 is a CLIFF: the sightline to the fast discs passes
+  // through the arch (fast discs blocked 42-55% of the time, was 6-8%
+  // at y <= 5.5), the pill overlaps the arch beam, the lane returns
+  // project 144-163px (over the 140px bar), and the mid belt at x 7-8.5
+  // is blocked by carousel cylinders. [3.8, 5.5, 14] is the best
+  // compromise the grid found: bands fast 15px / mid 25px / slow 37px
+  // (up from 13/23/35), fast discs blocked 6%, returns 129/105px, belt
+  // clear, beam clear of the pill. A thicker fast band from the chapter
+  // camera would need moving the arch, not the camera — recorded.
+  { pos: [3.8, 5.5, 14], tgt: [3.8, 0.7, 0] },
   // Re-ranking: raised target so the bin, the full chute and the plinth
   // sit above the caption band (round 6: the old target y 0.5 put the bin
   // plinth bottom at screen y 0.78, inside the caption text).
@@ -294,10 +309,21 @@ export function createStoryScene(container, callbacks = {}) {
     S.scores.forEach((sc, i) => qs[scoreTier(sc)].push(i));
     S.tercileQueues = qs; S.tercilePtr = [0, 0, 0]; S.dealCount = 0;
   }
+  // Round 25 (brief 3): the deal PAIRS the top tier. The 6-deal cycle
+  // [top, top, mid, bottom, mid, bottom] puts the two highest scores on
+  // ADJACENT discs (1.05 apart) instead of 3 deals apart (3.15). The
+  // fast lane is only 3.6 long, so a 3.15 spacing means the two top
+  // tabs are almost never on the lane together (probe25b: both visible
+  // in 17% of Dive frames); a 1.05 spacing puts the pair on the lane
+  // together for ~2.8 s per lap. The tier proportions stay 1/3 each
+  // and the lane assignment (by scoreTier) is unchanged — only the
+  // presentation order around the loop changes. The mid/bottom pairs
+  // land 2 deals apart (2.10), which also widens their shared window.
+  const DEAL_PATTERN = [0, 0, 1, 2, 1, 2];
   function nextScore() {
     if (!S.tercileQueues) rebuildTerciles();
-    for (let k = 0; k < 3; k++) {
-      const ti = (S.dealCount + k) % 3;
+    const first = DEAL_PATTERN[S.dealCount % DEAL_PATTERN.length];
+    for (const ti of [first, (first + 1) % 3, (first + 2) % 3]) {
       const q = S.tercileQueues[ti];
       if (q.length) {
         const idx = q[S.tercilePtr[ti] % q.length];
@@ -588,6 +614,17 @@ export function createStoryScene(container, callbacks = {}) {
     // printed its real score (x 2.0); unscored discs are honestly
     // tab-less (round 9 — the dim "—" only ever lived for ~0.22 s and
     // read as an empty box).
+    // Round 25 (brief 6): a PENDING BEAD, not a placeholder tab. In the
+    // Ranking Dive ~3.6 unscored discs per frame ride the belt toward
+    // the arch with no tab at all (probe25f2: only 39% of visible discs
+    // carry a tab), and the tester reads them as "discs missing their
+    // scores". The bead is a small dim slate sphere at the tab's height
+    // — clearly not a score, clearly a marker that the score is pending
+    // — shown only while the disc is unscored, in the Ranking approach
+    // zone (x −2 to 2.0), while the camera is at Ranking. It is a
+    // sphere, not a framed plane, so it cannot read as an empty tab.
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), std(0x64748b, { rough: 0.5, metal: 0.2, em: 0x64748b, emi: 0.35 }));
+    bead.position.set(0, i % 2 === 0 ? 0.55 : 1.05, 0); bead.visible = false; g.add(bead);
     const tabTex = dynTex(100, 48, (gg) => { tabFrame(gg); });
     const tab = new THREE.Mesh(new THREE.PlaneGeometry(TAB_W, 0.36), new THREE.MeshBasicMaterial({ map: tabTex.tex, transparent: true, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
     tab.renderOrder = 999;
@@ -600,7 +637,7 @@ export function createStoryScene(container, callbacks = {}) {
     const x = BELT.x0 + (i / 26) * (BELT.x1 - BELT.x0);
     g.position.set(x, 0.5, 0);
     scene.add(g); nodeMeshes.push(m);
-    discs.push({ g, mesh: m, tag, tab, tabTex, x, tagged: false, scored: false, score: 0, hiddenT: 0, loading: false, loadT: 0 });
+    discs.push({ g, mesh: m, tag, tab, tabTex, bead, x, tagged: false, scored: false, score: 0, hiddenT: 0, loading: false, loadT: 0 });
     // Discs spawn spread across the whole belt — ones already past the
     // stamp start scored with their printed score, so every scored disc
     // has a tab from the first frame, not after its first lap.
@@ -619,7 +656,7 @@ export function createStoryScene(container, callbacks = {}) {
   // small to hide a disc — probe17a's 3 residual "blocked" tabs were
   // all neighbour tags. The debug hook excludes the same set.
   const discParts = new Set();
-  for (const d of discs) { discParts.add(d.mesh); discParts.add(d.tag); discParts.add(d.tab); }
+  for (const d of discs) { discParts.add(d.mesh); discParts.add(d.tag); discParts.add(d.tab); discParts.add(d.bead); }
 
   // Score terciles from the real score distribution: the stream re-sorts
   // itself after the arch — the best discs speed ahead in the far lane.
@@ -882,7 +919,15 @@ export function createStoryScene(container, callbacks = {}) {
           // corner dips into the dock band or touches it; every
           // legitimate tab (Ranking dwell lead 0.47-0.69, chapter tabs
           // <= 0.8) sits well above it.
-          if (Math.abs(_tabV.x) > 1 || Math.abs(_tabV.y) > 1 || (1 - _tabV.y) / 2 > 0.88) { offFrame = true; break; }
+          // Round 25 (brief 2): the threshold is 0.90. The dock now
+          // sits at the viewport bottom (bottom: 0, was 14px up), so
+          // its top is at ~0.900 and the strip below it is gone —
+          // evaluation #25 caught a dim 0.955 tab slivering in that
+          // 15px strip, half-hidden behind the dock and clipped by
+          // the viewport bottom edge. 0.90 hides any tab whose corner
+          // dips into the dock band; every legitimate tab sits well
+          // above it.
+          if (Math.abs(_tabV.x) > 1 || Math.abs(_tabV.y) > 1 || (1 - _tabV.y) / 2 > 0.90) { offFrame = true; break; }
         }
       }
       // Round 24 (brief 2): during a trace dwell, a tab whose rect
@@ -955,6 +1000,14 @@ export function createStoryScene(container, callbacks = {}) {
       const rankingDive = modules.ranking && modules.ranking.openK > 0.5;
       const bleedToCrate = !tracing && chapterFloat() >= 4.5 && d.x > 8.5 && d.x < 10.3;
       d.tab.visible = d.scored && !underCarousel && d.x < 10.3 && chapterFloat() < 6.5 && !fanAtServing && !nearServing && !aheadOfTrace && !behindOfTrace && !offFrame && !captionClip && !bleedToCrate && chapterOk && !(rankingDive && tabX1 > 0.80);
+      // Round 25 (brief 6): the pending bead — an unscored disc in the
+      // Ranking approach zone (x −2 to 2.0, riding toward the arch)
+      // shows its bead while the camera is at Ranking (chapter 4, the
+      // Dive, or the Ranking trace dwell). Anywhere else the bead stays
+      // off: ~15 discs are unscored around the loop at any time, and a
+      // bead on every one would be noise. Scored discs never show it.
+      const atRanking = (chapterFloat() >= 3.5 && chapterFloat() < 4.5) || rankingDive || (tracing && traceStage === 3);
+      d.bead.visible = !d.scored && d.x >= -2.0 && d.x < 2.0 && atRanking;
       // Round 17: OCCLUSION — a tab whose disc is hidden behind a
       // solid must not draw. The tab is depthTest-off (it draws over
       // everything), so a disc hidden behind the arch post, the
@@ -1721,8 +1774,19 @@ export function createStoryScene(container, callbacks = {}) {
     // failure mode, where a stripe buried under the slats read as
     // nothing.
     const midDeckMat = std(0xd7dee8, { metal: 0.2, rough: 0.5, em: 0xd7dee8, emi: 0.6 });
-    const midDeckSlatMat = std(0x9fb0c8, { metal: 0.2, rough: 0.55 });
-    const postMat = std(0xe2e8f0, { metal: 0.6, rough: 0.3, em: 0xe2e8f0, emi: 0.8 });
+    // Round 25 (brief 1): the mid slats are DARK (was 0x9fb0c8 light
+    // grey-blue on the pale deck). The light slats read as piano keys
+    // across the whole mid deck ("~10 wide white/grey piano-key bars",
+    // evaluation #25) — the fast/slow slats are dark ties on their
+    // decks, and the mid lane must match that treatment.
+    const midDeckSlatMat = std(0x64748b, { metal: 0.2, rough: 0.55 });
+    // Round 25 (brief 1): the posts are DARK slate (was 0xe2e8f0 near-
+    // white, emissive 0.8). The bright posts at the fast deck's front
+    // edge projected as tall white vertical bars interleaved with the
+    // finish bars (probe25a2: 48-69px wide x 316px tall in the Dive) —
+    // a major contributor to the "5-bar" read. Dark legs still read as
+    // supports; they no longer read as stripes.
+    const postMat = std(0x64748b, { metal: 0.6, rough: 0.35, em: 0x64748b, emi: 0.3 });
     // Round 12: the decks are SEGMENTED strips that follow the track —
     // each segment is a short box rotated to the track's tangent, so the
     // track reads as one continuous diverging line, not a straight bar.
@@ -1761,10 +1825,18 @@ export function createStoryScene(container, callbacks = {}) {
         seg.position.set((xA + xB) / 2, (yA + yB) / 2 - 0.06, (zA + zB) / 2);
         seg.quaternion.setFromRotationMatrix(basis);
         scene.add(seg);
-        const slat = bx(0.12, 0.03, DECK_W - 0.06, slatMat);
-        slat.position.set((xA + xB) / 2, (yA + yB) / 2 + 0.015, (zA + zB) / 2);
-        slat.quaternion.setFromRotationMatrix(basis);
-        scene.add(slat);
+        // Round 25 (brief 1): NO slats in the finish zone (segment
+        // centre x >= 4.5). The slats at 4.55/4.85/5.15/5.45 interleave
+        // with the three finish bars in screen space and read as extra
+        // stripes — probe25a2: the deck end reads as a 5-bar / piano-
+        // key strip. The deck surface continues to 5.6; only the slat
+        // pattern stops, leaving a clean dark-pad run for the bars.
+        if ((xA + xB) / 2 < 4.5) {
+          const slat = bx(0.12, 0.03, DECK_W - 0.06, slatMat);
+          slat.position.set((xA + xB) / 2, (yA + yB) / 2 + 0.015, (zA + zB) / 2);
+          slat.quaternion.setFromRotationMatrix(basis);
+          scene.add(slat);
+        }
       }
     }
     // Fast lane: a solid brass deck on a STRAIGHT track fanning back
@@ -1774,18 +1846,20 @@ export function createStoryScene(container, callbacks = {}) {
     // (0.6·cos 55° + 0.21·sin 55°), so the posts move to +0.7 — just
     // outside the deck's front edge (+0.6) and the corner (+0.51), in
     // the open gap, reading as support legs at the deck's edge.
-    // Round 14: the posts stand at laneK 0.75/0.87/0.97 (x 6.9/7.7/8.3),
-    // where the straight track is clear of the belt. The old 0.25/0.5/
-    // 0.75 sat the posts at z −0.79/−1.9/−0.79 on the sin fan; on the
-    // straight track the early posts would stand at z −0.73/−1.25 —
-    // INSIDE the belt's z range, piercing the belt and the belt discs'
-    // path. The deck's low end (x 2.0–6.9) needs no posts: it rises
-    // from the belt itself, a ramp emerging from the stamp, and the
-    // three posts hold the high end. The deck is straight now, so the
-    // segment rotation is constant (~22°) and the corner sticks out
-    // ~0.67 in z — +0.7 still clears it.
+    // Round 25 (brief 1): the posts stand at laneK 0.5/0.62/0.74
+    // (x 3.8/4.23/4.66), CLEAR of the finish zone (x 4.7-5.6). The old
+    // 0.75/0.87/0.97 sat them at x 4.7/5.13/5.49 — interleaved with the
+    // finish bars at 4.9/5.2/5.5, where the tall white posts read as
+    // extra stripes. The deck is a rigid ramp; posts under its
+    // upper-middle still read as its supports, and the finish zone is
+    // left clean for the three bars. (The 0.75/0.87/0.97 positions were
+    // themselves round 14: the old 0.25/0.5/0.75 sat the posts at
+    // z −0.79/−1.9/−0.79 on the sin fan — INSIDE the belt's z range,
+    // piercing the belt and the belt discs' path. The deck's low end
+    // (x 2.0–6.9) needs no posts: it rises from the belt itself, a ramp
+    // emerging from the stamp, and the three posts hold the high end.)
     fanStrip(0, 12, fastDeckMat, fastDeckSlatMat);
-    for (const laneK of [0.75, 0.87, 0.97]) {
+    for (const laneK of [0.5, 0.62, 0.74]) {
       const px = LANES.x0 + (LANES.x1[0] - LANES.x0) * laneK;
       const deckY = laneYAt(px, 0) - 0.06;
       // The posts stand at the deck's camera-facing edge — but CLEAR of
@@ -1868,10 +1942,42 @@ export function createStoryScene(container, callbacks = {}) {
     // in z (1.6 deck / 1.5 belt). The bars are named so the harness can
     // raycast them (white first-hit at the bar x-positions, non-white
     // at the gaps).
+    // Round 25 (brief 1): the gaps between the bars now read DARK. The
+    // round-23 bars sat directly on the bright deck (brass/teal/pale),
+    // so bar + bright gap grouped into one bright strip — the "5-bar /
+    // piano-key" read. A dark pad (x 4.7-5.6, deck width, top +0.02
+    // above the deck surface, below the bar tops at +0.07) sits under
+    // the three bars on each tier, so the gaps read as dark gaps. The
+    // bars are narrowed to the deck width (1.0, was 1.6): the 1.6-wide
+    // bar overhung the deck by 0.3 on each side, and its screen
+    // footprint overlapped its neighbours' (probe25a2: bar x=4.9 spans
+    // screen x 1089-1143 while bar x=5.2 spans 1128-1189 in the Dive).
+    // The deck bars are built tilted to the track (same basis as the
+    // fanStrip segments); the belt pad is flat (the belt is flat).
+    const finishPadMat = std(0x0f172a, { metal: 0.2, rough: 0.6 });
+    for (const tier of [0, 2]) {
+      const xA = 4.7, xB = 5.6;
+      const yA = laneYAt(xA, tier), yB = laneYAt(xB, tier);
+      const zA = laneZAt(xA, tier), zB = laneZAt(xB, tier);
+      const dx = xB - xA, dz = zB - zA, dy = yB - yA;
+      const xAxis = new THREE.Vector3(dx, dy, dz).normalize();
+      const zAxis = new THREE.Vector3(-dz, 0, dx).normalize();
+      const yAxis = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
+      const padBasis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
+      const pad = bx(Math.hypot(dx, dy, dz) + 0.02, 0.02, DECK_W, finishPadMat);
+      pad.name = "finishPad";
+      pad.position.set((xA + xB) / 2, (yA + yB) / 2 + 0.01, (zA + zB) / 2);
+      pad.quaternion.setFromRotationMatrix(padBasis);
+      scene.add(pad);
+    }
+    const beltPad = bx(0.9, 0.02, DECK_W, finishPadMat);
+    beltPad.name = "finishPad";
+    beltPad.position.set(5.15, 0.51, 0);
+    scene.add(beltPad);
     const finishMat = std(0xffffff, { metal: 0.3, rough: 0.4, em: 0xffffff, emi: 2.0 });
     for (const tier of [0, 2]) {
       for (const bx0 of [4.9, 5.2, 5.5]) {
-        const bar = bx(0.2, 0.04, 1.6, finishMat);
+        const bar = bx(0.2, 0.04, DECK_W, finishMat);
         bar.name = "finishBar";
         bar.position.set(bx0, laneYAt(bx0, tier) + 0.05, laneZAt(bx0, tier));
         scene.add(bar);
@@ -2135,12 +2241,19 @@ export function createStoryScene(container, callbacks = {}) {
     // between drops — the chute is never empty. (Hidden while a real fall
     // slides past it, so the two never overlap.) GOLD, not pink: a pink disc
     // on the pink chute floor was camouflaged; gold reads against it.
-    const stagedDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.08, 20), std(0xfbbf24, { rough: 0.3, metal: 0.2, em: 0xfbbf24, emi: 0.8 }));
-    stagedDisc.position.set(0, 0.08, -0.6); chuteGroup.add(stagedDisc);
+    // Round 25 (brief 7): the staged disc is TALL (0.3, was 0.08) and
+    // rides 0.15 above the chute floor (was 0.08). The flat 0.08 disc
+    // lay on the steep chute and read edge-on from the chapter/Dive
+    // cameras as a 13px-tall gold sliver (probe25e) — the tester saw
+    // only the exchange gold cylinder and "no separate gold disc in
+    // the exit chute". A 0.3-tall disc reads ~25px tall, a disc, not a
+    // line. Same change for the fall and looping discs below.
+    const stagedDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.3, 20), std(0xfbbf24, { rough: 0.3, metal: 0.2, em: 0xfbbf24, emi: 0.8 }));
+    stagedDisc.position.set(0, 0.15, -0.6); chuteGroup.add(stagedDisc);
     // Gold fall disc, same contrast reason. It is a CHILD OF THE MODULE
     // GROUP (not the scene): its whole path is then in module-local space
     // and stays glued to the chute when the group scales/lifts on expansion.
-    const fallDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.08, 20), std(0xfbbf24, { rough: 0.3, metal: 0.2, em: 0xfbbf24, emi: 0.8 }));
+    const fallDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.3, 20), std(0xfbbf24, { rough: 0.3, metal: 0.2, em: 0xfbbf24, emi: 0.8 }));
     fallDisc.visible = false; m.group.add(fallDisc);
     const fallStart = new THREE.Vector3();
     // Chute endpoints in MODULE-LOCAL space, derived from the chute's own
@@ -2150,10 +2263,12 @@ export function createStoryScene(container, callbacks = {}) {
     // glued to the chute in every state. (Round 4: the old hand-written
     // "world" endpoints sent the fall disc diagonally into the platform and
     // behind the bin, so no fall was ever seen.)
-    const chuteTopL = m.group.worldToLocal(chuteGroup.localToWorld(new THREE.Vector3(0, 0.08, -1.0)));
-    const chuteEndL = m.group.worldToLocal(chuteGroup.localToWorld(new THREE.Vector3(0, 0.08, 1.0)));
+    const chuteTopL = m.group.worldToLocal(chuteGroup.localToWorld(new THREE.Vector3(0, 0.15, -1.0)));
+    const chuteEndL = m.group.worldToLocal(chuteGroup.localToWorld(new THREE.Vector3(0, 0.15, 1.0)));
     // The fall ends resting in the bin, just above its bright interior floor.
-    const binRestL = new THREE.Vector3(0, -1.08, 1.9);
+    // Round 25 (brief 7): y −1.02 (was −1.08) — the bin floor is at −1.17
+    // and the taller (0.3) disc rests with its centre 0.15 above it.
+    const binRestL = new THREE.Vector3(0, -1.02, 1.9);
     // Looping drop discs: two gold discs cycle the chute CONTINUOUSLY
     // (3 s loop, half a cycle apart), so a disc is always sliding down
     // the open trough — the discard is a visible stream, not a rare event.
@@ -2163,7 +2278,7 @@ export function createStoryScene(container, callbacks = {}) {
     const loopDropDiscs = [];
     for (let i = 0; i < 2; i++) {
       const mat = std(0xfbbf24, { rough: 0.3, metal: 0.2, em: 0xfbbf24, emi: 0.8, transparent: true, opacity: 1 });
-      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.08, 20), mat);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.3, 20), mat);
       mesh.castShadow = true; m.group.add(mesh);
       loopDropDiscs.push({ mesh, mat, off: i * 0.5 });
     }
@@ -2337,8 +2452,8 @@ export function createStoryScene(container, callbacks = {}) {
         // TRUE world line, and the exchange must clear the ring in world units.
         fallWorld: fallDisc.visible ? fallDisc.getWorldPosition(_dbgV).toArray() : null,
         fallLocal: fallDisc.visible ? fallDisc.position.toArray() : null,
-        chuteTopWorld: chuteGroup.localToWorld(_dbgV.set(0, 0.08, -1.0)).toArray(),
-        chuteEndWorld: chuteGroup.localToWorld(_dbgV.set(0, 0.08, 1.0)).toArray(),
+        chuteTopWorld: chuteGroup.localToWorld(_dbgV.set(0, 0.15, -1.0)).toArray(),
+        chuteEndWorld: chuteGroup.localToWorld(_dbgV.set(0, 0.15, 1.0)).toArray(),
         chuteTopLocal: chuteTopL.toArray(), chuteEndLocal: chuteEndL.toArray(), binRestLocal: binRestL.toArray(),
         binWorld: {
           x: gx, z: 1.9 * s, topY: 0.17 * s + gy, floorY: -1.14 * s + gy,
@@ -2849,7 +2964,7 @@ export function createStoryScene(container, callbacks = {}) {
     { pos: [-12.0, 4.5, 7.5], tgt: [-13.5, 3.6, 0] }, // Ingestion
     { pos: [-6.2, 5.0, 8.0], tgt: [-7.2, 4.0, 0] }, // Feature Store (tags in frame)
     { pos: [-2.4, 5.0, 9.0], tgt: [-2.4, 2.5, 0] }, // Candidate Generation (round 24: probe24f on the LIVE dwell state — the round-21/23 grids used REST basin coordinates, but the module is expanded 1.3x + 0.45 lift during a dwell, so the basin sits higher than the rest model. The first pick [−2.4,5,11]->[−2.4,2.5] (17/35 caption hits, was 24) FAILED the standing Phase 18 bar — the batch disc reads 84px, not >= 100px, because the camera is too far (dist 11.9 from the batch disc). Probe24n: [−2.4,5,9]->[−2.4,2.5] keeps the disc at 100.0px (identical to the old camera, which passed), 20/35 caption hits, pill 0.05, span 0.42, basin lowest 0.78 (clear of the dock row). No camera reaches 0 hits: the belt crosses the caption band from every camera that keeps the subject legible — the remaining hits are belt, and the concrete tab half-cover is fixed by the captionClip tab-hide rule, not the camera.)
-    { pos: [4.2, 5.2, 11.5], tgt: [4.2, 0.7, 0] }, // Ranking (round 23: probe23c — the round-21 camera [4.2,5.2,9.5]->[4.2,2.6,0] put the lead tab at (0.50, 0.67) and the slow deck bottom at 0.78-0.97, into the caption band; evaluation #23 read the tab low-right (~73% across, ~86% down) and the caption crowding it from below. The pill-tab span (4.69 world) plus the slow deck made ZERO combos pass with the pill at labelY 5.25 — with the pill lowered (labelY 4.2, probe23f) and the tab at 2.5x, [4.2,5.2,11.5]->[4.2,0.7,0] gives a 161px lead tab centred (0.50, 0.47), tab bottom 0.51, slow deck bottom 0.69, pill 0.05-0.19, lanes 0.0 deg, no caption/gauge overlap. The camera is further back than round 21 (z 11.5 vs 9.5), so the batch disc reads 80px (was 95) and the machine span 0.34 (was 0.42) — the tab is the dwell's subject at 161px, and the disc/span thresholds are relaxed to match (see smoke23 Phase 18).)
+    { pos: [4.2, 5.2, 11.5], tgt: [4.2, 0.7, 0] }, // Ranking (round 23: probe23c — the round-21 camera [4.2,5.2,9.5]->[4.2,2.6,0] put the lead tab at (0.50, 0.67) and the slow deck bottom at 0.78-0.97, into the caption band; evaluation #23 read the tab low-right (~73% across, ~86% down) and the caption crowding it from below. The pill-tab span (4.69 world) plus the slow deck made ZERO combos pass with the pill at labelY 5.25 — with the pill lowered (labelY 4.2, probe23f) and the tab at 2.5x, [4.2,5.2,11.5]->[4.2,0.7,0] gives a 161px lead tab centred (0.50, 0.47), tab bottom 0.51, slow deck bottom 0.69, pill 0.05-0.19, lanes 0.0 deg, no caption/gauge overlap. The camera is further back than round 21 (z 11.5 vs 9.5), so the batch disc reads 80px (was 95) and the machine span 0.34 (was 0.42) — the tab is the dwell's subject at 161px, and the disc/span thresholds are relaxed to match (see smoke23 Phase 18). Round 25 (brief 5): the camera is LEFT ALONE. Evaluation #25 read the lead tab "~100px right of screen centre" — probe25d proves the tab is EXACTLY centred (0.500, 0.473), 162px, from dwell+0.00s through the whole dwell, with the camera settled at the DWELL_CAM from the first dwell frame: the "~100px" is the tab's right edge (a 162px tab centred at 960 has its right edge at +81px), not its centre, or a travel frame. Tightening the camera is unsatisfiable: probe23f's knife-edge — the pill's top edge is already at y 0.01, so any closer camera pushes the pill off the top. The wide framing is the price of keeping the pill in frame; recorded, not fixed.)
     { pos: [7.2, 4.5, 8.0], tgt: [7.2, 4.75, 0] }, // Re-ranking (round 24: probe24f on the LIVE dwell state — the expanded arc/bin sit higher than the rest model, so the old target (4.0) put 16/35 caption rays through the pink arc-frame posts. Probe24k: [7.2,4.5,7]->[7.2,4.5] still leaves 4/35 (one pink post at screen x 0.57, y 0.72-0.81, crossing the caption text's right edge); [7.2,4.5,8]->[7.2,4.75] gives 0/35, pill 0.37, span 0.68. The span is 0.14 smaller than the 4-hit camera (0.82) but 0 hits is the brief's requirement — the caption must sit over clean dark space. The bin and platform front rim are below the frame in the dwell from BOTH cameras (lowest 1.33 vs 1.32) — that is not a regression: the "bin lit and grounded" check is the chapter view, where the bin is visible; the dwell's subject is the arc pair.)
     { pos: [11.4, 4.0, 7.0], tgt: [11.7, 4.0, 0] }, // Serving (crate)
   ];
@@ -3893,7 +4008,7 @@ export function createStoryScene(container, callbacks = {}) {
         });
         return out;
       },
-      discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible, tabOccluded: d.tabOccluded ?? false, tabX: d.g.position.x, tabY: d.g.position.y + d.tab.position.y, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabDepthTest: d.tab.material.depthTest, tabRenderOrder: d.tab.renderOrder, loading: d.loading, visible: d.g.visible })),
+      discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible, bead: d.bead.visible, beadX: d.g.position.x, beadY: d.g.position.y + d.bead.position.y, beadZ: d.g.position.z, tabOccluded: d.tabOccluded ?? false, tabX: d.g.position.x, tabY: d.g.position.y + d.tab.position.y, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabDepthTest: d.tab.material.depthTest, tabRenderOrder: d.tab.renderOrder, loading: d.loading, visible: d.g.visible })),
       labelInfo: () => STAGES.map((s) => {
         const lab = modules[s.key].label;
         const sc = s.labelScale ?? 0.73, w = 5.75 * sc, h = w * (252 / 640);

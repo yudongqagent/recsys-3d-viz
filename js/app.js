@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=37";
-import { traceUser } from "./recsys.js?v=37";
-import { createStoryScene, STAGES } from "./scene.js?v=37";
+import { USERS } from "./data.js?v=38";
+import { traceUser } from "./recsys.js?v=38";
+import { createStoryScene, STAGES } from "./scene.js?v=38";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -98,6 +98,20 @@ window.addEventListener("keydown", (e) => {
   window.scrollTo({ top: e.key === "End" ? max : 0, behavior: "smooth" });
   e.preventDefault();
 });
+
+// Round 25 (brief 8): the logo is a Home control. Evaluation #25 caught
+// that clicking "RecSys 3D" did nothing observable — it is now dot 1 /
+// the Home key: close any open Dive and scroll to the Overview. (The
+// handler reads scrollTargetY at click time, after module evaluation,
+// so the `let` declaration below is already initialized — same as the
+// End/Home keydown handler above.)
+$("#brand").onclick = () => {
+  closeDetail();
+  scrollTargetY = 0;
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+$("#brand").style.cursor = "pointer";
+$("#brand").title = "Back to overview";
 
 // Scroll -> camera
 // Round 16: `lastChapter` / `lastTargetChapter` are declared HERE, above
