@@ -105,6 +105,17 @@ const CHAPTERS = [
   // is only the first 1.5 units at the frame's left edge, behind the
   // arch posts; the 5-unit parallel run dominates. The diagonal's one
   // real advantage (lateral spread) is gone with the fan.
+  // Round 17: the entry V is GONE as a track — LANE_ENTRY is 0.25, so
+  // the entry projects as a near-vertical (~76°) sorting gate at the
+  // stamp, not a ±60° diagonal, and the parallel run is 6.25 of 6.5
+  // units. Probe17a proved the round-16 claim wrong in screen space:
+  // the 1.5-unit entry's projected length (0.137) rivalled the 5-unit
+  // parallel run (0.174) — the entry's screen length is set by its
+  // y/z change, not its x-extent — and evaluation #17 read it as the
+  // tracks ("the yellow ramp is a steep diagonal"). The 0.6 value
+  // tried first still measured only -58° true visual angle (the
+  // probe's -72° had no aspect correction), so the entry went to
+  // 0.25.
   { pos: [5.2, 4.5, 14], tgt: [5.2, 0.7, 0] },
   // Re-ranking: raised target so the bin, the full chute and the plinth
   // sit above the caption band (round 6: the old target y 0.5 put the bin
@@ -376,7 +387,27 @@ export function createStoryScene(container, callbacks = {}) {
   // remaining 5 units to the terminus, so they read as three lanes of
   // a sorting yard. The steep entry also clears the arch post: a fast
   // disc at x 3.7 is already at z −2.6, not z −0.6 behind the post.
-  const LANE_ENTRY = 1.5; // x 2.0–3.5: the sorting gate (fan 0→1)
+  // Round 17: the entry is 0.25 units (x 2.0–2.25), not 1.5. Probe17a
+  // proved the 1.5-unit entry is NOT a small gate: its projected
+  // length (0.137 of screen width, ±60° on screen) RIVALS the
+  // 5-unit parallel run (0.174) — the entry's screen length is set by
+  // its y/z change (1.1 up, 2.6 back), not its x-extent, so the
+  // round-16 claim "the 5-unit parallel run dominates" was wrong in
+  // screen space. The tester read exactly that: "the yellow ramp is a
+  // steep diagonal, the gold track is horizontal, and the green belt
+  // angles differently". At 0.6 the entry's TRUE visual angle
+  // (aspect-corrected) was still only -58° — the probe's -72° had no
+  // aspect correction — a steep diagonal, not a gate. At 0.25 the
+  // entry projects as a near-vertical line (~76°) of the same screen
+  // length — a sorting GATE at the stamp (the disc is kicked sideways
+  // onto its lane in 0.28 s), not a third track — and the parallel
+  // run is 6.25 of 6.5 units (96%). The discs' slide is quick and at
+  // the cloud browser's ~1 fps it is a single-frame hop, not a
+  // visible ramp. The short entry also clears the arch post
+  // completely: a fast disc at x 2.25 is already at z −2.6, so the
+  // sightline to it passes well clear of the post (the round-14 12%
+  // near-stamp block is gone).
+  const LANE_ENTRY = 0.25; // x 2.0–2.25: the sorting gate (fan 0→1)
   // Round 15: the lane discs sit ON their decks (centre = deck top +
   // half the disc height), not half-sunk into them. The old centre sat
   // exactly at the deck's top surface, so the disc's centre ray grazed
@@ -536,6 +567,14 @@ export function createStoryScene(container, callbacks = {}) {
       drawScoreTab(d0); d0.tab.material.opacity = 1;
     }
   }
+  // Every part of every disc — the occlusion raycast excludes ALL of
+  // them, not just the target disc's. A ray to a disc passes through
+  // a NEIGHBOUR's tag (a 0.17 box riding on the disc in front) far
+  // more often than through a real blocker, and the tag is far too
+  // small to hide a disc — probe17a's 3 residual "blocked" tabs were
+  // all neighbour tags. The debug hook excludes the same set.
+  const discParts = new Set();
+  for (const d of discs) { discParts.add(d.mesh); discParts.add(d.tag); discParts.add(d.tab); }
 
   // Score terciles from the real score distribution: the stream re-sorts
   // itself after the arch — the best discs speed ahead in the far lane.
@@ -560,7 +599,33 @@ export function createStoryScene(container, callbacks = {}) {
   // Scratch vectors for the off-frame tab projection in updateDiscs
   // (round 14, brief 6) — allocated once, reused every frame.
   const _tabV = new THREE.Vector3(), _camDir = new THREE.Vector3();
+  // Round 17: scratch raycaster for the tab-occlusion check (a tab
+  // whose disc is hidden must not draw — a depthTest-off tab draws
+  // over its occluder, so a hidden disc reads as a floating tab).
+  // Reused every frame; the far plane stops 0.05 short of the disc
+  // centre, so the ray never reaches the disc's own mesh.
+  const _tabRay = new THREE.Raycaster();
+  const _tabDir = new THREE.Vector3();
+  const _tabTarget = new THREE.Vector3();
+  // Frames rendered so far — the occlusion raycast needs world
+  // matrices from a real render (on frame 1 they are still identity,
+  // so the check is skipped until the first render lands).
+  let framesRendered = 0;
   function updateDiscs(dt) {
+    // Round 17: refresh the world matrices BEFORE the occlusion
+    // raycasts below. The renderer's render() (which recomputes them)
+    // runs AFTER updateDiscs in animate(), so without this the live
+    // check raycasts against 1-frame-stale occluder matrices — a thin
+    // rotating carousel arm at the ray's edge flips the verdict for a
+    // frame, and the tab stays visible while the debug hook (which
+    // refreshes first) reports it blocked. The harness's stub renderer
+    // never refreshes them at all, so the live check there raycast
+    // against matrices seconds old. One traversal per frame is
+    // negligible (the renderer does the same traversal in render()).
+    // The disc positions set in this loop are reflected next frame —
+    // a 0.015-unit lag that does not affect the raycast (the target
+    // is read directly from d.g.position, and disc parts are excluded).
+    scene.updateMatrixWorld(true);
     let archActive = false, stampActive = false;
     for (const d of discs) {
       if (d.hiddenT > 0) {
@@ -742,7 +807,71 @@ export function createStoryScene(container, callbacks = {}) {
       // suspended (the trace's own hide zones govern).
       const isRankingTab = d.x >= 2.0;
       const chapterOk = tracing || !isRankingTab || chapterFloat() < 1.5 || chapterFloat() > 3.5;
-      d.tab.visible = d.scored && !underCarousel && d.x < 10.3 && chapterFloat() < 6.5 && !fanAtServing && !nearServing && !offFrame && chapterOk;
+      // Round 17: in the Ranking DIVE the return-path tabs (past the
+      // terminus, gliding back to the belt) slide under the open
+      // detail panel (probe17d: 65 hits over a lap at the close Dive
+      // camera, maxTabX1 0.85 vs the panel's 0.81). The Dive's subject
+      // is the tracks (x 2.0-8.5) — the return path is not the Ranking
+      // mechanism, and its tabs carry no information the tracks don't
+      // already show — so they hide while the Ranking module is open.
+      // The threshold is the DISPLAY x (d.g.position.x, slot + the
+      // +/-0.5 positional pull), not the slot x: a disc with slot
+      // 8.5 and pull +0.5 sits at display x 9.0, and its tab (0.70
+      // wide, ~0.03 screen half-width) reaches screen-x 0.84 — under
+      // the panel. The cutoff is 8.2: a tab centred at display x 8.2
+      // (screen ~0.76) ends at 0.79, clear of the panel at 0.81.
+      // Shifting the Dive camera target right instead (probe17d: tgt
+      // 6.5 clears the panel) tilts the parallel tracks to -5 deg
+      // (the close camera's perspective), which is worse than hiding
+      // the return tabs. In the chapter view (openK 0) the return
+      // tabs stay — there is no panel there.
+      const rankingDive = modules.ranking && modules.ranking.openK > 0.5;
+      d.tab.visible = d.scored && !underCarousel && d.x < 10.3 && chapterFloat() < 6.5 && !fanAtServing && !nearServing && !offFrame && chapterOk && !(rankingDive && d.g.position.x > 8.2);
+      // Round 17: OCCLUSION — a tab whose disc is hidden behind a
+      // solid must not draw. The tab is depthTest-off (it draws over
+      // everything), so a disc hidden behind the arch post, the
+      // Re-ranking bridge posts, a carousel arm or its own deck edge
+      // reads as a floating tab with no disc beneath it (probe17a:
+      // 7.9% of visible tabs over a lap, including the tester's
+      // "rightmost 0.955 beside the carousel" and "0.949 above the
+      // pink ring" — both behind the Re-ranking bridge posts at local
+      // (±0.5, 1.8, 1.2)). A ray from the camera to the disc centre,
+      // stopping 0.05 short, filtered to solid Box/Cylinder geometry
+      // and excluding the disc's own parts (its tag is a box riding
+      // on top, its mesh a cylinder the ray enters) — any hit means
+      // the disc is hidden, so the tab hides too. Only the Ranking
+      // stretch is checked (x 2.0–10.3): elsewhere the discs ride
+      // the open belt and the existing hide zones govern. The check
+      // is transient-safe: a disc grazed for 0.1 s loses its tab for
+      // 0.1 s and the tab returns when the disc emerges.
+      d.tabOccluded = false;
+      if (d.tab.visible && framesRendered > 0 && d.x >= 2.0 && d.x <= 10.3) {
+        // The ray targets a point just above the disc's top edge
+        // (centre + 0.10), not its centre: a slow disc rides at belt
+        // level (y 0.46) and the belt slats (top 0.495) graze its
+        // centre-ray while the disc's top (0.505) is plainly visible
+        // above them — a centre ray would hide a tab the tester can
+        // see the disc for (probe17c: the residual "blocked" tabs
+        // were slat grazes, not real occlusions). A ray to just above
+        // the top edge is clear exactly when some part of the disc is
+        // visible over the occluder, which is the honest criterion.
+        // (0.10, not 0.05: from the low Dive camera the sightline is
+        // steep enough that a +0.05 target still grazes a slat in
+        // front of the disc; +0.10 clears the 0.05-tall slats while
+        // the tall arch/bridge posts still block it.)
+        _tabTarget.copy(d.g.position); _tabTarget.y += 0.10;
+        _tabDir.copy(_tabTarget).sub(camera.position);
+        const dist = _tabDir.length();
+        // Sprites (the stage pills) need the raycaster's camera set
+        // or Sprite.raycast throws — the debug hook sets it too.
+        _tabRay.camera = camera;
+        _tabRay.set(camera.position, _tabDir.normalize());
+        _tabRay.near = 0.01; _tabRay.far = dist - 0.05;
+        const hits = _tabRay.intersectObjects(scene.children, true).filter((h) =>
+          !discParts.has(h.object) &&
+          (h.object.geometry?.type === "BoxGeometry" || h.object.geometry?.type === "CylinderGeometry"));
+        if (hits.length) { d.tab.visible = false; d.tabOccluded = true; }
+      }
       // Round 14 (brief 2): during the trace's Ranking dwell the lead
       // tab must be unmistakable BY CONTRAST — every other tab in the
       // frame (belt tabs included) dims to ~0.4 while the batch's lead
@@ -1333,6 +1462,17 @@ export function createStoryScene(container, callbacks = {}) {
     const stampHead = bx(0.42, 0.3, 0.42, accent); stampHead.position.set(-0.4, 1.35, 0); m.group.add(stampHead);
     m.update = (dt, t) => {
       void t;
+      // Round 17: the gauge cluster (gauge, needle, scan bar) hides at
+      // the Recommendations chapter (cf >= 6.5) — the bright gold-ringed
+      // gauge at world (2.4, 2.55, 0.3) peeked above rec card #1 in
+      // evaluation #17 (the card's top edge is below the gauge in
+      // screen space at the outro camera). The dark arch frame (beam,
+      // top panel, posts) stays — it is near-background dark and the
+      // tester never flagged it — only the bright circular gauge and
+      // its glowing bar go. The gauge is the Ranking module's score
+      // display; at the outro the cards ARE the score display.
+      const showGauge = chapterFloat() < 6.5;
+      gauge.visible = showGauge; rankNeedlePivot.visible = showGauge; scanBar.visible = showGauge;
       coverPivot.rotation.x = -m.openK * 1.9;
       archLight.intensity = 2 + m.openK * 12;
       const sc = S.scores[S.scoreIdx] ?? 0.9;
@@ -1500,6 +1640,27 @@ export function createStoryScene(container, callbacks = {}) {
       leg.position.set(px, (deckY - 1.0) / 2, laneZAt(px, 2));
       scene.add(leg);
     }
+    // Round 17: FINISH-LINE stripes at the terminus (x 8.35, just
+    // before the decks end at 8.5) — one bright stripe across each
+    // deck, plus one across the belt (the mid lane). The round-16
+    // terminus (three aligned deck ends) did not read in evaluation
+    // #17 because the fast lane was two pieces (ramp + track), so the
+    // "ends" were not the ends the tester saw; with the entry fixed
+    // to a gate, the stripes mark the one place all three tracks end
+    // together. A stripe is a flat bar on the deck surface (0.02
+    // proud) — the discs ride over it exactly as they ride over the
+    // slats (a disc's bottom is 0.005 above the deck, so the stripe's
+    // top 0.015 sits inside the disc, invisible where a disc covers
+    // it, and the stripe shows on either side of the disc).
+    const finishMat = std(0xffffff, { metal: 0.3, rough: 0.4, em: 0xffffff, emi: 1.2 });
+    for (const tier of [0, 2]) {
+      const stripe = bx(0.18, 0.02, DECK_W, finishMat);
+      stripe.position.set(8.35, laneYAt(8.35, tier) + 0.01, laneZAt(8.35, tier));
+      scene.add(stripe);
+    }
+    const beltStripe = bx(0.18, 0.02, 1.9, finishMat);
+    beltStripe.position.set(8.35, 0.46, 0);
+    scene.add(beltStripe);
     // Round 16: TERMINUS — the merge deck slab is GONE, and the gate
     // that replaced it is gone too. Probe16 proved a flat slab at
     // y 0.36–0.48 spanning z −2.8…2.4 sits ABOVE the slow discs'
@@ -1526,6 +1687,9 @@ export function createStoryScene(container, callbacks = {}) {
       tabDepthTest: discs[0].tab.material.depthTest,
       tabY: discs[0].tab.position.y,
       tabRowYs: [discs[0].tab.position.y, discs[1].tab.position.y],
+      // Round 17: the gauge cluster hides at the Recommendations
+      // chapter (cf >= 6.5) — it peeked above rec card #1.
+      gaugeVisible: gauge.visible,
       // Round 14: the tab rows follow the tier (fast 1.05 / mid 0.80 /
       // slow 0.55), not the disc index — see TAB_ROWS.
       tabTierRows: TAB_ROWS,
@@ -2004,14 +2168,25 @@ export function createStoryScene(container, callbacks = {}) {
     // TALL frame (4.0): the stamp head rests at y=2.4 and presses a full
     // 1.02 units down onto the top disc — the old 3.2 frame capped the
     // stroke at 0.3, so the press was never seen.
-    for (const [px, pz] of [[-1.15, -1.15], [1.15, -1.15], [-1.15, 1.15], [1.15, 1.15]]) {
-      const post = bx(0.16, 4.0, 0.16, darkMat); post.position.set(px, 1.0, pz); m.group.add(post);
+    // Round 17: the posts stand at x ±1.5 (was ±1.15) and are THINNER
+    // (0.12, was 0.16) — probe17b proved two posts overlap the
+    // crate's screen rect from EVERY camera candidate (frontal, low,
+    // front-left, side, and the current 3/4 Dive): the posts sat only
+    // 0.15 outside the crate's x-edge, so perspective always pulled
+    // two of them over the crate (the back posts from the front, the
+    // near posts from the side). At ±1.5 the posts clear the crate
+    // from the front (back-post screen-x −0.170 vs the crate's left
+    // edge −0.141) and from the 3/4 Dive; the top beams widen to
+    // match (3.2, was 2.5). The posts stand just past the belt end
+    // (13.6) on the floor — a dock gantry frame, not a pedestal.
+    for (const [px, pz] of [[-1.5, -1.15], [1.5, -1.15], [-1.5, 1.15], [1.5, 1.15]]) {
+      const post = bx(0.12, 4.0, 0.12, darkMat); post.position.set(px, 1.0, pz); m.group.add(post);
     }
     // Open frame top: two cross-beams + a thin spine, NOT a solid slab —
     // the old 2.4-deep slab read as a flat lid over the crate. The stamp
     // piston hangs from the spine (underside 2.72, unchanged).
-    const topBeamBack = bx(2.5, 0.16, 0.3, darkMat); topBeamBack.position.set(0, 2.8, -1.05); m.group.add(topBeamBack);
-    const topBeamFront = bx(2.5, 0.16, 0.3, darkMat); topBeamFront.position.set(0, 2.8, 1.05); m.group.add(topBeamFront);
+    const topBeamBack = bx(3.2, 0.16, 0.3, darkMat); topBeamBack.position.set(0, 2.8, -1.05); m.group.add(topBeamBack);
+    const topBeamFront = bx(3.2, 0.16, 0.3, darkMat); topBeamFront.position.set(0, 2.8, 1.05); m.group.add(topBeamFront);
     const topSpine = bx(0.16, 0.16, 2.4, darkMat); topSpine.position.set(0, 2.8, 0); m.group.add(topSpine);
     // No separate timer dial: the latency already lives in the stage pill
     // ("10 → 10 · X ms · measured") — a second chip below the pill reads as
@@ -2210,7 +2385,7 @@ export function createStoryScene(container, callbacks = {}) {
       // Round 16: the bright gap floor (pale disc on the base top) —
       // the surface a high camera actually sees through the gap.
       gapFloor: { y: -1.34, r: 1.15, color: gapFloorMat.color.getHex(), emissive: gapFloorMat.emissiveIntensity },
-      gantryPostX: 1.15, gantryPostZ: 1.15, gantryPostTopY: 3.0, gantryPostBottomY: -1.0,
+      gantryPostX: 1.5, gantryPostZ: 1.15, gantryPostTopY: 3.0, gantryPostBottomY: -1.0,
       // Module-local corners for the harness's screen-space daylight-gap
       // check: the drawbridge panel (hinge edge + tip edge, pivot at
       // (0, 0.55, 0.56), rotation.x 1.75) and the chute top surface
@@ -2311,6 +2486,7 @@ export function createStoryScene(container, callbacks = {}) {
   let renderedPills = STAGES.map((s) => ({ key: s.key, opacity: 0 }));
   function renderFrame() {
     renderedPills = STAGES.map((s) => ({ key: s.key, opacity: modules[s.key].label.material.opacity }));
+    framesRendered++;
     renderer.render(scene, camera);
   }
   let flyTween = null; // {fromPos, toPos, fromTgt, toTgt, t, dur, done}
@@ -2524,7 +2700,27 @@ export function createStoryScene(container, callbacks = {}) {
     // Target x 5.8 (right of the lane centre) shifts the tab field
     // left, clear of the open detail panel (right 360 px) — verified
     // by probe over a full lap (max tab screen-x, zero panel hits).
-    if (key === "ranking") return { pos: [5.2, 4.0, 10.5], tgt: [5.8, 0.9, 0] };
+    // Round 17: the round-16 Dive was NOT a real zoom — probe17a
+    // measured its track span at 0.38 of the frame width (the code
+    // still read [5.2, 4.0, 10.5], dist 11.0, not the ~7.3 the
+    // comment claimed) and the pill already out of frame at screen
+    // y −0.07, so the "keep the pill in frame" bound was never the
+    // constraint it was treated as. The Dive is now a REAL close-up
+    // (dist 7.8: [5.2, 3.6, 7.5] → [5.4, 0.8, 0]) — probe17b/f: the
+    // tracks span 0.54 of the frame width (was 0.38) and 0.41 of its
+    // height, the terminus lands at screen-x 0.79 (clear of the
+    // 360 px detail panel, which starts at 0.81), and the farthest
+    // tab reaches 0.64. The target x 5.4 (not 5.8) is load-bearing:
+    // at 5.8 the slow lane projected at -2.3° (the close camera's
+    // perspective converges the parallel tracks); at 5.4 all three
+    // project within ±1° (probe17f: -0.3/-0.6/-0.9). The camera y
+    // 3.6 (not 3.0) steepens the entry gate to -62° (the close
+    // perspective shallows it vs the chapter's -67° — the Dive's
+    // entry is a small left-edge detail, and -62° still reads as a
+    // steep gate). The pill is out of frame in the Dive; the
+    // detail panel names the stage, so the pill is redundant there —
+    // the Dive's subject is the tracks, not the label.
+    if (key === "ranking") return { pos: [5.2, 3.6, 7.5], tgt: [5.4, 0.8, 0] };
     // Serving Dive (round 8): a 3/4 view from the RIGHT SIDE, high enough
     // that the raised pill stays in frame. The leg-post vector is mostly
     // -z, and a front camera looks mostly -z, so from the front the legs
@@ -2533,16 +2729,26 @@ export function createStoryScene(container, callbacks = {}) {
     // side the leg-post vector is nearly parallel to the camera's right
     // vector, so both legs read clearly BETWEEN the posts, and the
     // under-crate gap is seen from the side.
-    // Round 15: a REAL low close Dive — closer (dist 8.7, was 10.0)
-    // and lower, so the crate fills the frame instead of reading as a
-    // wide shot. The old Dive (dist 10.0, from x 19) read as "pulls
-    // back wide rather than going low — the crate gets smaller, not
-    // closer". The target is raised (y 2.0, was 1.8) so the pill (y
-    // 5.35) and the gap bottom (y −1.35) both fit at the closer
-    // distance. The camera x (17.0, not 16.5) keeps the front-right
-    // leg clear of the gantry post (probe15e: at x 16.5 the leg's
-    // screen x lands on the post's edge).
-    if (key === "serving") return { pos: [17.0, 3.4, 7.0], tgt: [12, 2.0, 0] };
+    // Round 17: the Dive is FRONTAL now ([12, 2.0, 8.0] → [12, 1.2, 0],
+    // dist 8.1) — probe17c proved the 3/4 view is unfixable for the
+    // posts: the old camera had 2 of 4 posts overlapping the crate,
+    // and moving the posts out to ±1.5 (round 17) did NOT clear them
+    // from that angle (still 2/4). Every frontal candidate clears
+    // all four posts (0/4) with the moved posts, because the posts
+    // stand 0.65 outside the crate's x-edge and a frontal camera
+    // keeps that separation lateral. The crate is larger in frame
+    // (0.21 wide, was 0.20) and the chute discs sit dead centre at
+    // screen (0.50, 0.59–0.79) — gold, in front of the crate, under
+    // it. The round-8 reason for the 3/4 view (legs collapsing onto
+    // the posts' sightline from the front) no longer applies: the
+    // legs are slim steel at the crate's corners and the posts are
+    // now 0.65 outside them, so both legs read clearly between the
+    // posts from the front too. The gap floor is hidden behind the
+    // chute from the front (the ray hits a gold chute disc), so the
+    // gap reads as bright gold discs in the under-crate space rather
+    // than the pale floor — the chapter view already shows the pale
+    // floor, and bright gold is not a dark void.
+    if (key === "serving") return { pos: [12.0, 2.0, 8.0], tgt: [12, 1.2, 0] };
     return { pos: [s.x, 5.8, 11.5], tgt: [s.x, 1.6, 0] };
   }
 
@@ -3000,7 +3206,7 @@ export function createStoryScene(container, callbacks = {}) {
         });
         return out;
       },
-      discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible, tabX: d.g.position.x, tabY: d.g.position.y + d.tab.position.y, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabDepthTest: d.tab.material.depthTest, tabRenderOrder: d.tab.renderOrder, loading: d.loading, visible: d.g.visible })),
+      discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible, tabOccluded: d.tabOccluded ?? false, tabX: d.g.position.x, tabY: d.g.position.y + d.tab.position.y, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabDepthTest: d.tab.material.depthTest, tabRenderOrder: d.tab.renderOrder, loading: d.loading, visible: d.g.visible })),
       labelInfo: () => STAGES.map((s) => {
         const lab = modules[s.key].label;
         const sc = s.labelScale ?? 0.73, w = 5.75 * sc, h = w * (252 / 640);

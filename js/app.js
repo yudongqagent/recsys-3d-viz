@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=29";
-import { traceUser } from "./recsys.js?v=29";
-import { createStoryScene, STAGES } from "./scene.js?v=29";
+import { USERS } from "./data.js?v=30";
+import { traceUser } from "./recsys.js?v=30";
+import { createStoryScene, STAGES } from "./scene.js?v=30";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -12,7 +12,7 @@ const STAGE_INFO = {
   ingest: { how: "A hopper funnels event chips in through a grate that checks them — the intake drops nothing, so one clean, checked stream reaches the belt.", checks: ["Every event carries user, item, timestamp", "No events dropped at intake"] },
   features: { how: "A picker crane rides the rack, takes a feature part from the bin matching the event's time, and clips a tag onto each disc.", checks: ["Genre vector refreshed < 5 min ago", "No null embeddings in this trace"] },
   candidates: { how: "Three glass pipes — collaborative filtering, content, popularity — pour into an open basin with a glowing merged pool; a ramp gate lets a shortlist through and the excess drains away.", checks: ["All 3 sources returned results", "Cold-start users fall back to popularity"] },
-  ranking: { how: "A scanning arch measures every disc: the gauge reads its real score, a stamp prints it on a tag, and the stream re-sorts itself onto three straight diverging tracks — the best ride a raised track, the slowest drop into a side trough. Nothing is removed here. Inside, a balance beam weighs 0.65·CF + 0.15·popularity + 0.20·quality.", checks: ["Scores calibrated, none stuck at 0 or 1", "Model version pinned: ranker v14"] },
+  ranking: { how: "A scanning arch measures every disc: the gauge reads its real score, a stamp prints it on a tag, and the stream re-sorts itself onto three straight parallel tracks — the best ride a raised track, the slowest drop into a side trough. Nothing is removed here. Inside, a balance beam weighs 0.65·CF + 0.15·popularity + 0.20·quality.", checks: ["Scores calibrated, none stuck at 0 or 1", "Model version pinned: ranker v14"] },
   rerank: { how: "A carousel under an open ring lid rearranges the order continuously: two discs stay raised on a bridge above the carousel and trade places on a loop, a spring pushes fresh discs forward, and gold discs slide down a chute into a lit bin whenever anything shorter than the policy floor bar is kicked out.", checks: ["No genre takes more than 40% of the top 10", "Low-rated items dropped, listed below"] },
   serving: { how: "The top 10 are packed into an open crate, heaped above the rim with the front wall folded down, stamped with the real serving latency by a press that travels a full unit down onto the top disc, and sent down the dispatch chute. Clicks travel the return pipe back to ingestion.", checks: ["p99 latency inside the 120 ms SLO", "Impressions + clicks feed the next training round"] },
 };
@@ -77,6 +77,8 @@ for (let i = 0; i < 8; i++) {
     // to Ranking (stale state, recovered only by reload).
     closeDetail();
     const max = document.documentElement.scrollHeight - window.innerHeight;
+    // Round 17: record the scroll TARGET (see updateDiveButton).
+    scrollTargetY = (i / 7) * max;
     window.scrollTo({ top: (i / 7) * max, behavior: "smooth" });
   };
   dotsWrap.appendChild(d);
@@ -91,6 +93,8 @@ window.addEventListener("keydown", (e) => {
   // open Dive before jumping, or the panel and camera stay behind.
   closeDetail();
   const max = document.documentElement.scrollHeight - window.innerHeight;
+  // Round 17: record the scroll TARGET (see updateDiveButton).
+  scrollTargetY = e.key === "End" ? max : 0;
   window.scrollTo({ top: e.key === "End" ? max : 0, behavior: "smooth" });
   e.preventDefault();
 });
@@ -110,14 +114,28 @@ window.addEventListener("keydown", (e) => {
 // re-fired by the scroll listener. One misplaced declaration broke the
 // whole guided experience.
 let lastChapter = -1, lastTargetChapter = -1;
+// Round 17: the scroll TARGET (px), set by any programmatic smooth
+// scroll (dot, End/Home, trace-end) and cleared on arrival or on a
+// manual scroll (wheel/touch). updateDiveButton follows the TARGET,
+// not the live scroll position — see its comment.
+let scrollTargetY = null;
 function onScroll() {
   const max = document.documentElement.scrollHeight - window.innerHeight;
   scene?.setScrollProgress(max > 0 ? window.scrollY / max : 0);
   // Round 15: the Dive button updates synchronously here, not only on
   // the next rAF (at ~1 fps the rAF loop lagged the label 1–2 s).
   updateDiveButton();
+  // Round 17: arrived at the recorded target — the target is spent.
+  // (After updateDiveButton: within 2 px the target and the live
+  // position give the same chapter, so the order does not matter.)
+  if (scrollTargetY !== null && Math.abs(window.scrollY - scrollTargetY) < 2) scrollTargetY = null;
 }
 window.addEventListener("scroll", onScroll, { passive: true });
+// A manual scroll interrupts any smooth-scroll target: the target is
+// no longer where the page is going, so the label follows the live
+// position again instead of a stale destination.
+window.addEventListener("wheel", () => { scrollTargetY = null; }, { passive: true });
+window.addEventListener("touchmove", () => { scrollTargetY = null; }, { passive: true });
 window.addEventListener("resize", onScroll);
 onScroll();
 
@@ -151,10 +169,19 @@ requestAnimationFrame(syncChrome);
 // synchronously from onScroll AND from syncChrome (as a fallback) —
 // the two callers compute the same value from the same scroll
 // position, so the write is idempotent.
+// Round 17: the target is the RECORDED scroll target (scrollTargetY),
+// not the live scrollY. A smooth scroll to Home passes through every
+// intermediate chapter's scroll position, and onScroll fires at each
+// one — so the old live-position rule flickered the label through
+// "Feature Store" (and every other chapter) mid-transition, which is
+// the brief flicker evaluation #17 caught on Home. The recorded
+// target jumps the label straight to the destination chapter at the
+// start of the scroll and holds it there until arrival.
 function updateDiveButton() {
   if (!scene) return;
   const max = document.documentElement.scrollHeight - window.innerHeight;
-  const tp = max > 0 ? window.scrollY / max : 0;
+  const y = scrollTargetY !== null ? scrollTargetY : window.scrollY;
+  const tp = max > 0 ? y / max : 0;
   const chT = Math.max(0, Math.min(7, Math.round(tp * 7)));
   if (chT !== lastTargetChapter) {
     lastTargetChapter = chT;
@@ -227,6 +254,8 @@ $("#trace-btn").onclick = async () => {
       // the discs settled in the open crate were never seen. Scrolling
       // to Serving keeps the settled batch in view until the user scrolls.
       const max = document.documentElement.scrollHeight - window.innerHeight;
+      // Round 17: record the scroll TARGET (see updateDiveButton).
+      scrollTargetY = (6 / 7) * max;
       window.scrollTo({ top: (6 / 7) * max, behavior: "smooth" });
     } else btn.textContent = "▶ Trace one request";
   } finally {
