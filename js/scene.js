@@ -325,11 +325,31 @@ export function createStoryScene(container, callbacks = {}) {
     const first = DEAL_PATTERN[S.dealCount % DEAL_PATTERN.length];
     for (const ti of [first, (first + 1) % 3, (first + 2) % 3]) {
       const q = S.tercileQueues[ti];
-      if (q.length) {
+      if (!q.length) continue;
+      // Round 29 (brief 4): skip a score that is already in play on a
+      // scored disc. The top-pair swap is a permutation, so it cannot
+      // create a duplicate — but the deal's pointer cycles
+      // independently of the swap, so it re-deals a top score ~28 s
+      // after it was first dealt, while the swap still holds it on a
+      // centre disc, and the score appears on two tabs (smoke28 on
+      // the round-29 code: dups 0.955x2 0.949x2 over 61 samples).
+      // Try each entry in the tercile (at most one full cycle); if
+      // all are in play, fall through to the next tercile. A value is
+      // "in play" only when the number of discs holding it already
+      // equals the number of list entries with that value — the
+      // genuine 0.472 tie is the only value that may repeat (two list
+      // entries), so it may be dealt to a second disc.
+      for (let attempt = 0; attempt < q.length; attempt++) {
         const idx = q[S.tercilePtr[ti] % q.length];
-        S.tercilePtr[ti]++; S.dealCount++;
-        S.scoreIdx = idx; // the gauge needle follows the latest stamp
-        return S.scores[idx];
+        S.tercilePtr[ti]++;
+        const val = S.scores[idx];
+        const inList = S.scores.filter((v) => v === val).length;
+        const inPlay = discs.filter((d) => d.scored && d.score === val).length;
+        if (inPlay < inList) {
+          S.dealCount++;
+          S.scoreIdx = idx; // the gauge needle follows the latest stamp
+          return val;
+        }
       }
     }
     return S.scores[0] ?? 0.9;
@@ -773,14 +793,40 @@ export function createStoryScene(container, callbacks = {}) {
     // displacing 0.899/0.861 there dropped their Dive tab visibility
     // below the 40% bar (smoke27 round-25f). The top-4 never move
     // off an in-view disc; the displaced scores are rank 5+.
+    // Round 29 (brief 4): the centre discs must have VISIBLE tabs.
+    // The occlusion check (round 17) and the captionClip rule (round
+    // 24) hide tabs behind the gauge or under the caption — swapping a
+    // top score onto such a disc puts it on a hidden tab, and the
+    // guard above would keep re-swapping the same hidden discs every
+    // 0.5 s. Filtering to tab.visible discs keeps the top pair on
+    // tabs the viewer can actually see, in the Dive and in the
+    // chapter view alike.
     const top4 = new Set(sorted.slice(0, 4));
-    const centre = discs.filter((d) => inLanes(d) && !top4.has(d.score)).sort((a, b) => Math.abs(a.x - 3.8) - Math.abs(b.x - 3.8)).slice(0, 2);
+    const centre = discs.filter((d) => inLanes(d) && !top4.has(d.score) && d.tab.visible).sort((a, b) => Math.abs(a.x - 3.8) - Math.abs(b.x - 3.8)).slice(0, 2);
     if (centre.length < 2) return;
-    const oldScores = centre.map((d) => d.score);
+    // Round 29 (brief 4): the reassignment is a PERMUTATION of the
+    // involved discs' scores, not a pairwise swap. The old code
+    // assigned centre[i]'s old score to holders[i] and skipped a
+    // holder that WAS a centre disc — but when a holder is picked as
+    // a centre disc it LOSES its old top score to the other centre
+    // disc while the other holder still receives that same score, so
+    // one top score appears on TWO discs (smoke28 on the round-29
+    // code: dups 0.955x2 0.949x2). The multiset of scores on the
+    // involved discs (centre ∪ holders, distinct) is now preserved
+    // exactly: capture the old scores FIRST, then the centre discs
+    // take the top 2, and the remaining scores — the old scores minus
+    // one occurrence of each top-2 value — go to the involved discs
+    // that are not centre discs, in order. (The genuine 0.472 tie is
+    // the only score that may repeat; it is never a top-2 value, so
+    // the indexOf removal cannot eat it.)
+    const involved = [...new Set([...centre, ...holders.filter(Boolean)])];
+    const before = involved.map((d) => d.score);
     centre[0].score = top2[0]; centre[1].score = top2[1];
-    if (holders[0] && holders[0] !== centre[0] && holders[0] !== centre[1]) holders[0].score = oldScores[0];
-    if (holders[1] && holders[1] !== centre[0] && holders[1] !== centre[1]) holders[1].score = oldScores[1];
-    for (const d of [...centre, ...holders.filter(Boolean)]) {
+    const rest = [...before];
+    for (const t of top2) { const i = rest.indexOf(t); if (i >= 0) rest.splice(i, 1); }
+    const others = involved.filter((d) => d !== centre[0] && d !== centre[1]);
+    others.forEach((d, i) => { if (i < rest.length) d.score = rest[i]; });
+    for (const d of involved) {
       drawScoreTab(d); d.tab.position.y = TAB_ROWS[scoreTier(d.score)]; d.tab.visible = true;
     }
   }
@@ -801,7 +847,16 @@ export function createStoryScene(container, callbacks = {}) {
     scene.updateMatrixWorld(true);
     // Round 28 (brief 2): keep the top pair in view while the Ranking
     // Dive is open (throttled to every 0.5 s of real time).
-    if (focusMode === "ranking" && !tracing) {
+    // Round 29 (brief 4): also while the Ranking CHAPTER is in view.
+    // Probe29d measured the top tabs visible only 20-23% of lap
+    // samples from the chapter camera (the natural deal cycles them
+    // through the lanes) — evaluation #29 saw 0.955 once in three
+    // frames and 0.949 never. The chapter camera centres on x 3.8,
+    // the same centre the Dive uses, so the same swap keeps both top
+    // tabs near the frame centre in the chapter view. Tracing is
+    // excluded (the dwell stamps its own lead tab).
+    const rankingInView = focusMode === "ranking" || Math.abs(chapterFloat() - 4) < 0.5;
+    if (rankingInView && !tracing) {
       topPairTimer += dt;
       if (topPairTimer >= 0.5) { topPairTimer = 0; ensureTopPairVisible(); }
     } else topPairTimer = 0;
@@ -1926,7 +1981,14 @@ export function createStoryScene(container, callbacks = {}) {
     // large dark gaps (100-146px) need brightness to read as bands,
     // not lines. The mid deck is already pale/bright at 0.6.
     const fastDeckMat = std(0xa97a24, { metal: 0.55, rough: 0.45, em: 0xa97a24, emi: 1.0 });
-    const slowDeckMat = std(0x2e6b66, { metal: 0.3, rough: 0.5, em: 0x2e6b66, emi: 1.4 });
+    // Round 29 (brief 4): the slow deck is LIGHTER (0x3d8b7e, was
+    // 0x2e6b66) and brighter (emissive 1.6, was 1.4). Probe29d2
+    // confirmed the teal deck's surface is dark (luminance ~0.37) —
+    // from the chapter camera it reads as dark navy, not a bright
+    // band, while the brass (0.49) and pale (0.52) decks read bright.
+    // The lighter teal (luminance ~0.47) at emissive 1.6 reads as a
+    // bright band matching the other two.
+    const slowDeckMat = std(0x3d8b7e, { metal: 0.3, rough: 0.5, em: 0x3d8b7e, emi: 1.6 });
     // Round 24 (brief 1): the mid lane gets a deck too — a bright PALE
     // strip, not the dark belt. The round-23 brightening (emissive 0.6)
     // made the fast/slow decks read as bright bands from the chapter
@@ -1963,7 +2025,7 @@ export function createStoryScene(container, callbacks = {}) {
     // toward the viewer), from the deck underside down to the belt level,
     // so the deck reads as a bridge over open dark space; the slow deck's
     // legs drop to the floor.
-    function fanStrip(tier, segs, mat) {
+    function fanStrip(tier, segs, mat, width = DECK_W) {
       const x1 = LANES.x1[tier];
       for (let j = 0; j < segs; j++) {
         const k0 = j / segs, k1 = (j + 1) / segs;
@@ -1985,7 +2047,7 @@ export function createStoryScene(container, callbacks = {}) {
         const zAxis = new THREE.Vector3(-dz, 0, dx).normalize();
         const yAxis = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
         const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
-        const seg = bx(Math.hypot(dx, dy, dz) + 0.06, 0.12, DECK_W, mat);
+        const seg = bx(Math.hypot(dx, dy, dz) + 0.06, 0.12, width, mat);
         seg.name = tier === 0 ? "fastDeckSeg" : tier === 1 ? "midDeckSeg" : "slowDeckSeg";
         seg.position.set((xA + xB) / 2, (yA + yB) / 2 - 0.06, (zA + zB) / 2);
         seg.quaternion.setFromRotationMatrix(basis);
@@ -2054,7 +2116,18 @@ export function createStoryScene(container, callbacks = {}) {
     // midDeckMat comment above. The strip follows the mid lane (tier
     // 1, y 0.5 constant, z 0) from the gate (x 2.0) to the terminus
     // (x 5.6); it needs no posts or legs (it sits on the belt).
-    fanStrip(1, 12, midDeckMat);
+    // Round 29 (brief 4): the strip is 1.9 wide (was 1.0) — the full
+    // belt width. Probe29d proved the mid lane reads as a THIN line
+    // (screen height 0.02, vs 0.13-0.14 for the ramped fast/slow
+    // decks) because it is flat, and the dark navy belt shows on both
+    // sides of it (the belt is 1.9 wide, the strip was 1.0) — so the
+    // "main track lane" reads dark navy with a pale stripe, not a
+    // bright band. At 1.9 the strip covers the belt in the Ranking
+    // span and the mid lane reads as a solid bright pale band; it
+    // fits between the belt rails (z ±1.03) and hides the belt slats
+    // (1.84 wide) in x 2.0-5.6, which were already hidden under the
+    // strip's middle.
+    fanStrip(1, 12, midDeckMat, 1.9);
     for (const laneK of [0.75, 0.9]) {
       const px = LANES.x0 + (LANES.x1[2] - LANES.x0) * laneK;
       const deckY = laneYAt(px, 2) - 0.06;
@@ -2120,9 +2193,24 @@ export function createStoryScene(container, callbacks = {}) {
     // screen x 1089-1143 while bar x=5.2 spans 1128-1189 in the Dive).
     // The deck bars are built tilted to the track (same basis as the
     // fanStrip segments); the belt pad is flat (the belt is flat).
+    // Round 29 (brief 3): the bars are NARROWER in z and the gaps
+    // WIDER in x. Probe29c2 proved the round-23/25 bars merge in
+    // screen space: the bars are 0.2 wide in x with 0.1 gaps, but a
+    // 1.0-1.5-deep bar shears ~7-10px in screen x (perspective: a bar
+    // 1.1 units right of the camera axis shifts its near edge vs its
+    // far edge), so the 0.1 gaps (~8px) vanish and the three bars read
+    // as one slab — and the pale mid strip (visible right up to the
+    // pad at x 4.7, 7px from the first bar) reads as a FOURTH bar,
+    // the "four thick white bars" of evaluation #29. Now the bars are
+    // 0.15 wide with 0.15 gaps (centres 4.85/5.15/5.45) and 0.6 deep
+    // (deck) / 0.8 (belt) so the shear (~4-5px) leaves a clear dark
+    // gap, and the pads extend left to x 4.3 so the dark gap between
+    // the pale strip and the first bar is 0.475 wide (~43px). The
+    // belt bars are also narrowed to the pad width (0.8 < 1.0) so the
+    // whole bar sits over the dark pad, not over the pale strip.
     const finishPadMat = std(0x0f172a, { metal: 0.2, rough: 0.6 });
     for (const tier of [0, 2]) {
-      const xA = 4.7, xB = 5.6;
+      const xA = 4.3, xB = 5.6;
       const yA = laneYAt(xA, tier), yB = laneYAt(xB, tier);
       const zA = laneZAt(xA, tier), zB = laneZAt(xB, tier);
       const dx = xB - xA, dz = zB - zA, dy = yB - yA;
@@ -2136,14 +2224,14 @@ export function createStoryScene(container, callbacks = {}) {
       pad.quaternion.setFromRotationMatrix(padBasis);
       scene.add(pad);
     }
-    const beltPad = bx(0.9, 0.02, DECK_W, finishPadMat);
+    const beltPad = bx(1.3, 0.02, DECK_W, finishPadMat);
     beltPad.name = "finishPad";
-    beltPad.position.set(5.15, 0.51, 0);
+    beltPad.position.set(4.95, 0.51, 0);
     scene.add(beltPad);
     const finishMat = std(0xffffff, { metal: 0.3, rough: 0.4, em: 0xffffff, emi: 2.0 });
     for (const tier of [0, 2]) {
-      for (const bx0 of [4.9, 5.2, 5.5]) {
-        const bar = bx(0.2, 0.04, DECK_W, finishMat);
+      for (const bx0 of [4.85, 5.15, 5.45]) {
+        const bar = bx(0.15, 0.04, 0.6, finishMat);
         bar.name = "finishBar";
         bar.position.set(bx0, laneYAt(bx0, tier) + 0.05, laneZAt(bx0, tier));
         scene.add(bar);
@@ -2163,8 +2251,8 @@ export function createStoryScene(container, callbacks = {}) {
     // deck strip (brief 1) puts the mid lane's surface at 0.50, so the
     // old 0.50 centre (top 0.52) would sit only 0.02 proud of the strip
     // and read as nothing from a shallow angle.
-    for (const bx0 of [4.9, 5.2, 5.5]) {
-      const beltBar = bx(0.2, 0.04, 1.5, finishMat);
+    for (const bx0 of [4.85, 5.15, 5.45]) {
+      const beltBar = bx(0.15, 0.04, 0.8, finishMat);
       beltBar.name = "beltFinishBar";
       beltBar.position.set(bx0, 0.55, 0);
       scene.add(beltBar);
@@ -3336,7 +3424,21 @@ export function createStoryScene(container, callbacks = {}) {
       desiredPos.set(A.pos[0] + (B.pos[0] - A.pos[0]) * f, A.pos[1] + (B.pos[1] - A.pos[1]) * f, A.pos[2] + (B.pos[2] - A.pos[2]) * f);
       desiredTgt.set(A.tgt[0] + (B.tgt[0] - A.tgt[0]) * f, A.tgt[1] + (B.tgt[1] - A.tgt[1]) * f, A.tgt[2] + (B.tgt[2] - A.tgt[2]) * f);
     }
-    const follow = flyTween ? 1 - Math.pow(0.0004, rawDt) : tracing ? 1 - Math.pow(0.0002, rawDt) : 1 - Math.pow(0.002, rawDt);
+    // Round 29 (brief 2): the Dive camera is STATIC by construction.
+    // The harness cannot reproduce the live "orbit" (probe29a: camera
+    // deviation 0.0000 over 30 s at 1/5/30/60 fps and 1x/3x skew;
+    // focusCam returns a constant; the lerp converges in <1 s at every
+    // frame rate; no other writer of camPos/camTgt exists) — so the
+    // live motion's source is outside the modelled camera system
+    // (most plausibly the moving scene — discs at 0.9 u/s, the
+    // carousel, the module expansion — read as a moving camera, or a
+    // browser/compositor effect). Whatever it is, the lerp is the only
+    // path that could move the camera after the flyTween, so the Dive
+    // now SNAPS to the focusCam every frame (follow = 1), like the
+    // dwell snap in applyTraceStage: the camera is exactly at the
+    // focusCam in every presented Dive frame, by construction, not by
+    // convergence.
+    const follow = flyTween ? 1 - Math.pow(0.0004, rawDt) : tracing ? 1 - Math.pow(0.0002, rawDt) : focusMode ? 1 : 1 - Math.pow(0.002, rawDt);
     camPos.lerp(desiredPos, follow); camTgt.lerp(desiredTgt, follow);
     camera.position.copy(camPos); camera.lookAt(camTgt);
 
@@ -3360,6 +3462,28 @@ export function createStoryScene(container, callbacks = {}) {
       // arc peeked above rec card #2's top edge in evaluation #18.
       // Same rule as the Ranking gauge cluster (round 17).
       m.ring.visible = cf < 6.5;
+      // Round 29 (brief 1): during the Ranking trace dwell (stage 4)
+      // the neighbouring modules are HIDDEN, not dimmed. Probe29b
+      // proved no camera keeps the lead tab at 150-170px AND the pill
+      // in frame AND the slow deck out of the caption band AND the
+      // neighbours out of frame — closing in magnifies about the
+      // centre, so the funnel/ring/crate stay in frame at every
+      // distance (funnel right edge 0.16-0.28, ring left edge 0.57-0.61
+      // at every candidate camera). Hiding the neighbours makes the
+      // dwell a close-up on a dark calm band: the Ranking mechanism,
+      // its discs and tabs, the dark belt and the ground remain. The
+      // hide is applied here (every frame) because this loop
+      // re-asserts m.ring.visible each frame and would override a
+      // stage-change hide. The camera cut at the stage change (round
+      // 23 snap) masks the pop; the hide lifts the moment stage 4 ends
+      // (traceStage !== 3). traceStage is set at the stage change, so
+      // the whole stage 4 — travel-in + dwell — is isolated.
+      if (tracing && traceStage === 3 && s.key !== "ranking") {
+        grp.visible = false;
+        m.ring.visible = false;
+      } else {
+        grp.visible = true;
+      }
       // Apple-style: one label at a time, no overlap. A stage's label only
       // appears when the camera is settled at its chapter; mid-transition
       // both neighbours are hidden, so labels can never stack or clip.
@@ -3694,6 +3818,23 @@ export function createStoryScene(container, callbacks = {}) {
         camTgt.set(dc.tgt[0], dc.tgt[1], dc.tgt[2]);
         camera.position.copy(camPos);
         camera.lookAt(camTgt);
+      }
+      // Round 29 (brief 1): hide the neighbours SYNCHRONOUSLY at the
+      // stage change, not only in animate(). animate() runs BEFORE
+      // step() in the rAF queue, so on the stage-change frame
+      // animate()'s hide (which keys on traceStage) still sees the OLD
+      // stage and the rendered frame shows the neighbours for one
+      // frame (~1 s at the cloud browser's frame rate) — the same
+      // 1-frame lag the round-26 expansion snap above fixed. Setting
+      // visibility here makes the stage-change frame already isolated;
+      // animate() re-applies the same values on the next frame, so
+      // this is idempotent. When the stage moves on from Ranking the
+      // neighbours are restored here too (rings to the chapter rule,
+      // groups always visible outside stage 4).
+      for (const m of moduleList) {
+        const hide = idx === 3 && m.key !== "ranking";
+        m.group.visible = !hide;
+        m.ring.visible = hide ? false : chapterFloat() < 6.5;
       }
     }
     // Snap the pills to the current trace stage immediately: the trace
@@ -4344,6 +4485,26 @@ export function createStoryScene(container, callbacks = {}) {
       // y −1.66) — their world position and radius, so the harness can
       // prove they sit on the floor and not floating in the void.
       rings: () => moduleList.map((m) => ({ key: m.key, x: m.ring.position.x, y: m.ring.position.y, z: m.ring.position.z, r: m.ring.geometry.parameters.radius, emissive: m.ring.material.emissiveIntensity, visible: m.ring.visible })),
+      // Round 29 (brief 1): module-group visibility — the dwell
+      // isolation hides non-Ranking groups during trace stage 4, so
+      // the harness can assert the neighbours are OUT of the render.
+      groups: () => moduleList.map((m) => ({ key: m.key, visible: m.group.visible })),
+      // Round 29 (brief 3): the ACTUAL finish-bar geometry — the
+      // stripe SAT check must measure the real bars, not hypothetical
+      // boxes at hardcoded positions (on the ?v=41 code the SAT passed
+      // vacuously because it projected boxes at the NEW positions
+      // while the real bars were still the old 0.2-wide ones at
+      // 4.9/5.2/5.5). Returns each bar's centre + half-extents.
+      finishBars: () => {
+        const out = [];
+        scene.traverse((o) => {
+          if ((o.name === "finishBar" || o.name === "beltFinishBar") && o.geometry?.parameters) {
+            const p = o.geometry.parameters;
+            out.push({ name: o.name, x: o.position.x, y: o.position.y, z: o.position.z, hx: p.width / 2, hy: p.height / 2, hz: p.depth / 2 });
+          }
+        });
+        return out;
+      },
       // Module-local point -> world (accounts for the 1.3x expansion + lift).
       moduleLocalToWorld: (key, p) => modules[key]?.group.localToWorld(new THREE.Vector3(p[0], p[1], p[2])).toArray() ?? null,
       traceStage: () => traceStage,
