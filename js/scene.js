@@ -843,6 +843,39 @@ export function createStoryScene(container, callbacks = {}) {
       drawScoreTab(d); d.tab.position.y = TAB_ROWS[scoreTier(d.score)]; d.tab.visible = true;
     }
   }
+  // Round 33 (brief 4): hide belt discs whose centre projects to the
+  // extreme left/right frame edge during the Ranking dwell — they read
+  // as slivers of a neighbouring module. Evaluation #33 caught a pink
+  // disc at the far left and a blue cylinder at the far right. The
+  // neighbours ARE hidden during stage 4 (round 29), so the slivers
+  // are not module parts: probe33d3 (visible-aware, projecting
+  // discStates) shows them as UNSCORED belt discs riding the main
+  // belt outside the Ranking span (x -6.4/-5.3, sx 0.004/0.053) —
+  // belt discs are scene-root, so the round-29 group hide does not
+  // touch them. Screen-space, like the tab off-frame rule above:
+  // only discs whose centre is within 5% of the frame edge hide, so
+  // approach/return discs that are in frame stay and the belt keeps
+  // its populated look. Called from updateDiscs (per-frame) and from
+  // applyTraceStage (the stage-change frame, before its renderFrame
+  // — animate() runs before step(), so without the snap the first
+  // stage-4 frame would show the slivers). NOTE for the harness:
+  // THREE r160's Raycaster ignores `visible` (intersectObject has no
+  // visible check), so a raycast CANNOT verify this — probe33d's
+  // edge hits were false positives on hidden groups. Verify by
+  // projecting discStates (which reports d.g.visible) instead.
+  function clipDwellEdgeDiscs() {
+    if (!(tracing && traceStage === 3)) return;
+    camera.getWorldDirection(_camDir);
+    for (const d of discs) {
+      if (!d.g.visible) continue;
+      _tabV.copy(d.g.position);
+      const inFront = (_tabV.x - camera.position.x) * _camDir.x + (_tabV.y - camera.position.y) * _camDir.y + (_tabV.z - camera.position.z) * _camDir.z > 0;
+      if (!inFront) continue;
+      _tabV.project(camera);
+      const sx = (_tabV.x + 1) / 2;
+      if (sx < 0.05 || sx > 0.95) d.g.visible = false;
+    }
+  }
   function updateDiscs(dt) {
     // Round 17: refresh the world matrices BEFORE the occlusion
     // raycasts below. The renderer's render() (which recomputes them)
@@ -1314,6 +1347,10 @@ export function createStoryScene(container, callbacks = {}) {
       topPairTimer += dt;
       if (topPairTimer >= 0.5) { topPairTimer = 0; ensureTopPairVisible(); }
     } else topPairTimer = 0;
+    // Round 33 (brief 4): clip edge slivers during the Ranking dwell
+    // (see clipDwellEdgeDiscs above) — after the per-disc loop so it
+    // reads the current frame's positions and visibility.
+    clipDwellEdgeDiscs();
     S.archActive = archActive; S.stampActive = stampActive;
   }
 
@@ -2295,9 +2332,27 @@ export function createStoryScene(container, callbacks = {}) {
     // the pale strip and the first bar is 0.4 wide (~36px). The
     // belt bars are also narrowed to the pad width (0.8 < 1.0) so the
     // whole bar sits over the dark pad, not over the pale strip.
+    // Round 33 (brief 2): the FAST pad extends further left, to x
+    // 3.6 — the slow pad stays at 4.3. Evaluation #33 caught a
+    // FOURTH white bar on the fast lane only: probe33a/a3/a4/a5
+    // prove by elimination it is the bright brass deck surface
+    // immediately left of the fast pad (brass 0xc9973f, emissive
+    // 1.6, reads white at small size; same screen row as the bars,
+    // sy 0.378-0.399 vs bars 0.376-0.391; touches the pad's left
+    // edge) — the raycast proves only three white objects exist in
+    // the rectangle, and the tab is a dark navy frame with amber
+    // text, so it cannot read as white. Same failure mode as
+    // evaluation #29's pale mid strip reading as a fourth bar, one
+    // deck over: the bright surface sits ~25px from the first bar
+    // (the Dive's 58px dark gap passes; the chapter's 25px fails).
+    // Extending the fast pad to 3.6 grows the dark gap to ~73px.
+    // The fast posts (x 3.8/4.23/4.66, z -1.75) stand clear of the
+    // pad's z-range (-3.3..-1.9) and below the deck, so the longer
+    // pad does not intersect them; the fast lane is flat here
+    // (laneFan = 1 past x 2.25), so the pad stays flat.
     const finishPadMat = std(0x0f172a, { metal: 0.2, rough: 0.6 });
     for (const tier of [0, 2]) {
-      const xA = 4.3, xB = 5.6;
+      const xA = tier === 0 ? 3.6 : 4.3, xB = 5.6;
       const yA = laneYAt(xA, tier), yB = laneYAt(xB, tier);
       const zA = laneZAt(xA, tier), zB = laneZAt(xB, tier);
       const dx = xB - xA, dz = zB - zA, dy = yB - yA;
@@ -3314,7 +3369,7 @@ export function createStoryScene(container, callbacks = {}) {
     { pos: [-6.2, 5.0, 8.0], tgt: [-7.2, 4.0, 0] }, // Feature Store (tags in frame; round 30: the closer z=7 camera cut the trailing tag flights off at the left edge (smoke30: arc tag x -0.03..0.01) — REVERTED. The caption fix is the light-part darkening, not the camera.)
     { pos: [-2.4, 5.0, 9.0], tgt: [-2.4, 2.5, 0] }, // Candidate Generation (round 24: probe24f on the LIVE dwell state — the round-21/23 grids used REST basin coordinates, but the module is expanded 1.3x + 0.45 lift during a dwell, so the basin sits higher than the rest model. The first pick [−2.4,5,11]->[−2.4,2.5] (17/35 caption hits, was 24) FAILED the standing Phase 18 bar — the batch disc reads 84px, not >= 100px, because the camera is too far (dist 11.9 from the batch disc). Probe24n: [−2.4,5,9]->[−2.4,2.5] keeps the disc at 100.0px (identical to the old camera, which passed), 20/35 caption hits, pill 0.05, span 0.42, basin lowest 0.78 (clear of the dock row). No camera reaches 0 hits: the belt crosses the caption band from every camera that keeps the subject legible — the remaining hits are belt, and the concrete tab half-cover is fixed by the captionClip tab-hide rule, not the camera.)
     { pos: [4.2, 5.2, 11.5], tgt: [4.2, 0.7, 0] }, // Ranking (round 23: probe23c — the round-21 camera [4.2,5.2,9.5]->[4.2,2.6,0] put the lead tab at (0.50, 0.67) and the slow deck bottom at 0.78-0.97, into the caption band; evaluation #23 read the tab low-right (~73% across, ~86% down) and the caption crowding it from below. The pill-tab span (4.69 world) plus the slow deck made ZERO combos pass with the pill at labelY 5.25 — with the pill lowered (labelY 4.2, probe23f) and the tab at 2.5x, [4.2,5.2,11.5]->[4.2,0.7,0] gives a 161px lead tab centred (0.50, 0.47), tab bottom 0.51, slow deck bottom 0.69, pill 0.05-0.19, lanes 0.0 deg, no caption/gauge overlap. The camera is further back than round 21 (z 11.5 vs 9.5), so the batch disc reads 80px (was 95) and the machine span 0.34 (was 0.42) — the tab is the dwell's subject at 161px, and the disc/span thresholds are relaxed to match (see smoke23 Phase 18). Round 25 (brief 5): the camera is LEFT ALONE. Evaluation #25 read the lead tab "~100px right of screen centre" — probe25d proves the tab is EXACTLY centred (0.500, 0.473), 162px, from dwell+0.00s through the whole dwell, with the camera settled at the DWELL_CAM from the first dwell frame: the "~100px" is the tab's right edge (a 162px tab centred at 960 has its right edge at +81px), not its centre, or a travel frame. Tightening the camera is unsatisfiable: probe23f's knife-edge — the pill's top edge is already at y 0.01, so any closer camera pushes the pill off the top. The wide framing is the price of keeping the pill in frame; recorded, not fixed.)
-    { pos: [8.2, 5.5, 10.0], tgt: [7.2, 1.5, 0] }, // Re-ranking (round 30: x-shifted right — probe30e3: caption light hits 10 -> 6, staged disc 0.55, bin-rest disc 0.87 (above the dock); round 27: probe27d — the round-24 camera [7.2,4.5,8]->[7.2,4.75] looks slightly UP, so the exit chute (world y 0.19-0.86) projects to screen y 1.18-1.48 — below the frame, behind the dock — and the tester never sees the chute's gold discs during the Re-ranking stage (evaluation #27). The new camera looks DOWN (target y 1.5) from higher/back (y 5.5, z 10): the staged gold disc sits at screen (0.50, 0.65), above the caption band (0.714) and clearly visible, the whole chute is in frame above the dock (0.72/0.65/0.78), 0 pink-arc points fall in the caption rect, the pill stays in frame, and the arc pair keeps a 0.18 screen span (the subject, slightly smaller than the round-24 camera's — the price of the chute being visible). The round-24 caption-clear property is preserved: 0/35 arc hits.)
+    { pos: [9.2, 5.5, 10.0], tgt: [7.2, 1.5, 0] }, // Re-ranking (round 33: probe33b6/b7 REAL-objective grids — the round-30 camera [8.2,5.5,10]->[7.2,1.5,0] puts the caption band across the mint slow deck (bright, sx 0.31-0.39) and the white finish bars (sx 0.33-0.39): 359/494 dense-grid cells hit, 48 bright (mint 16 + bars 30 + bin floor 2). The FIRST round-33 pick [7.2,6,8]->[8.7,2.2,0] (probe33b3/b4 synthetic model of 3 parts) was WRONG — the dense raycast on it shows 439 hits, 9/21 bright on the sparse grid (gold batch discs 4, steel 2, pale gap floor 3): the closer camera drops the gold batch trailing discs, the steel, and the pale Serving gap floor into the band, which the 3-part model was blind to. The SECOND pick [8.2,5,10]->[8.2,2,0] (probe33b6 sparse grid, 0 bright) was ALSO wrong — the sparse grid misses narrow strips at the band's edges; the dense grid on it shows 73 bright (pale bin floor 34 + pale gapFloor 21 at the RIGHT edge). The synthetic model and the sparse grid are both retired for this decision; the objective is now the MEDIUM grid (0.02 step, 108 cells — dense enough to catch the 0.03-wide floor strips). This camera is the medium grid's best of 108 (bright 7/78 vs old 11/79 vs second pick 11/73): the camera shifts RIGHT by 1.0 (pos x 9.2) with the old target [7.2,1.5,0] — the rightward shift pushes the mint/bars left of the band while the unchanged target keeps Serving's pale gap floor out of it. Staged disc 70px proxy (old 72px; the proxy under-reads ~18px vs the real ~90px), pill margin 0.063 (old 0.056), arc span 0.09 (same as the old camera). The round-27 tradeoff is revisited, not broken: the caption still sits over the module's OWN low dark parts (base cylinder #121830, deep-rose chute #9d174d, dark belt #1a2242) — those are dark and read as background — and the residual bright hits are the white bars (4) and mint deck (3) at the band's extreme left edge, reduced from 11. The deep-rose chute is the binding constraint: it is the module's central low part and sits in the band's centre (sx 0.37-0.48) from every camera that keeps the staged disc above the band — no camera removes it, so "0 bright hits in the whole band" is unachievable and the bar is minimisation, not elimination. Round 30: x-shifted right — probe30e3: caption light hits 10 -> 6, staged disc 0.55, bin-rest disc 0.87 (above the dock); round 27: probe27d — the round-24 camera [7.2,4.5,8]->[7.2,4.75] looks slightly UP, so the exit chute (world y 0.19-0.86) projects to screen y 1.18-1.48 — below the frame, behind the dock — and the tester never sees the chute's gold discs during the Re-ranking stage (evaluation #27). This camera looks DOWN (target y 1.5) from y 5.5, z 10, shifted right (pos x 9.2): the staged gold disc sits above the caption band (0.714) and clearly visible, the whole chute is in frame above the dock, 0 pink-arc points fall in the caption rect, the pill stays in frame, and the arc pair keeps a 0.09 screen span. The round-24 caption-clear property is preserved: 0/35 arc hits.)
     { pos: [11.4, 4.0, 7.0], tgt: [11.7, 4.0, 0] }, // Serving (crate)
   ];
   // Round 9: the pill the viewer actually SEES is the one in the last
@@ -3985,6 +4040,20 @@ export function createStoryScene(container, callbacks = {}) {
         const hide = idx === 3 && m.key !== "ranking";
         m.group.visible = !hide;
         m.ring.visible = hide ? false : chapterFloat() < 6.5;
+      }
+      // Round 33 (brief 4): the same synchronous snap for the belt
+      // discs — clip the edge slivers on the stage-change frame (the
+      // camera has just been snapped to the dwell cam above, so the
+      // projection uses the new camera), and restore them when the
+      // stage moves on, so the stage-4 travel-start frame does not
+      // show the stage-3 clip for one frame. Only riding discs are
+      // restored (hidden/loading discs keep their own branches in
+      // updateDiscs); animate() re-applies the same values on the
+      // next frame, so this is idempotent.
+      if (idx === 3) clipDwellEdgeDiscs();
+      else {
+        const show = chapterFloat() <= 6.5;
+        for (const d of discs) if (d.hiddenT <= 0 && !d.loading) d.g.visible = show;
       }
     }
     // Snap the pills to the current trace stage immediately: the trace
