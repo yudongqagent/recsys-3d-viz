@@ -458,7 +458,13 @@ export function createStoryScene(container, callbacks = {}) {
   // screen y 0.71, riding the caption's top edge. The row still
   // reinforces the lane heights (fast tab highest, slow tab lowest:
   // world 2.65 / 1.30 / 0.85).
-  const TAB_ROWS = [1.05, 0.80, 0.85];
+  // Round 21: the slow row 0.85 -> 1.05 (same as the fast row) —
+  // eval #21 read the 0.861 tabs as sitting below their deck edge;
+  // probe21c2 measured the tab bottom above the deck edge, but the
+  // slow row was still the lowest of the three (fast 1.05 / mid 0.80 /
+  // slow 0.85), so the slow tabs sat closest to their deck. Equal
+  // rows put every tab the same clear distance above its disc.
+  const TAB_ROWS = [1.05, 0.80, 1.05];
   // The rows used to alternate by disc index (0.55/1.05), which INVERTED
   // the lane height order whenever a fast disc (high lane) drew the low
   // row and a slow disc (low lane) drew the high row — at the track
@@ -509,9 +515,19 @@ export function createStoryScene(container, callbacks = {}) {
     const rail = bx(BELT.x1 - BELT.x0, 0.1, 0.08, steelMat);
     rail.position.set(0, 0.5, z); scene.add(rail);
   }
+  const slatDarkMat = std(0x2a3560, { metal: 0.3, rough: 0.55 });
+  // Round 21 (brief 6): the slats under the Serving crate are PALE,
+  // matching the pale belt segment. The round-18 pixel-brightness
+  // proof passed because the white chute/drawbridge filled the gap
+  // and hid the dark slats; once the gap is genuinely open (side
+  // dispatch), a dark slat scrolling through it reads as a dark sample
+  // (lum 0.12) and drags the gap's average below daylight. The slats
+  // scroll, so their material is assigned per frame in animate() by
+  // position (pale while x is in the crate's span 10.2-13.6).
+  const slatPaleMat = std(0xf7ecd2, { metal: 0.1, rough: 0.6, em: 0xf7ecd2, emi: 0.8 });
   const slats = [];
   for (let i = 0; i < 34; i++) {
-    const s = bx(0.16, 0.05, 1.84, std(0x2a3560, { metal: 0.3, rough: 0.55 }));
+    const s = bx(0.16, 0.05, 1.84, slatDarkMat);
     s.position.set(BELT.x0 + i * 0.8, 0.47, 0); scene.add(s); slats.push(s);
   }
   const rollers = [];
@@ -824,7 +840,10 @@ export function createStoryScene(container, callbacks = {}) {
       // ±0.158 in y, ∓0.086 in z) — the same rect the harness checks —
       // so a tab is hidden exactly when any corner would leave the
       // frame. A corner behind the camera is off-frame by definition.
+      // Round 21: the same projection also gives the tab's rightmost
+      // screen-x (tabX1), used for the Dive-panel clip below.
       let offFrame = false;
+      let tabX1 = 0;
       if (d.scored) {
         camera.getWorldDirection(_camDir);
         const cx = d.g.position.x, cy = d.g.position.y + d.tab.position.y, cz = d.g.position.z;
@@ -833,6 +852,7 @@ export function createStoryScene(container, callbacks = {}) {
           const inFront = (_tabV.x - camera.position.x) * _camDir.x + (_tabV.y - camera.position.y) * _camDir.y + (_tabV.z - camera.position.z) * _camDir.z > 0;
           if (!inFront) { offFrame = true; break; }
           _tabV.project(camera);
+          tabX1 = Math.max(tabX1, (_tabV.x + 1) / 2);
           if (Math.abs(_tabV.x) > 1 || Math.abs(_tabV.y) > 1) { offFrame = true; break; }
         }
       }
@@ -858,19 +878,16 @@ export function createStoryScene(container, callbacks = {}) {
       // is the tracks (x 2.0-8.5) — the return path is not the Ranking
       // mechanism, and its tabs carry no information the tracks don't
       // already show — so they hide while the Ranking module is open.
-      // The threshold is the DISPLAY x (d.g.position.x, slot + the
-      // +/-0.5 positional pull), not the slot x: a disc with slot
-      // 8.5 and pull +0.5 sits at display x 9.0, and its tab (0.70
-      // wide, ~0.03 screen half-width) reaches screen-x 0.84 — under
-      // the panel. The cutoff is 8.2: a tab centred at display x 8.2
-      // (screen ~0.76) ends at 0.79, clear of the panel at 0.81.
-      // Shifting the Dive camera target right instead (probe17d: tgt
-      // 6.5 clears the panel) tilts the parallel tracks to -5 deg
-      // (the close camera's perspective), which is worse than hiding
-      // the return tabs. In the chapter view (openK 0) the return
-      // tabs stay — there is no panel there.
+      // Round 21: the cutoff is the tab's PROJECTED right edge
+      // (tabX1, computed above), not the display-x proxy. Probe21c
+      // proved the proxy misses: tabs at display x 8.2-8.3 project
+      // to tabX1 0.810-0.814 — under the panel at 0.81 — because the
+      // tilted tab's corners extend past centre ±0.35. The exact
+      // check (hide when tabX1 > 0.80, a hair inside the panel edge)
+      // catches them. In the chapter view (openK 0) the return tabs
+      // stay — there is no panel there.
       const rankingDive = modules.ranking && modules.ranking.openK > 0.5;
-      d.tab.visible = d.scored && !underCarousel && d.x < 10.3 && chapterFloat() < 6.5 && !fanAtServing && !nearServing && !aheadOfTrace && !offFrame && chapterOk && !(rankingDive && d.g.position.x > 8.2);
+      d.tab.visible = d.scored && !underCarousel && d.x < 10.3 && chapterFloat() < 6.5 && !fanAtServing && !nearServing && !aheadOfTrace && !offFrame && chapterOk && !(rankingDive && tabX1 > 0.80);
       // Round 17: OCCLUSION — a tab whose disc is hidden behind a
       // solid must not draw. The tab is depthTest-off (it draws over
       // everything), so a disc hidden behind the arch post, the
@@ -890,20 +907,24 @@ export function createStoryScene(container, callbacks = {}) {
       // 0.1 s and the tab returns when the disc emerges.
       d.tabOccluded = false;
       if (d.tab.visible && framesRendered > 0 && d.x >= 2.0 && d.x <= 10.3) {
-        // The ray targets a point just above the disc's top edge
-        // (centre + 0.10), not its centre: a slow disc rides at belt
-        // level (y 0.46) and the belt slats (top 0.495) graze its
-        // centre-ray while the disc's top (0.505) is plainly visible
-        // above them — a centre ray would hide a tab the tester can
-        // see the disc for (probe17c: the residual "blocked" tabs
-        // were slat grazes, not real occlusions). A ray to just above
-        // the top edge is clear exactly when some part of the disc is
-        // visible over the occluder, which is the honest criterion.
-        // (0.10, not 0.05: from the low Dive camera the sightline is
-        // steep enough that a +0.05 target still grazes a slat in
-        // front of the disc; +0.10 clears the 0.05-tall slats while
-        // the tall arch/bridge posts still block it.)
-        _tabTarget.copy(d.g.position); _tabTarget.y += 0.10;
+        // Round 21: the ray targets a point just above the disc's top
+        // edge (centre + 0.03), not centre + 0.10. Probe21c2 proved
+        // the +0.10 target has a blind spot ABOVE the disc: the disc
+        // is 0.15 thick (top at centre + 0.075), so +0.10 is above
+        // the disc entirely and tests the empty space over it, not
+        // the disc. Two floating tabs slipped through it over a lap:
+        // a fast disc on the return (x 8.56) hidden behind its own
+        // deck's end segment (the box tops out between +0.03 and
+        // +0.10 above the disc centre), and a slow disc at the entry
+        // (x 2.09) sunk among the belt slats (its top below the slat
+        // top, so the disc is genuinely hidden while its tab shows).
+        // Both are caught by a +0.03 ray and missed by +0.10. The
+        // round-17 worry (a +0.05 ray grazing a slat from the low
+        // Dive camera) is checked empirically: the harness compares
+        // the visible-tab sample count before/after (probe21c: 698
+        // chapter / 566 Dive) — a drop would mean slat-graze false
+        // positives, and the target goes back up.
+        _tabTarget.copy(d.g.position); _tabTarget.y += 0.03;
         _tabDir.copy(_tabTarget).sub(camera.position);
         const dist = _tabDir.length();
         // Sprites (the stage pills) need the raycaster's camera set
@@ -2278,18 +2299,22 @@ export function createStoryScene(container, callbacks = {}) {
     // edge −0.141) and from the 3/4 Dive; the top beams widen to
     // match (3.2, was 2.5). The posts stand just past the belt end
     // (13.6) on the floor — a dock gantry frame, not a pedestal.
+    // Round 21: the posts move out to ±1.9 (beams to 4.0) — the side
+    // dispatch chute (right edge x 1.75) crossed the front-right post
+    // at ±1.5; at ±1.9 it clears by 0.09. The posts clear the crate
+    // even further from the front and Dive.
     // Round 19: the posts are collected so the whole frame can hide at
     // the Recommendations chapter (probe19d: the back posts peek 22-24px
     // above rec card #3).
     const gantryPosts = [];
-    for (const [px, pz] of [[-1.5, -1.15], [1.5, -1.15], [-1.5, 1.15], [1.5, 1.15]]) {
+    for (const [px, pz] of [[-1.9, -1.15], [1.9, -1.15], [-1.9, 1.15], [1.9, 1.15]]) {
       const post = bx(0.12, 4.0, 0.12, darkMat); post.position.set(px, 1.0, pz); m.group.add(post); gantryPosts.push(post);
     }
     // Open frame top: two cross-beams + a thin spine, NOT a solid slab —
     // the old 2.4-deep slab read as a flat lid over the crate. The stamp
     // piston hangs from the spine (underside 2.72, unchanged).
-    const topBeamBack = bx(3.2, 0.16, 0.3, darkMat); topBeamBack.position.set(0, 2.8, -1.05); m.group.add(topBeamBack);
-    const topBeamFront = bx(3.2, 0.16, 0.3, darkMat); topBeamFront.position.set(0, 2.8, 1.05); m.group.add(topBeamFront);
+    const topBeamBack = bx(4.0, 0.16, 0.3, darkMat); topBeamBack.position.set(0, 2.8, -1.05); m.group.add(topBeamBack);
+    const topBeamFront = bx(4.0, 0.16, 0.3, darkMat); topBeamFront.position.set(0, 2.8, 1.05); m.group.add(topBeamFront);
     const topSpine = bx(0.16, 0.16, 2.4, darkMat); topSpine.position.set(0, 2.8, 0); m.group.add(topSpine);
     // No separate timer dial: the latency already lives in the stage pill
     // ("10 → 10 · X ms · measured") — a second chip below the pill reads as
@@ -2304,8 +2329,26 @@ export function createStoryScene(container, callbacks = {}) {
     // surface. A pale slide (emissive 0.8) makes the gap's middle bright,
     // and the gold dispatch discs read against it. The stamp piston still
     // uses steelMat — only the chute changes.
+    // Round 21 (brief 6): the chute moves to the crate's RIGHT SIDE
+    // (local x 1.3, was 0) — a SIDE dispatch. Probe21d proved the
+    // front chute OCCUPIES the under-crate gap: it covers 30% of the
+    // gap's screen rect (chapter) and 59% (Dive), and 15/20 rays
+    // through the gap hit the drawbridge/chute, not the floor — so
+    // the "bright daylight" the round-18/20 pixel proof measured was
+    // the white chute and the wooden drawbridge, not an open gap
+    // (eval #21: "the white chute fills the space between the legs").
+    // Any front-descending chute crosses the sightline to the gap
+    // floor from a high front camera, so no slope/width tweak can
+    // clear it — the dispatch must leave the gap's sightline. The
+    // chute now descends beside the crate (x 0.85-1.75, clear of the
+    // gap's x -0.77..0.77), fed by the drawbridge on the right wall,
+    // and the gap shows open bright FLOOR between the legs. The
+    // gantry posts move out to ±1.9 so the chute (right edge 1.75)
+    // clears the front-right post (was ±1.5 — the chute crossed it).
+    // The chute's z span (0.5-2.7, centre 1.6) overlaps the
+    // drawbridge's z range (0-0.56) at its top, so the ramp lands on it.
     const chuteMat = std(0xf7ecd2, { metal: 0.1, rough: 0.5, em: 0xf7ecd2, emi: 0.8 });
-    const chute = bx(0.9, 0.08, 2.2, chuteMat); chute.position.set(0, -0.05, 2.0); chute.rotation.x = 0.3; m.group.add(chute);
+    const chute = bx(0.9, 0.08, 2.2, chuteMat); chute.position.set(1.3, -0.05, 1.6); chute.rotation.x = 0.3; m.group.add(chute);
     // The crate (fades as it ships, so its materials are collected here).
     const crateGroup = new THREE.Group(); m.group.add(crateGroup);
     const crateMats = [];
@@ -2332,6 +2375,12 @@ export function createStoryScene(container, callbacks = {}) {
       const sLeg = bx(0.08, 0.67, 0.08, crateMat); sLeg.position.set(lx, 0.885, lz); crateGroup.add(sLeg);
     }
     const backWall = bx(2.0, 0.45, 0.08, crateMat); backWall.position.set(0, 0.775, -0.56); crateGroup.add(backWall);
+    // Round 21 (brief 6): a LOW FIXED front wall (matching the back
+    // wall) closes the crate's front — the drawbridge no longer lives
+    // there (it moved to the right wall, below). The crate stays an
+    // open container: the discs (tops at 1.30) clear the rim (1.0)
+    // and read from the chapter camera over the low wall.
+    const frontLowWall = bx(2.0, 0.45, 0.08, crateMat); frontLowWall.position.set(0, 0.775, 0.56); crateGroup.add(frontLowWall);
     // Front wall is a LIGHT-WOOD drawbridge, permanently folded down as a
     // ramp from the crate mouth toward the viewer. The old drawbridge used
     // the same dark crate wood and read as dark slate (testers mistook the
@@ -2340,11 +2389,20 @@ export function createStoryScene(container, callbacks = {}) {
     // wooden ramp. Round 7: NARROWED to 1.4 (was 2.0) so the crate legs
     // at ±0.95 peek out on either side of it. (There is no lid — the
     // crate is open-topped; the stamp press is the closing action.)
+    // Round 21 (brief 6): the drawbridge moves to the crate's RIGHT
+    // WALL (it fed the front chute, which occupied the gap — see the
+    // chute note). It now folds down from the right wall toward +x
+    // (pivot (0.96, 0.55, 0), rotation.z -1.75, so the +y extension
+    // points (0.984, -0.178, 0) — toward +x and slightly down), its
+    // far end (x 1.90, y 0.38) landing on the side chute's top
+    // (x 0.85-1.75, z 0.5). The wall is 0.08 thick in x, 0.95 long,
+    // 1.12 wide in z (the crate's depth). The gap's sightline (x
+    // -0.77..0.77) never crosses it.
     const woodLightMat = std(0xd9a441, { metal: 0.05, rough: 0.6, em: 0xd9a441, emi: 0.6 }); // round 18: 0.15 -> 0.6 (drawbridge covers the gap's top)
     crateMats.push(woodLightMat);
-    const frontWallPivot = new THREE.Group(); frontWallPivot.position.set(0, 0.55, 0.56); crateGroup.add(frontWallPivot);
-    const frontWall = bx(1.4, 0.95, 0.08, woodLightMat); frontWall.position.y = 0.475; frontWallPivot.add(frontWall);
-    frontWallPivot.rotation.x = 1.75;
+    const frontWallPivot = new THREE.Group(); frontWallPivot.position.set(0.96, 0.55, 0); crateGroup.add(frontWallPivot);
+    const frontWall = bx(0.08, 0.95, 1.12, woodLightMat); frontWall.position.y = 0.475; frontWallPivot.add(frontWall);
+    frontWallPivot.rotation.z = -1.75;
     for (const wx of [-0.96, 0.96]) {
       const wall = bx(0.08, 0.45, 1.12, glassMat); wall.position.set(wx, 0.775, 0); crateGroup.add(wall);
     }
@@ -2415,7 +2473,12 @@ export function createStoryScene(container, callbacks = {}) {
         const k = ph < 0.98 ? ph / 0.98 : 1;
         const op = ph < 0.98 ? 1 : 1 - (ph - 0.98) / 0.02;
         const extra = ph < 0.98 ? 0 : (ph - 0.98) / 0.02;
-        cd.position.set(0, 0.34 - k * 0.65 - extra * 0.24, 0.95 + k * 2.1 + extra * 0.3);
+        // Round 21: the side dispatch — the discs slide down the chute
+        // at local x 1.3 (was 0), z 0.55-2.65 (was 0.95-3.05, the chute
+        // moved to z 0.5-2.7). The fade still happens only past the
+        // visible chute end (z > 2.65), where the disc drops out of
+        // the main sightline.
+        cd.position.set(1.3, 0.34 - k * 0.65 - extra * 0.24, 0.55 + k * 2.1 + extra * 0.3);
         cd.material.opacity = op;
         cd.visible = op > 0;
       }
@@ -2488,12 +2551,14 @@ export function createStoryScene(container, callbacks = {}) {
       chuteDiscsOnChute: chuteDiscs.filter((d) => d.visible && d.material.opacity > 0.5).length,
       chuteDiscsOpaque: chuteDiscs.filter((d) => d.visible && d.material.opacity >= 0.99).length,
       // Round 10: per-disc chute state — the fade must happen only PAST
-      // the visible chute end (z > 3.05), never on the chute itself.
-      chuteDiscs: chuteDiscs.map((d) => ({ z: d.position.z, y: d.position.y, op: d.material.opacity, vis: d.visible })),
+      // the visible chute end (z > 2.65, round 21 — was 3.05 before the
+      // side dispatch moved the chute to z 0.5-2.7), never on the chute
+      // itself.
+      chuteDiscs: chuteDiscs.map((d) => ({ x: d.position.x, z: d.position.z, y: d.position.y, op: d.material.opacity, vis: d.visible })),
       shelfSlats: shelfSlats.length, shelfSlatGap: 0.12, riserIsShelf: true, riserWidth: 1.2,
       chuteDiscZ: chuteDiscs[0].position.z,
       crateDiscsVisible: crateDiscs.filter((d) => d.visible).length,
-      frontWallAngle: frontWallPivot.rotation.x,
+      frontWallAngle: Math.hypot(frontWallPivot.rotation.x, frontWallPivot.rotation.z), // round 21: the fold magnitude — the drawbridge is on the right wall now (rotation.z), not the front (rotation.x)
       frontWallOpaque: frontWall.material.opacity >= 1, frontWallLength: frontWall.geometry.parameters.height,
       frontWallLightWood: frontWall.material.color.getHex() === 0xd9a441,
       frontWallWidth: frontWall.geometry.parameters.width,
@@ -2515,13 +2580,16 @@ export function createStoryScene(container, callbacks = {}) {
       // Round 16: the bright gap floor (pale disc on the base top) —
       // the surface a high camera actually sees through the gap.
       gapFloor: { y: -1.34, r: 1.15, color: gapFloorMat.color.getHex(), emissive: gapFloorMat.emissiveIntensity },
-      gantryPostX: 1.5, gantryPostZ: 1.15, gantryPostTopY: 3.0, gantryPostBottomY: -1.0,
+      gantryPostX: 1.9, gantryPostZ: 1.15, gantryPostTopY: 3.0, gantryPostBottomY: -1.0, // round 21: posts ±1.5 -> ±1.9 (side dispatch chute clears the front-right post)
       // Module-local corners for the harness's screen-space daylight-gap
-      // check: the drawbridge panel (hinge edge + tip edge, pivot at
-      // (0, 0.55, 0.56), rotation.x 1.75) and the chute top surface
-      // (top end + bottom end, rotation.x 0.3).
-      drawbridgeCorners: [[-0.7, 0.55, 0.56], [0.7, 0.55, 0.56], [-0.7, 0.381, 1.495], [0.7, 0.381, 1.495]],
-      chuteCorners: [[-0.45, 0.313, 0.961], [0.45, 0.313, 0.961], [-0.45, -0.337, 3.063], [0.45, -0.337, 3.063]],
+      // check: the drawbridge panel (hinge edge + tip edge — round 21:
+      // the drawbridge is on the RIGHT wall now, pivot (0.96, 0.55, 0),
+      // rotation.z -1.75, so the panel runs x 0.96-1.90, y 0.55-0.38,
+      // z ±0.56) and the chute top surface (top end + bottom end,
+      // rotation.x 0.3 — round 21: the chute is at local x 1.3,
+      // z 0.5-2.7, so its corners are x 0.85-1.75).
+      drawbridgeCorners: [[0.96, 0.55, -0.56], [0.96, 0.55, 0.56], [1.895, 0.381, -0.56], [1.895, 0.381, 0.56]],
+      chuteCorners: [[0.85, 0.313, 0.56], [1.75, 0.313, 0.56], [0.85, -0.337, 2.66], [1.75, -0.337, 2.66]],
       hasLid: false, frontOpen: true,
       stampBeat: 1.5,
       stampRestY: 2.4, stampPressY: 1.38,
@@ -2572,6 +2640,14 @@ export function createStoryScene(container, callbacks = {}) {
     bFlash.scale.set(1.45, 1.45, 1); bFlash.position.y = 0.3; d.add(bFlash);
     batchDiscs.push({ mesh: d, tag: bTag, tagGlow: bTagGlow, tab: bTab, tabTex: bTabTex, flash: bFlash, tagShown: false, tabShown: false, tagT0: -1, tabT0: -1, tagPopT0: -1, tagAnim: 0, tabAnim: 0, tagDelay: i * 0.15, tagGlowDim: 1 });
   }
+  // Round 21 (brief 5): the batch discs' own parts join discParts, so
+  // the batch-tab occlusion check (in the trace step) does not raycast
+  // against the disc's own mesh/tag — the ray to the disc's top
+  // (+0.03) enters the disc's own cylinder, and without the exclusion
+  // it would always "hit" and hide every batch tab. (The tab is a
+  // Plane and the flash/glow are Sprites, so the Box/Cylinder filter
+  // already excludes them.)
+  for (const b of batchDiscs) { discParts.add(b.mesh); discParts.add(b.tag); }
   // Gold glow trail following the lead disc's recent path.
   const trailSprites = [];
   for (let i = 0; i < 12; i++) {
@@ -2622,8 +2698,8 @@ export function createStoryScene(container, callbacks = {}) {
   const DWELL_CAMS = [
     { pos: [-12.0, 4.5, 7.5], tgt: [-13.5, 3.6, 0] }, // Ingestion
     { pos: [-6.2, 5.0, 8.0], tgt: [-7.2, 4.0, 0] }, // Feature Store (tags in frame)
-    { pos: [-1.4, 5.0, 8.0], tgt: [-2.4, 4.0, 0] }, // Candidate Generation
-    { pos: [6.2, 4.0, 7.0], tgt: [3.3, 3.6, 0] }, // Ranking (lead tab 165px, probe19c; was z 7.5 / 155px)
+    { pos: [-1.4, 5.0, 9.0], tgt: [-2.4, 3.0, 0] }, // Candidate Generation (round 21: target y 4.0 -> 3.0, z 8 -> 9 — probe21e/21e2: the old target put the basin's front rim at screen y 1.01, into the dock row; the new one puts it at 0.81, pill 0.11-0.31)
+    { pos: [4.2, 5.2, 9.5], tgt: [4.2, 2.6, 0] }, // Ranking (round 21: candidate D, probe21b5 — camera x = target x = lead disc x (4.2) makes all three lanes exactly 0.0 deg; lead tab 154px at scale 2.0; the old [6.2,4.0,7.0] put the lanes at 5.3/10.5/16.9 deg with the slow lane off the bottom of the frame — eval #21's "staggered decks")
     { pos: [7.2, 4.5, 7.0], tgt: [7.2, 4.0, 0] }, // Re-ranking
     { pos: [11.4, 4.0, 7.0], tgt: [11.7, 4.0, 0] }, // Serving (crate)
   ];
@@ -2765,8 +2841,10 @@ export function createStoryScene(container, callbacks = {}) {
       m.update(dt, t);
     }
 
-    // Belt: slats scroll, rollers spin, discs ride.
-    for (const s of slats) { s.position.x += BELT.speed * dt; if (s.position.x > BELT.x1) s.position.x -= (BELT.x1 - BELT.x0); }
+    // Belt: slats scroll, rollers spin, discs ride. A slat is pale
+    // while it is under the Serving crate (the pale loading mat,
+    // x 10.2-13.6) and dark elsewhere (round 21, brief 6).
+    for (const s of slats) { s.position.x += BELT.speed * dt; if (s.position.x > BELT.x1) s.position.x -= (BELT.x1 - BELT.x0); s.material = (s.position.x >= 10.2 && s.position.x <= 13.6) ? slatPaleMat : slatDarkMat; }
     for (const r of rollers) r.rotateY(dt * BELT.speed / 0.32);
     updateDiscs(dt);
 
@@ -3023,6 +3101,24 @@ export function createStoryScene(container, callbacks = {}) {
     // browser's frame rate, and until then the indicators were stale.
     applyTraceStage(0, 0);
     const t0 = performance.now();
+    // Round 21 (brief 1): the trace is anchored to the WALL CLOCK
+    // (Date.now()), not to performance.now() alone. Probe21a proved
+    // the round-15 fix changed nothing live: the cloud browser's
+    // monotonic clock runs ~3x fast, so performance.now() advances
+    // 3x faster than the wall clock and the perf-anchored trace
+    // completes in 7.03 s of wall time (eval #21 measured ~6-7 s,
+    // Ranking dwell ~1.17 s) while measuring 21.10 s in perf time.
+    // performance.now() and the rAF timestamp share the same
+    // monotonic clock per spec, so a fast monotonic clock speeds
+    // both equally — the round-15 "wall-clock" fix was still on the
+    // monotonic clock. The wall clock (Date.now()) is the only clock
+    // that is 21 s by definition. elapsed = min(perf, wall), so the
+    // trace runs 21 s of wall time even when the monotonic clock
+    // runs fast, and still 21 s when both clocks agree (min is a
+    // no-op then). A monotonic guard (elapsed never decreases)
+    // protects against a Date.now() step backward (clock adjust).
+    const t0Date = Date.now();
+    let prevElapsedWall = 0;
     const completed = await new Promise((resolve) => {
       let k = -1, idx = -1, prevK = -1, prevElapsed = 0, prevDwellIdx = -1;
       function step() {
@@ -3034,7 +3130,17 @@ export function createStoryScene(container, callbacks = {}) {
           // instead of 21 s (probe15: a 2.6x-fast rAF clock gives
           // exactly 8.10 s, the tester's "8 s"). The wall clock is the
           // only clock that is 21 s by definition.
-          const elapsed = (performance.now() - t0) / 1000;
+          // Round 21: performance.now() is NOT the wall clock. Probe21a
+          // proved the round-15 fix changed nothing live — the cloud
+          // browser's monotonic clock itself runs ~3x fast, so
+          // performance.now() advances 3x faster than Date.now() and
+          // the perf-anchored trace completes in 7.03 s of wall time
+          // (eval #21: ~6-7 s, Ranking dwell ~1.17 s) while measuring
+          // 21.10 s in perf time. elapsed is now min(perf, wall) with
+          // a monotonic guard, so the trace is genuinely 21 s of wall
+          // time in the live browser.
+          const elapsed = Math.max(prevElapsedWall, Math.min((performance.now() - t0) / 1000, (Date.now() - t0Date) / 1000));
+          prevElapsedWall = elapsed;
           k = traceKAtTime(elapsed);
           // Round 18: the DWELL CAMERA. The step sets traceDwellIdx from
           // the wall clock (a dwell segment has k1 === k0); animate()
@@ -3208,7 +3314,7 @@ export function createStoryScene(container, callbacks = {}) {
               // while the batch dwells at Ranking, then a fade over the
               // travel to Re-ranking (k 0.694→0.812, t 14.0–15.0).
               // Lead disc only; the rest of the band stays dark/calm.
-              // Round 14 (brief 2): the lead tab ALSO GROWS to 1.5x
+              // Round 14 (brief 2): the lead tab ALSO GROWS to 2.0x
               // during the dwell, and every OTHER tab in the frame —
               // the batch's non-lead tabs (here) AND the belt tabs
               // (dimmed in updateDiscs) — dims to ~0.4. Brightness
@@ -3216,14 +3322,18 @@ export function createStoryScene(container, callbacks = {}) {
               // read as equally lit, because the belt tabs stayed bright
               // and the batch's non-lead tabs were full opacity. Contrast
               // (bigger + brighter lead, dimmer everything else) makes
-              // the lead unmistakable in a single frame. The grown lead
-              // tab (1.05 wide) still clears the next tab (0.70) on the
-              // 1.15-unit batch spacing by 0.275.
+              // the lead unmistakable in a single frame. Round 21: 1.5x
+              // -> 2.0x (probe21b5) — the dwell camera moved back to
+              // z 9.5 for parallel lanes, which shrinks the tab to
+              // ~115px at 1.5x; 2.0x restores it to ~154px. The grown
+              // lead tab (1.40 wide) still clears the next batch tab
+              // (0.70) on the 1.15-unit batch spacing: half-widths
+              // 0.70 + 0.35 = 1.05 < 1.15, by 0.10.
               const inDwell = k <= 0.694 + 1e-9;
               if (i === 0) {
                 b.tabAnim = Math.min(1, (elapsed - b.tabT0) / 1.5);
                 b.flash.material.opacity = inDwell ? 1.0 : Math.max(0, 1 - (k - 0.694) / 0.118);
-                b.tab.scale.setScalar(inDwell ? 1.5 : 1);
+                b.tab.scale.setScalar(inDwell ? 2.0 : 1);
               } else {
                 b.tabAnim = 1; b.flash.material.opacity = 0;
                 b.tab.material.opacity = inDwell ? 0.25 : 1;
@@ -3244,6 +3354,46 @@ export function createStoryScene(container, callbacks = {}) {
               b.tab.visible = false; b.flash.material.opacity = 0;
             }
             b.mesh.position.copy(p);
+            // Round 21 (brief 5): the BATCH tabs get the same occlusion
+            // check as the belt tabs (updateDiscs) — a batch tab whose
+            // disc is hidden behind the gauge tower, the Re-ranking
+            // arc, a carousel arm or its own deck must not draw as a
+            // floating tab. The belt check never covered the batch
+            // (the batch discs are not belt discs, and the tab was set
+            // in the step only). Same target (disc top + 0.03) and
+            // filter (Box/Cylinder, own parts excluded via discParts).
+            // Runs here, after the position is set and before
+            // renderFrame(), so the presented frame is correct — the
+            // occluders' matrices are current (animate() rendered
+            // before this step in the rAF queue).
+            // DWELLS ONLY (traceDwellIdx >= 0): the batch passes
+            // THROUGH the arch machine on its way to Re-ranking, so
+            // during the travel 3 of 5 discs are transiently behind
+            // the arch posts (probe21g: t=14.5, discs #1-#3 hidden
+            // behind the posts at x 3.4) and the check would hide
+            // their tabs for the whole arch passage — the batch is the
+            // trace's tracking signal and must stay visible while it
+            // travels. During a dwell the camera is settled, so an
+            // occlusion is stable and a floating tab is actually
+            // visible to the viewer — that is when the check applies.
+            // Travelling (not dwelling): the tab is the tracking
+            // signal — re-show it if a dwell hid it. The occlusion
+            // check below only runs during dwells, so a dwell hide
+            // must not leak into the travel (k <= 0.94 excludes the
+            // crate settling, which hides the tab for good).
+            if (traceDwellIdx < 0 && k <= 0.94) b.tab.visible = true;
+            if (b.tab.visible && framesRendered > 0 && traceDwellIdx >= 0) {
+              _tabTarget.copy(b.mesh.position); _tabTarget.y += 0.03;
+              _tabDir.copy(_tabTarget).sub(camera.position);
+              const bdist = _tabDir.length();
+              _tabRay.camera = camera;
+              _tabRay.set(camera.position, _tabDir.normalize());
+              _tabRay.near = 0.01; _tabRay.far = bdist - 0.05;
+              const bhits = _tabRay.intersectObjects(scene.children, true).filter((h) =>
+                !discParts.has(h.object) &&
+                (h.object.geometry?.type === "BoxGeometry" || h.object.geometry?.type === "CylinderGeometry"));
+              if (bhits.length) b.tab.visible = false;
+            }
           }
           batchHalo.position.copy(pos);
           // Round 10: the halo sprite AND its light both fade with the
@@ -3442,6 +3592,29 @@ export function createStoryScene(container, callbacks = {}) {
         const h = hits[0];
         const hp = origin.clone().addScaledVector(dir.clone().normalize(), h.distance).toArray().map((v) => +v.toFixed(2));
         return { geo: h.object.geometry.type, name: h.object.name || "", dist: +h.distance.toFixed(2), pos: hp, color: h.object.material?.color?.getHex(), emissive: h.object.material?.emissiveIntensity ?? 0 };
+      },
+      // Round 21 (brief 5): diagnostic for the batch-tab occlusion
+      // check — runs the EXACT live raycast (same target, same
+      // discParts filter including the batch discs) for each batch
+      // disc with a visible tab and returns the first hit (or null).
+      // The live check hides a tab when this returns non-null; the
+      // probe uses it to name the occluder instead of guessing.
+      batchOccluder: () => {
+        scene.updateMatrixWorld(true);
+        return batchDiscs.map((b) => {
+          const target = b.mesh.position.clone(); target.y += 0.03;
+          const dir = target.clone().sub(camera.position);
+          const dist = dir.length();
+          const rc = new THREE.Raycaster(camera.position, dir.normalize(), 0.01, dist - 0.05);
+          rc.camera = camera;
+          const hits = rc.intersectObjects(scene.children, true).filter((h) =>
+            !discParts.has(h.object) &&
+            (h.object.geometry?.type === "BoxGeometry" || h.object.geometry?.type === "CylinderGeometry"));
+          if (!hits.length) return null;
+          const h = hits[0];
+          const hp = camera.position.clone().addScaledVector(dir.clone().normalize(), h.distance).toArray().map((v) => +v.toFixed(2));
+          return { geo: h.object.geometry.type, name: h.object.name || "", dist: +h.distance.toFixed(2), pos: hp, color: h.object.material?.color?.getHex() };
+        });
       },
       // Round 12: name every mesh whose world bounding box contains the
       // point (used to identify an unnamed raycast blocker). Returns
