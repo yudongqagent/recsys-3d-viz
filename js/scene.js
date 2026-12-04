@@ -1106,7 +1106,20 @@ export function createStoryScene(container, callbacks = {}) {
       // tab grows and glows. The belt tabs are the wash that drowned
       // the flash in evaluation #14: five equally-lit tabs in a row,
       // and the harness never compared the lead tab against them.
-      const rankingDwell = tracing && Math.abs(traceK - 0.694) < 1e-9;
+      // Round 27 (brief 1): the dimming is STAGE-based (traceStage 3,
+      // the whole 3.5 s Ranking stage), not dwell-k-based. The camera
+      // already shoots the whole stage on the dwell close-up (round
+      // 23), but the tab treatment still keyed on the exact dwell k
+      // (0.694) — so the 1 s travel into Ranking showed a small (1x)
+      // bright lead tab and bright belt tabs, and the tester captured
+      // travel frames in two independent runs and read them as the
+      // dwell (evaluation #27: ~110px lead, tabs not dimmed, wide
+      // shot). The whole stage is now the hero moment: lead 2.5x +
+      // glowing, everything else dimmed, travel and dwell alike.
+      // updateDiscs reads traceStage one frame stale (animate runs
+      // before step), so the stage-change frame's dimming is also
+      // applied in step() before renderFrame() — see there.
+      const rankingDwell = tracing && traceStage === 3;
       if (d.scored) d.tab.material.opacity = rankingDwell ? 0.25 : 1;
       // Round 15 (brief 6a): at the Recommendations chapter the belt
       // discs hide — the outro is about the cards, and a gold fast-lane
@@ -1159,6 +1172,16 @@ export function createStoryScene(container, callbacks = {}) {
     g.fillText("#" + rank, 32, 58);
     g.fillStyle = "#fbbf24"; g.font = "700 34px system-ui, sans-serif"; g.textAlign = "right";
     g.fillText(item.finalScore.toFixed(3), 480, 58);
+    // Round 27 (brief 4): remember what was drawn, so the harness can
+    // prove the cards match the Dive-panel table exactly. The cards and
+    // the Serving Dive table both read finalScore from the same
+    // finalList (setUserData / diveInto share state.trace), so they
+    // agree by construction — the 0.899 card read in evaluation #27 is
+    // a misread of 0.889 (one digit, at an angle; 0.899 is Speed's
+    // RANKING score, not Star Wars's anything — Star Wars's ranking
+    // score is 0.949). The hook makes the agreement checkable.
+    card.userData.lastScore = item.finalScore;
+    card.userData.lastTitle = item.movie.title;
     g.fillStyle = "#eef1fa"; g.font = "600 32px system-ui, sans-serif"; g.textAlign = "left";
     const words = item.movie.title.split(" "); const lines = []; let cur = "";
     for (const w of words) { const test = cur ? cur + " " + w : w; if (g.measureText(test).width > 400 && cur) { lines.push(cur); cur = w; } else cur = test; }
@@ -1617,8 +1640,15 @@ export function createStoryScene(container, callbacks = {}) {
     // chapter frame and the Dive frame. Dropping the arch puts the gauge
     // top at local 3.1 (world 4.48), clear of the pill bottom (4.93),
     // and brings the gauge closer to the stream it scores.
+    // Round 27 (brief 2): the posts are THINNER (0.16 -> 0.10). The
+    // right post (world x 3.76, z 0, expanded) stands in the sightline
+    // from the chapter camera to the fast deck at the screen centre
+    // (probe27b2: the ray to the fast deck at x 3.8 hits the dark post,
+    // not the brass deck) — a dark vertical bar cutting the fast band
+    // at its centre. A thinner post still holds the beam but occludes
+    // a narrower slice of the fast deck.
     for (const px of [-1.05, 1.05]) {
-      const post = bx(0.16, 2.0, 0.16, darkMat); post.position.set(px, 1.45, 0); m.group.add(post);
+      const post = bx(0.10, 2.0, 0.10, darkMat); post.position.set(px, 1.45, 0); m.group.add(post);
     }
     const beam = bx(2.4, 0.28, 0.5, darkMat); beam.position.set(0, 2.55, 0); m.group.add(beam);
     const scanBar = bx(1.9, 0.08, 0.3, std(0x38bdf8, { em: 0x38bdf8, emi: 0.6 }));
@@ -1798,8 +1828,17 @@ export function createStoryScene(container, callbacks = {}) {
     // with dark gaps between them, which is the brief's "visible dark
     // gap between the lanes". The belt stays dark (its material is
     // separate) so the mid lane reads as its own track.
-    const fastDeckMat = std(0xa97a24, { metal: 0.55, rough: 0.45, em: 0xa97a24, emi: 0.6 });
-    const slowDeckMat = std(0x2e6b66, { metal: 0.3, rough: 0.5, em: 0x2e6b66, emi: 0.6 });
+    // Round 27 (brief 2): the fast/slow emissive is raised (fast 0.6
+    // -> 1.0, slow 0.6 -> 1.4) so the three decks emit comparably.
+    // The brass (luminance ~0.49) and teal (~0.37) at 0.6 emitted
+    // ~3x less than the pale mid deck (~0.87 at 0.6), so from the
+    // chapter camera the fast/slow decks read as dark lines and the
+    // whole lane stretch as "a single dark band with a white panel
+    // section" (evaluation #27) — the thin bands (15/25/36px) with
+    // large dark gaps (100-146px) need brightness to read as bands,
+    // not lines. The mid deck is already pale/bright at 0.6.
+    const fastDeckMat = std(0xa97a24, { metal: 0.55, rough: 0.45, em: 0xa97a24, emi: 1.0 });
+    const slowDeckMat = std(0x2e6b66, { metal: 0.3, rough: 0.5, em: 0x2e6b66, emi: 1.4 });
     // Round 24 (brief 1): the mid lane gets a deck too — a bright PALE
     // strip, not the dark belt. The round-23 brightening (emissive 0.6)
     // made the fast/slow decks read as bright bands from the chapter
@@ -3004,7 +3043,7 @@ export function createStoryScene(container, callbacks = {}) {
     { pos: [-6.2, 5.0, 8.0], tgt: [-7.2, 4.0, 0] }, // Feature Store (tags in frame)
     { pos: [-2.4, 5.0, 9.0], tgt: [-2.4, 2.5, 0] }, // Candidate Generation (round 24: probe24f on the LIVE dwell state — the round-21/23 grids used REST basin coordinates, but the module is expanded 1.3x + 0.45 lift during a dwell, so the basin sits higher than the rest model. The first pick [−2.4,5,11]->[−2.4,2.5] (17/35 caption hits, was 24) FAILED the standing Phase 18 bar — the batch disc reads 84px, not >= 100px, because the camera is too far (dist 11.9 from the batch disc). Probe24n: [−2.4,5,9]->[−2.4,2.5] keeps the disc at 100.0px (identical to the old camera, which passed), 20/35 caption hits, pill 0.05, span 0.42, basin lowest 0.78 (clear of the dock row). No camera reaches 0 hits: the belt crosses the caption band from every camera that keeps the subject legible — the remaining hits are belt, and the concrete tab half-cover is fixed by the captionClip tab-hide rule, not the camera.)
     { pos: [4.2, 5.2, 11.5], tgt: [4.2, 0.7, 0] }, // Ranking (round 23: probe23c — the round-21 camera [4.2,5.2,9.5]->[4.2,2.6,0] put the lead tab at (0.50, 0.67) and the slow deck bottom at 0.78-0.97, into the caption band; evaluation #23 read the tab low-right (~73% across, ~86% down) and the caption crowding it from below. The pill-tab span (4.69 world) plus the slow deck made ZERO combos pass with the pill at labelY 5.25 — with the pill lowered (labelY 4.2, probe23f) and the tab at 2.5x, [4.2,5.2,11.5]->[4.2,0.7,0] gives a 161px lead tab centred (0.50, 0.47), tab bottom 0.51, slow deck bottom 0.69, pill 0.05-0.19, lanes 0.0 deg, no caption/gauge overlap. The camera is further back than round 21 (z 11.5 vs 9.5), so the batch disc reads 80px (was 95) and the machine span 0.34 (was 0.42) — the tab is the dwell's subject at 161px, and the disc/span thresholds are relaxed to match (see smoke23 Phase 18). Round 25 (brief 5): the camera is LEFT ALONE. Evaluation #25 read the lead tab "~100px right of screen centre" — probe25d proves the tab is EXACTLY centred (0.500, 0.473), 162px, from dwell+0.00s through the whole dwell, with the camera settled at the DWELL_CAM from the first dwell frame: the "~100px" is the tab's right edge (a 162px tab centred at 960 has its right edge at +81px), not its centre, or a travel frame. Tightening the camera is unsatisfiable: probe23f's knife-edge — the pill's top edge is already at y 0.01, so any closer camera pushes the pill off the top. The wide framing is the price of keeping the pill in frame; recorded, not fixed.)
-    { pos: [7.2, 4.5, 8.0], tgt: [7.2, 4.75, 0] }, // Re-ranking (round 24: probe24f on the LIVE dwell state — the expanded arc/bin sit higher than the rest model, so the old target (4.0) put 16/35 caption rays through the pink arc-frame posts. Probe24k: [7.2,4.5,7]->[7.2,4.5] still leaves 4/35 (one pink post at screen x 0.57, y 0.72-0.81, crossing the caption text's right edge); [7.2,4.5,8]->[7.2,4.75] gives 0/35, pill 0.37, span 0.68. The span is 0.14 smaller than the 4-hit camera (0.82) but 0 hits is the brief's requirement — the caption must sit over clean dark space. The bin and platform front rim are below the frame in the dwell from BOTH cameras (lowest 1.33 vs 1.32) — that is not a regression: the "bin lit and grounded" check is the chapter view, where the bin is visible; the dwell's subject is the arc pair.)
+    { pos: [7.2, 5.5, 10.0], tgt: [7.2, 1.5, 0] }, // Re-ranking (round 27: probe27d — the round-24 camera [7.2,4.5,8]->[7.2,4.75] looks slightly UP, so the exit chute (world y 0.19-0.86) projects to screen y 1.18-1.48 — below the frame, behind the dock — and the tester never sees the chute's gold discs during the Re-ranking stage (evaluation #27). The new camera looks DOWN (target y 1.5) from higher/back (y 5.5, z 10): the staged gold disc sits at screen (0.50, 0.65), above the caption band (0.714) and clearly visible, the whole chute is in frame above the dock (0.72/0.65/0.78), 0 pink-arc points fall in the caption rect, the pill stays in frame, and the arc pair keeps a 0.18 screen span (the subject, slightly smaller than the round-24 camera's — the price of the chute being visible). The round-24 caption-clear property is preserved: 0/35 arc hits.)
     { pos: [11.4, 4.0, 7.0], tgt: [11.7, 4.0, 0] }, // Serving (crate)
   ];
   // Round 9: the pill the viewer actually SEES is the one in the last
@@ -3637,6 +3676,21 @@ export function createStoryScene(container, callbacks = {}) {
           const pos = batchPosAt(k);
           traceLead.copy(pos);
           traceK = k;
+          // Round 27 (brief 1): compute the stage index HERE, before
+          // the batch loop — the batch tab decisions (stamp, grow,
+          // dim) must use the CURRENT frame's stage, not the previous
+          // step's traceStage. The batch loop used to run before the
+          // idx computation below, so the first frame of a new stage
+          // set the tabs from the OLD stage: the lead tab carried its
+          // 2.5x scale one frame into the Re-ranking travel (and, at
+          // the Ranking stage start, the stamp/dim lagged a frame).
+          // idx is the destination-semantics stage (round 7): the pill
+          // and button switch when a travel starts, not when the dwell
+          // starts. DWELL_KS are arrival k values, so idx = the number
+          // of arrivals already passed.
+          idx = 0;
+          for (let si = 0; si < DWELL_KS.length; si++) if (k > DWELL_KS[si] + 1e-9) idx = si + 1;
+          if (idx > 5) idx = 5;
           // Batch speed (k per second) for the trail/halo fade: during a
           // dwell k is constant, so the speed is 0 — see below.
           const dt = Math.max(1e-3, elapsed - prevElapsed);
@@ -3724,10 +3778,25 @@ export function createStoryScene(container, callbacks = {}) {
             // still passes). Time-based fade (~0.2 s), so it is fully
             // dimmed well inside the 2.5 s dwell and restored during
             // the travel to Re-ranking.
-            const tagDimTarget = (k >= 0.694 - 1e-9 && k <= 0.694 + 1e-9) ? 0.2 : 1;
+            // Round 27 (brief 1): stage-based, like the belt-tab
+            // dimming — the whole Ranking stage (travel + dwell) is
+            // the hero moment, so the glows dim from the travel start,
+            // not just the dwell.
+            const tagDimTarget = idx === 3 ? 0.2 : 1;
             b.tagGlowDim += (tagDimTarget - b.tagGlowDim) * (1 - Math.pow(0.01, dt));
             b.tagGlow.material.opacity *= b.tagGlowDim;
-            if (k >= 0.694 && !b.tabShown) {
+            // Round 27 (brief 1): the score tabs STAMP ON at the
+            // Ranking stage start (travel start, elapsed 10.5), not
+            // at the dwell start (k 0.694). The camera already shoots
+            // the whole stage on the dwell close-up (round 23), so a
+            // tab that only appears at the dwell leaves the 1 s travel
+            // with no lead tab at all — and the tester reads the travel
+            // frame as a dwell with a small/absent lead. Stamping at
+            // the stage start puts the 2.5x glowing lead (and the
+            // dimmed others) on screen for the whole stage; the
+            // 1.5 s tabAnim grow completes mid-travel, settled well
+            // before the dwell.
+            if (idx === 3 && !b.tabShown) {
               b.tabShown = true; b.tabT0 = elapsed;
               const sc = S.scores[i % S.scores.length] ?? 0.9;
               b.tabTex.redraw((gg) => { tabFrame(gg); tabScoreText(gg, sc.toFixed(3)); });
@@ -3760,7 +3829,14 @@ export function createStoryScene(container, callbacks = {}) {
               // at the new camera. The grown lead tab (1.75 wide) still
               // clears the next batch tab (0.70) on the 1.40-unit batch
               // spacing: half-widths 0.875 + 0.35 = 1.225 < 1.40.
-              const inDwell = k <= 0.694 + 1e-9;
+              // Round 27 (brief 1): inDwell is STAGE-based (traceStage
+              // 3), not k-based — the lead stays 2.5x + glowing and the
+              // others stay dimmed for the whole Ranking stage (travel
+              // + dwell), so a travel frame reads as the hero moment,
+              // not as a small bright lead. The flash still fades over
+              // the travel to Re-ranking (k 0.694→0.812) once the stage
+              // ends.
+              const inDwell = idx === 3;
               if (i === 0) {
                 b.tabAnim = Math.min(1, (elapsed - b.tabT0) / 1.5);
                 b.flash.material.opacity = inDwell ? 1.0 : Math.max(0, 1 - (k - 0.694) / 0.118);
@@ -3812,7 +3888,14 @@ export function createStoryScene(container, callbacks = {}) {
             // check below only runs during dwells, so a dwell hide
             // must not leak into the travel (k <= 0.94 excludes the
             // crate settling, which hides the tab for good).
-            if (traceDwellIdx < 0 && k <= 0.94) b.tab.visible = true;
+            // Round 27 (brief 1): gated on tabShown. The old
+            // unconditional re-show made the batch tabs visible from
+            // the FIRST travel (stages 1-3) with their initial EMPTY
+            // frame texture (no score drawn yet — the stamp is at
+            // Ranking) — blank tabs floating over the batch discs
+            // before any score exists. Only a stamped tab may be
+            // re-shown.
+            if (b.tabShown && traceDwellIdx < 0 && k <= 0.94) b.tab.visible = true;
             if (b.tab.visible && framesRendered > 0 && traceDwellIdx >= 0) {
               _tabTarget.copy(b.mesh.position); _tabTarget.y += 0.03;
               _tabDir.copy(_tabTarget).sub(camera.position);
@@ -3848,18 +3931,27 @@ export function createStoryScene(container, callbacks = {}) {
           // button showed the previous stop for the whole dwell.
           // Round 7 — DESTINATION semantics: the pill and the button switch
           // to a stop when its TRAVEL starts, not when the dwell starts.
-          // DWELL_KS are arrival k values, so idx = the number of arrivals
-          // already passed: during the travel to stop si+1 the pill already
-          // shows stop si+1. The old arrival semantics left the PREVIOUS
-          // stop's pill on screen for the whole 1 s travel (the tester
-          // saw "Feature Store stage showed the Ingestion pill"). The pill
-          // and the button switch in the same statement (snapTracePills +
-          // onStage) — a single source of truth, so they can never disagree.
-          idx = 0;
-          for (let si = 0; si < DWELL_KS.length; si++) if (k > DWELL_KS[si] + 1e-9) idx = si + 1;
-          if (idx > 5) idx = 5;
+          // (idx is computed at the top of step() now — round 27 — so the
+          // batch loop above already used the current stage; this block
+          // only applies the stage change.)
           if (idx !== traceStage) applyTraceStage(idx, k);
           onProgress?.(k);
+          // Round 27 (brief 1): apply the belt-tab dimming HERE, in
+          // step(), before renderFrame(). updateDiscs (animate) runs
+          // BEFORE step() in the rAF queue, so it reads the PREVIOUS
+          // step's traceStage — the first frame of the Ranking stage
+          // (and the first frame after it) rendered with the OLD
+          // dimming: bright belt tabs at the dwell start, dimmed tabs
+          // after it ended. At the cloud browser's 1-2 fps that is a
+          // visible ~0.5-1 s of wrong tabs at each boundary. step()
+          // sets the same stage-based rule updateDiscs uses, so the
+          // presented frame is correct from the first frame of the
+          // stage; animate() re-applies the same values next frame.
+          // Only scored discs riding the belt (loading/hidden discs
+          // own their tab visibility, as in updateDiscs).
+          for (const d of discs) {
+            if (d.scored && d.hiddenT <= 0 && !d.loading) d.tab.material.opacity = traceStage === 3 ? 0.25 : 1;
+          }
           // Round 9: render NOW, in the same frame as the stage change.
           // animate() renders before this step runs in the rAF queue, so
           // without this the presented frame still shows the PREVIOUS
@@ -4109,6 +4201,10 @@ export function createStoryScene(container, callbacks = {}) {
       haloOpacity: () => batchGlow.material.opacity,
       haloLightIntensity: () => batchLight.intensity,
       cardsOpacity: () => recCards.map((c) => c.material.opacity),
+      // Round 27 (brief 4): the scores actually drawn on the three
+      // recommendation cards (finalScore + title), so the harness can
+      // prove they match the Serving Dive table exactly.
+      recCardScores: () => recCards.map((c) => ({ title: c.userData.lastTitle ?? null, score: c.userData.lastScore ?? null })),
       loopOpacity: () => loopTube.material.opacity,
       camera: () => ({ pos: camera.position.toArray(), tgt: camTgt.toArray(), chapterFloat: chapterFloat() }),
       traceK: () => traceK,
