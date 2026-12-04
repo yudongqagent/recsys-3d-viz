@@ -24,8 +24,27 @@ body.trace-dwell #captions::after { opacity:0; }
 /* During a trace the caption must switch the instant the stage does —
    the 0.35 s crossfade left the old caption readable through the first
    third of every 1 s travel (round 11). The class is added/removed by
-   the trace button handler in app.js; scrolling keeps its fade. */
-body.tracing .cap { transition:none; }
+   the trace button handler in app.js; scrolling keeps its fade. Round
+   34 (brief 1): the opacity stays instant, but the dwell card's
+   background/border/padding fade over 0.4 s (matching the veil) so
+   the card does not pop at dwell boundaries. */
+body.tracing .cap { transition:opacity 0s, background-color .4s ease, border-color .4s ease, padding .4s ease, box-shadow .4s ease; }
+/* Round 34 (brief 1): the caption carries its own dark card during
+   trace dwells. The veil is OFF during dwells (round 20 — it hid the
+   Ranking lead tab), so the dwell caption sat over bright machine
+   (eval #34's headline: "Rules shape the final ten." over the
+   deep-rose chute and the gold disc). The round-27 tradeoff is
+   binding — no camera removes the chute from the band's centre while
+   keeping the staged disc above the band — so the fix is not a camera
+   move: the caption gets an opaque dark card covering the whole
+   caption band (CAP_RECT). The vertical padding (34px) is what makes
+   the one-line box cover the band exactly: box height 58.3 (one line
+   at 54px) + 68 = 126.3px = 0.126H at 998-1000px, so the box spans y
+   0.714-0.840. Two-line captions are taller and cover more. The card
+   is dwell-only: chapter views keep the veil (which already gives
+   them clean dark space), and the card never touches a dwell subject
+   — it only darkens the caption's own rect. */
+body.trace-dwell .cap { background-color:#080c1a; border:1px solid var(--line); border-radius:16px; box-shadow:0 18px 50px rgba(0,0,0,.55); padding:34px 28px; }
 .cap h1, .cap h2 { margin:0; font-size:clamp(28px,5.2vw,54px); line-height:1.08; letter-spacing:-.02em; }
 .cap h1 span, .cap h2 span { color:var(--accent); }
 .cap p { margin:10px 0 0; color:var(--muted); font-size:17px; }

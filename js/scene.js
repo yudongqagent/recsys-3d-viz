@@ -842,6 +842,25 @@ export function createStoryScene(container, callbacks = {}) {
     for (const d of involved) {
       drawScoreTab(d); d.tab.position.y = TAB_ROWS[scoreTier(d.score)]; d.tab.visible = true;
     }
+    // Round 34 (brief 2): snap each involved disc onto its new lane.
+    // The swap runs AFTER the per-disc loop (round 31 — it must read
+    // the current frame's tab visibility and post-move x), so a disc
+    // that just received a top score still sits at its OLD tier's
+    // height until the NEXT frame's lerp (lk = 1 - 1e-9^dt). At the
+    // live browser's ~1fps that is a full second of wall time with
+    // the tab caught at mid height — probe34a: the 0.949 tab at
+    // screen y 0.48/0.58 in 9/24 misses, at-top only 13/24 (54%)
+    // against 23/24 in-frame; the same 13/24 on ?v=45, so round 33
+    // did not regress it. The snap sets y/z to the geometrically
+    // correct lane position at the disc's current x (the same target
+    // the lerp converges to), so the tab is on the fast lane in the
+    // same frame the score lands. The tab is a child of the disc
+    // group (line 669), so snapping the group moves the tab.
+    for (const d of involved) {
+      const tier = scoreTier(d.score);
+      d.g.position.y = inLanes(d) ? laneYAt(d.x, tier) + DISC_LIFT : 0.5;
+      d.g.position.z = inLanes(d) ? laneZAt(d.x, tier) : 0;
+    }
   }
   // Round 33 (brief 4): hide belt discs whose centre projects to the
   // extreme left/right frame edge during the Ranking dwell — they read
@@ -2346,13 +2365,22 @@ export function createStoryScene(container, callbacks = {}) {
     // deck over: the bright surface sits ~25px from the first bar
     // (the Dive's 58px dark gap passes; the chapter's 25px fails).
     // Extending the fast pad to 3.6 grows the dark gap to ~73px.
-    // The fast posts (x 3.8/4.23/4.66, z -1.75) stand clear of the
-    // pad's z-range (-3.3..-1.9) and below the deck, so the longer
-    // pad does not intersect them; the fast lane is flat here
-    // (laneFan = 1 past x 2.25), so the pad stays flat.
+    // Round 34 (brief 3): the 3.6 extension also covered the fast
+    // lane's bright brass deck from x 3.6 — probe34b: the fast lane
+    // reads bright only 13/35 of its length, fragmented (bright
+    // 2.2/2.4-2.7/3.4-3.5, dark pad 3.7-5.6), while mid/slow are
+    // 28/35 and 27/35. The 50px bar needs the pad start at ~3.89
+    // (round 33 measured 1.2u = 66px chapter, ~55px/unit), so the
+    // fast pad moves to 3.85 (gap ~56px, leadPad 17 — a little margin
+    // over the 50px bar, and the same bright count as 3.9) and the
+    // bright brass runs 2.0-3.85 (1.85u, 53% of the lane) instead of
+    // 1.6u (44%). The fast posts (x 3.8/4.23/4.66) stand clear of the
+    // pad's z-range and the lane is flat here (laneFan = 1 past
+    // 2.25), so the shorter pad is still flat and clear. Mid/slow
+    // pads stay at 4.3 (their pale/teal decks never read as a bar).
     const finishPadMat = std(0x0f172a, { metal: 0.2, rough: 0.6 });
     for (const tier of [0, 2]) {
-      const xA = tier === 0 ? 3.6 : 4.3, xB = 5.6;
+      const xA = tier === 0 ? 3.85 : 4.3, xB = 5.6;
       const yA = laneYAt(xA, tier), yB = laneYAt(xB, tier);
       const zA = laneZAt(xA, tier), zB = laneZAt(xB, tier);
       const dx = xB - xA, dz = zB - zA, dy = yB - yA;
@@ -4586,6 +4614,14 @@ export function createStoryScene(container, callbacks = {}) {
       moduleOpen: (key) => modules[key]?.openK ?? 0,
       moduleDiveK: (key) => modules[key]?.diveK ?? 0,
       moduleGroupScale: (key) => modules[key]?.group.scale.x ?? 1,
+      // Round 34 (brief 4): report a module group's visibility so the
+      // harness can prove the neighbours stay hidden for the whole of
+      // stage 4 (Ranking dwell) — raycast cannot (r160 ignores
+      // visible), and projecting a proxy point only shows the frustum
+      // covers the region. Returns null for an unknown key so the
+      // harness's guard fails the check instead of throwing on an
+      // older build (round-32 lesson).
+      moduleGroupVisible: (key) => modules[key]?.group.visible ?? null,
       // Round 12: raycast from `from` to `to` (world coords); returns the
       // first SOLID hit (Box/Cylinder — the arch, stamp, decks, carousel,
       // posts, and the discs themselves), or null if the line is clear.
