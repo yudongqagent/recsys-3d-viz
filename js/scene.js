@@ -584,6 +584,14 @@ export function createStoryScene(container, callbacks = {}) {
   const DISC_COLORS = [0x38bdf8, 0xa78bfa, 0x34d399, 0xfbbf24, 0xf472b6, 0xfb7185, 0x7dd3fc, 0xfda4af];
   const TAG_COLORS = [0x34d399, 0xfbbf24, 0x38bdf8];
   const discs = [];
+  // Round 28: the Re-ranking transferDisc (a moving disc like the belt
+  // discs) is registered here so the raycast debug hooks exclude it
+  // from occlusion/stripes the same way they exclude belt discs. It
+  // rides the belt through x 5.4-6.2 at y 0.55 — right over the
+  // mid-lane finish zone — and blocked the stripe rays (probe28l: the
+  // Dive tier-1 profile read bars 2-3 as void because the pale
+  // transferDisc sat on them). A moving disc is not a deck defect.
+  let transferDiscMesh = null;
   for (let i = 0; i < 26; i++) {
     const g = new THREE.Group();
     const m = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.09, 24), std(DISC_COLORS[i % DISC_COLORS.length], { rough: 0.3, metal: 0.2 }));
@@ -726,6 +734,56 @@ export function createStoryScene(container, callbacks = {}) {
   // matrices from a real render (on frame 1 they are still identity,
   // so the check is skipped until the first render lands).
   let framesRendered = 0;
+  // Round 28 (brief 2): while the Ranking Dive is open, the top pair
+  // (the two highest engine scores) is kept on discs in the Ranking
+  // lanes. The deal pairs them on adjacent discs, so they are together
+  // for ~2.8 s per 30 s lap — a tester watching 30 s and taking 4
+  // frames usually misses them (evaluation #28: neither top tab in
+  // 4 frames over ~30 s, worse than the 7% the harness measured).
+  // A SWAP (not a copy) moves the two top scores onto the two
+  // fast-lane discs nearest the lane centre and gives those discs'
+  // old scores to the discs that held the top scores — a permutation,
+  // so score uniqueness is preserved and the scores shown are the
+  // real engine scores; only which disc carries them changes
+  // (presentation, as in the round-11 tercile rotation and the
+  // round-25 deal pairing). Runs on Dive open and every 0.5 s while
+  // focused, so the pair is in view for the whole Dive; once the pair
+  // is in the lanes it is left alone until it exits, so the tabs do
+  // not jump between discs. Not run during a trace (the Dive cannot
+  // be opened mid-trace).
+  let topPairTimer = 0;
+  function ensureTopPairVisible() {
+    if (!S.scores?.length) return;
+    const sorted = [...S.scores].sort((a, b) => b - a);
+    const top2 = [sorted[0], sorted[1]];
+    const inLanes = (d) => d.scored && !d.loading && d.hiddenT <= 0 && d.x > LANES.x0 && d.x < LANES.x1[0] + LANE_RETURN;
+    const holders = top2.map((sc) => discs.find((d) => d.scored && Math.abs(d.score - sc) < 1e-9));
+    if (holders[0] && holders[1] && inLanes(holders[0]) && inLanes(holders[1]) && holders[0].tab.visible && holders[1].tab.visible) return;
+    // Round 28 (brief 2, fix): the centre discs are the two nearest
+    // the lane centre REGARDLESS of tier. The first version required
+    // fast-lane (tier 0) discs, but the deal pairs the fast discs so
+    // the fast lane is empty 43% of the time (a pair is in the lanes
+    // 4 s out of every 7 s) — the swap found < 2 centre discs and
+    // returned, so the pair stayed missing (probe28e2: 26/30 frames).
+    // A disc given a top score becomes tier 0 and glides to the fast
+    // lane — a sorting motion, the machine promoting it — so the tab
+    // is in the lanes and visible either way.
+    // The centre discs EXCLUDE the top-4 scores: the displaced scores
+    // go onto the old holders (past the lanes, out of view), and
+    // displacing 0.899/0.861 there dropped their Dive tab visibility
+    // below the 40% bar (smoke27 round-25f). The top-4 never move
+    // off an in-view disc; the displaced scores are rank 5+.
+    const top4 = new Set(sorted.slice(0, 4));
+    const centre = discs.filter((d) => inLanes(d) && !top4.has(d.score)).sort((a, b) => Math.abs(a.x - 3.8) - Math.abs(b.x - 3.8)).slice(0, 2);
+    if (centre.length < 2) return;
+    const oldScores = centre.map((d) => d.score);
+    centre[0].score = top2[0]; centre[1].score = top2[1];
+    if (holders[0] && holders[0] !== centre[0] && holders[0] !== centre[1]) holders[0].score = oldScores[0];
+    if (holders[1] && holders[1] !== centre[0] && holders[1] !== centre[1]) holders[1].score = oldScores[1];
+    for (const d of [...centre, ...holders.filter(Boolean)]) {
+      drawScoreTab(d); d.tab.position.y = TAB_ROWS[scoreTier(d.score)]; d.tab.visible = true;
+    }
+  }
   function updateDiscs(dt) {
     // Round 17: refresh the world matrices BEFORE the occlusion
     // raycasts below. The renderer's render() (which recomputes them)
@@ -741,6 +799,12 @@ export function createStoryScene(container, callbacks = {}) {
     // a 0.015-unit lag that does not affect the raycast (the target
     // is read directly from d.g.position, and disc parts are excluded).
     scene.updateMatrixWorld(true);
+    // Round 28 (brief 2): keep the top pair in view while the Ranking
+    // Dive is open (throttled to every 0.5 s of real time).
+    if (focusMode === "ranking" && !tracing) {
+      topPairTimer += dt;
+      if (topPairTimer >= 0.5) { topPairTimer = 0; ensureTopPairVisible(); }
+    } else topPairTimer = 0;
     let archActive = false, stampActive = false;
     for (const d of discs) {
       if (d.hiddenT > 0) {
@@ -1120,7 +1184,14 @@ export function createStoryScene(container, callbacks = {}) {
       // before step), so the stage-change frame's dimming is also
       // applied in step() before renderFrame() — see there.
       const rankingDwell = tracing && traceStage === 3;
-      if (d.scored) d.tab.material.opacity = rankingDwell ? 0.25 : 1;
+      // Round 28 (brief 1): the dimming is SIZE as well as opacity.
+      // The harness said the other tabs were 0.25 and the live browser
+      // still read them as bright — opacity alone is too subtle a
+      // channel to carry "dimmed" at a glance (a 0.25 gold number on
+      // a bright deck is still legible). A non-lead tab at 0.7x is
+      // unmistakably smaller next to the 2.5x lead, so the hero
+      // contrast reads from shape alone, not just brightness.
+      if (d.scored) { d.tab.material.opacity = rankingDwell ? 0.25 : 1; d.tab.scale.setScalar(rankingDwell ? 0.7 : 1); }
       // Round 15 (brief 6a): at the Recommendations chapter the belt
       // discs hide — the outro is about the cards, and a gold fast-lane
       // disc (y 1.6) projects above card #2's top edge. The belt stays;
@@ -1640,14 +1711,23 @@ export function createStoryScene(container, callbacks = {}) {
     // chapter frame and the Dive frame. Dropping the arch puts the gauge
     // top at local 3.1 (world 4.48), clear of the pill bottom (4.93),
     // and brings the gauge closer to the stream it scores.
-    // Round 27 (brief 2): the posts are THINNER (0.16 -> 0.10). The
-    // right post (world x 3.76, z 0, expanded) stands in the sightline
-    // from the chapter camera to the fast deck at the screen centre
-    // (probe27b2: the ray to the fast deck at x 3.8 hits the dark post,
-    // not the brass deck) — a dark vertical bar cutting the fast band
-    // at its centre. A thinner post still holds the beam but occludes
-    // a narrower slice of the fast deck.
-    for (const px of [-1.05, 1.05]) {
+    // Round 28 (brief 3): the posts are NARROWER apart (local ±1.05 ->
+    // ±0.95). The right post (world x 3.76, expanded) stood in the
+    // sightline from the chapter camera to the fast deck at the screen
+    // centre (probe27b2, probe28d2: the ray to the fast deck at x 3.8
+    // hits the dark post at [3.8, 2.23, 0.07], not the brass deck) —
+    // a dark vertical bar cutting the fast band at its centre, which
+    // is why the top deck read as dark navy and the top tabs hid
+    // behind the yellow machine (evaluation #28). Moving the posts
+    // OUTWARD (±1.35) fixed the centre but put the right post in the
+    // sightline to the open stretch (x 4.0-5.0, smoke27: 4/16 fast
+    // discs blocked) — the chapter sightlines to the open stretch
+    // cross z=0 at x' 3.97-4.81, so a post at 4.16 blocks them.
+    // Inward (±0.95, world x 3.64) clears BOTH: the centre ray
+    // (x 3.8) passes 0.09 clear of the post, and the open-stretch
+    // rays (x' >= 3.97) pass clear too. The beam (2.4) overhangs the
+    // posts by 0.25 a side, which still reads as supported.
+    for (const px of [-0.95, 0.95]) {
       const post = bx(0.10, 2.0, 0.10, darkMat); post.position.set(px, 1.45, 0); m.group.add(post);
     }
     const beam = bx(2.4, 0.28, 0.5, darkMat); beam.position.set(0, 2.55, 0); m.group.add(beam);
@@ -1692,7 +1772,15 @@ export function createStoryScene(container, callbacks = {}) {
     // the live occlusion check hides its tab, instead of a 0.22 wall.
     const archBack = bx(0.5, 2.3, 0.06, std(0x8fa3c7, { metal: 0.2, rough: 0.6 })); archBack.position.set(-0.3, 1.15, -0.37); m.group.add(archBack);
     const archLight = new THREE.PointLight(0xffe9b0, 2, 5); archLight.position.set(0, 2.3, 0.35); m.group.add(archLight);
-    const coverPivot = new THREE.Group(); coverPivot.position.set(0, 2.32, 0.42);
+    const coverPivot = new THREE.Group(); coverPivot.position.set(-0.35, 2.32, 0.42);
+    // Round 28 (brief 3): the cover is shifted LEFT (local x 0 ->
+    // -0.35). Closed, the dark-navy cover (screen 0.40-0.48,
+    // 0.36-0.42 from the chapter camera) sat on the fast deck's
+    // centre-left — the tester read the cover, not the brass deck,
+    // as "the top deck is dark navy" (evaluation #28, probe28d).
+    // Shifted left it clears the fast deck's centre (screen x 0.50);
+    // the gauge (local x 0, radius 0.55) stays covered (cover spans
+    // local -1.3..0.6) and the hinge still reads as a hinged panel.
     // Round 13: the cover is SHORTER (0.74 tall, bottom local 1.58,
     // was 1.0 / 1.32). The old cover's bottom edge sat over the
     // odd-row score tabs (1.3 above a disc at the stamp), so a tab
@@ -2374,6 +2462,7 @@ export function createStoryScene(container, callbacks = {}) {
     // Transfer disc: rides the belt in, up onto the carousel, half a turn,
     // back down onto the belt — in the new order.
     const transferDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.09, 24), std(0xf8fafc, { rough: 0.3, metal: 0.2, transparent: true, opacity: 1 }));
+    transferDiscMesh = transferDisc; // round 28: excluded from raycast hooks (see discs)
     transferDisc.castShadow = true; m.group.add(transferDisc);
     const transfer = { phase: "approach", t: 0, theta: Math.PI };
     // Event timing (seconds). Round 5: the exchange and the discard are
@@ -3079,9 +3168,118 @@ export function createStoryScene(container, callbacks = {}) {
     sp.material.needsUpdate = true;
   }
 
+  // Round 22 (brief 1): SERVER-RATE-CALIBRATED trace clock. The
+  // round-21 min(perf, date) fix is IN the live file (SHA-verified) and
+  // both anchors are captured at trace start — yet evaluation #22 still
+  // measured ~7 s, stages ~1.17 s. The negative control (probe22a)
+  // reproduces it exactly: with BOTH local clocks 3x fast the v34
+  // trace takes 7.03 s of real time while BOTH clocks "measure" 21.10 s
+  // — min() of two 3x-fast clocks is still 3x fast. No in-page clock
+  // can measure the tester's real time when both local clocks are fast.
+  // The only real-time reference a page has is the SERVER's clock, via
+  // a fetch response's Date header (GitHub Pages / Fastly, NTP-synced).
+  // A background sampler (from page load, so a span exists by the time
+  // Trace is clicked) fetches js/data.js with {cache:'no-store'} every
+  // 2 s and records (server seconds, performance.now, Date.now). The
+  // local clocks' RATE against server time is (localDelta/serverDelta)
+  // over the oldest+newest samples spanning >= 2 s of server time —
+  // the 1 s Date-header resolution makes short spans noisy, long spans
+  // accurate. The trace's elapsed is then the INTEGRAL of
+  // min(perfElapsed, dateElapsed) / rate, accumulated per step: the
+  // rate is the rate of the min() clock (min of the two clock rates,
+  // so all four skew combinations are correct), and the integral form
+  // means an early noisy rate only affects the early seconds — the
+  // total converges to 21 s as the rate converges, with no start delay
+  // and no retroactive jump. Fallback rate 1 (no samples / fetch
+  // failed / no Date header) is the old behaviour. The sampler never
+  // blocks the trace and never throws: a failed fetch just skips a
+  // sample and retries on the next tick.
+  const clockCal = (() => {
+    const samples = []; // {serverSec, perfMs, dateMs}
+    let timer = null;
+    function rate() {
+      if (samples.length < 2) return 1;
+      const a = samples[0], b = samples[samples.length - 1];
+      const span = b.serverSec - a.serverSec;
+      if (span < 2) return 1; // 1 s header resolution: short spans are noise
+      const rPerf = (b.perfMs - a.perfMs) / (span * 1000);
+      const rDate = (b.dateMs - a.dateMs) / (span * 1000);
+      const clamp = (r) => Math.min(5, Math.max(0.5, r));
+      // The min() clock's rate is the min of the two clock rates.
+      return Math.min(clamp(rPerf), clamp(rDate));
+    }
+    // Round 28 (brief 1): rateStable() — the rate for dt (discs,
+    // module expansion, mechanisms), which needs a STABLE rate. The
+    // 1 s Date-header resolution makes a 2 s span noisy by up to
+    // ±50% (the harness read 0.94 at skew 1, so the belt ran 6% fast
+    // and the lap phase shifted, breaking phase-sensitive checks).
+    // dt integrates the rate into positions, so an early noisy rate
+    // leaves a permanent phase offset; the trace's elapsed integral
+    // converges instead, so the trace keeps the fast rate(). A span
+    // of 8 s bounds the quantization error to ~±12%. Before that,
+    // dt uses rate 1 — with the 1.0 s cap that is exact at 1 fps and
+    // at most 2x fast at 2 fps for the first seconds, and the sampler
+    // starts at page load so it is settled long before the user
+    // reaches a module.
+    function rateStable() {
+      if (samples.length < 2) return 1;
+      const span = samples[samples.length - 1].serverSec - samples[0].serverSec;
+      if (span < 8) return 1;
+      return rate();
+    }
+    async function sample() {
+      try {
+        if (typeof fetch !== "function") return;
+        const res = await fetch(new URL("./data.js", import.meta.url).href, { cache: "no-store" });
+        const dateHdr = res?.headers?.get?.("Date");
+        if (!dateHdr) return;
+        const serverSec = new Date(dateHdr).getTime() / 1000;
+        if (!Number.isFinite(serverSec)) return;
+        samples.push({ serverSec, perfMs: performance.now(), dateMs: Date.now() });
+        // Keep the oldest (the rate's anchor) and the recent tail.
+        if (samples.length > 40) samples.splice(1, samples.length - 40);
+      } catch { /* no sample this tick; retry next tick */ }
+    }
+    function tick() {
+      sample();
+      timer = setTimeout(tick, 2000);
+    }
+    function start() {
+      if (timer !== null) return;
+      sample();
+      timer = setTimeout(tick, 2000);
+    }
+    return { rate, rateStable, start, samples: () => samples.map((s) => ({ ...s })) };
+  })();
+  // Start the background calibration at scene creation (page load), so
+  // a rate span exists by the time Trace is clicked.
+  clockCal.start();
+
   function animate() {
     requestAnimationFrame(animate);
-    const rawDt = clock.getDelta(), dt = Math.min(rawDt, 0.1), t = clock.elapsedTime;
+    const rawDt = clock.getDelta(), t = clock.elapsedTime;
+    // Round 28 (brief 1/2): dt is REAL seconds, not perf seconds.
+    // The perf clock runs ~3x fast in the cloud browser, so rawDt is
+    // ~3 perf-seconds per real second at ~1 fps — and the old clamp
+    // (dt = min(rawDt, 0.1)) made every dt-driven animation run at
+    // ~1/10 real speed live: the belt ran at 0.09 u/s (design 0.9),
+    // a Dive module took 8.0 s to open (design 0.8 s), and the score
+    // deal cycled 10x slow — so the top pair recurred every ~280 s,
+    // not ~28 s, and the tester watched 30 s and saw neither top tab
+    // (probe28b). The camera already used rawDt (round 15); the
+    // discs, module expansion, carousel, gears and rollers did not.
+    // Dividing by clockCal.rateStable() (the server-calibrated
+    // perf-clock rate, ~3 live, 1 in the harness) converts rawDt to
+    // real seconds; the 1.0 s cap keeps a backgrounded tab from
+    // teleporting the discs (a 60 s background gives dt = 1.0, so
+    // the belt advances 0.9 units, not 54). Before calibration the
+    // rate is 1, so dt = min(rawDt, 1.0) — at 1 fps that is 1.0 by
+    // luck (the true interval), at 2 fps 2x fast for the first ~2 s
+    // until the sampler's span exists; the sampler starts at scene
+    // creation, so it is calibrated long before the user reaches a
+    // module. t (clock.elapsedTime) stays on the perf clock — it is
+    // only a phase for tokens/gates/cards, not an integration.
+    const dt = Math.min(rawDt / clockCal.rateStable(), 1.0);
     // Time-based damping (not per-frame): at low frame rates a per-frame lerp
     // stretches every camera move and fade to several seconds.
     // Round 15: the camera follow and the scroll damping use rawDt (the
@@ -3390,73 +3588,6 @@ export function createStoryScene(container, callbacks = {}) {
     flyTween = { fromPos: camPos.clone(), toPos: new THREE.Vector3(...pos), fromTgt: camTgt.clone(), toTgt: new THREE.Vector3(...tgt), t0: performance.now(), dur, done };
   }
 
-  // Round 22 (brief 1): SERVER-RATE-CALIBRATED trace clock. The
-  // round-21 min(perf, date) fix is IN the live file (SHA-verified) and
-  // both anchors are captured at trace start — yet evaluation #22 still
-  // measured ~7 s, stages ~1.17 s. The negative control (probe22a)
-  // reproduces it exactly: with BOTH local clocks 3x fast the v34
-  // trace takes 7.03 s of real time while BOTH clocks "measure" 21.10 s
-  // — min() of two 3x-fast clocks is still 3x fast. No in-page clock
-  // can measure the tester's real time when both local clocks are fast.
-  // The only real-time reference a page has is the SERVER's clock, via
-  // a fetch response's Date header (GitHub Pages / Fastly, NTP-synced).
-  // A background sampler (from page load, so a span exists by the time
-  // Trace is clicked) fetches js/data.js with {cache:'no-store'} every
-  // 2 s and records (server seconds, performance.now, Date.now). The
-  // local clocks' RATE against server time is (localDelta/serverDelta)
-  // over the oldest+newest samples spanning >= 2 s of server time —
-  // the 1 s Date-header resolution makes short spans noisy, long spans
-  // accurate. The trace's elapsed is then the INTEGRAL of
-  // min(perfElapsed, dateElapsed) / rate, accumulated per step: the
-  // rate is the rate of the min() clock (min of the two clock rates,
-  // so all four skew combinations are correct), and the integral form
-  // means an early noisy rate only affects the early seconds — the
-  // total converges to 21 s as the rate converges, with no start delay
-  // and no retroactive jump. Fallback rate 1 (no samples / fetch
-  // failed / no Date header) is the old behaviour. The sampler never
-  // blocks the trace and never throws: a failed fetch just skips a
-  // sample and retries on the next tick.
-  const clockCal = (() => {
-    const samples = []; // {serverSec, perfMs, dateMs}
-    let timer = null;
-    function rate() {
-      if (samples.length < 2) return 1;
-      const a = samples[0], b = samples[samples.length - 1];
-      const span = b.serverSec - a.serverSec;
-      if (span < 2) return 1; // 1 s header resolution: short spans are noise
-      const rPerf = (b.perfMs - a.perfMs) / (span * 1000);
-      const rDate = (b.dateMs - a.dateMs) / (span * 1000);
-      const clamp = (r) => Math.min(5, Math.max(0.5, r));
-      // The min() clock's rate is the min of the two clock rates.
-      return Math.min(clamp(rPerf), clamp(rDate));
-    }
-    async function sample() {
-      try {
-        if (typeof fetch !== "function") return;
-        const res = await fetch(new URL("./data.js", import.meta.url).href, { cache: "no-store" });
-        const dateHdr = res?.headers?.get?.("Date");
-        if (!dateHdr) return;
-        const serverSec = new Date(dateHdr).getTime() / 1000;
-        if (!Number.isFinite(serverSec)) return;
-        samples.push({ serverSec, perfMs: performance.now(), dateMs: Date.now() });
-        // Keep the oldest (the rate's anchor) and the recent tail.
-        if (samples.length > 40) samples.splice(1, samples.length - 40);
-      } catch { /* no sample this tick; retry next tick */ }
-    }
-    function tick() {
-      sample();
-      timer = setTimeout(tick, 2000);
-    }
-    function start() {
-      if (timer !== null) return;
-      sample();
-      timer = setTimeout(tick, 2000);
-    }
-    return { rate, start, samples: () => samples.map((s) => ({ ...s })) };
-  })();
-  // Start the background calibration at scene creation (page load), so
-  // a rate span exists by the time Trace is clicked.
-  clockCal.start();
 
   // 21 s with a 2.5 s dwell at every module: the batch must be seen
   // changing (tag at the rack, stamp at Ranking, crate at Serving), not
@@ -3843,7 +3974,10 @@ export function createStoryScene(container, callbacks = {}) {
                 b.tab.scale.setScalar(inDwell ? 2.5 : 1);
               } else {
                 b.tabAnim = 1; b.flash.material.opacity = 0;
+                // Round 28 (brief 1): non-lead batch tabs shrink as
+                // well as dim (0.6x) — same reason as the belt tabs.
                 b.tab.material.opacity = inDwell ? 0.25 : 1;
+                b.tab.scale.setScalar(inDwell ? 0.6 : 1);
               }
             }
             if (k > 0.94) {
@@ -3908,6 +4042,24 @@ export function createStoryScene(container, callbacks = {}) {
                 (h.object.geometry?.type === "BoxGeometry" || h.object.geometry?.type === "CylinderGeometry"));
               if (bhits.length) b.tab.visible = false;
             }
+            // Round 28 (brief 5): the DOCK clip, for batch tabs too.
+            // The belt dock-clip (updateDiscs, threshold 0.90) does
+            // not cover the batch — evaluation #28 caught the lead
+            // 0.955 tab half behind the dock's top edge at the frame's
+            // left edge during the final camera move into Serving
+            // (travel, k 0.88-0.94, before the crate settling hides the
+            // tabs at k > 0.94). Same rule as the belt tabs: any corner
+            // below screen y 0.90 hides the tab. Runs every step, so it
+            // covers travel frames as well as dwells.
+            if (b.tab.visible && k <= 0.94) {
+              const s = b.tab.scale.x;
+              const cx = b.mesh.position.x, cy = b.mesh.position.y + 0.45, cz = b.mesh.position.z;
+              for (const [ox, oy, oz] of [[0.35 * s, 0.158 * s, -0.086 * s], [-0.35 * s, 0.158 * s, -0.086 * s], [0.35 * s, -0.158 * s, 0.086 * s], [-0.35 * s, -0.158 * s, 0.086 * s]]) {
+                _tabV.set(cx + ox, cy + oy, cz + oz);
+                _tabV.project(camera);
+                if ((1 - _tabV.y) / 2 > 0.90) { b.tab.visible = false; break; }
+              }
+            }
           }
           batchHalo.position.copy(pos);
           // Round 10: the halo sprite AND its light both fade with the
@@ -3950,7 +4102,7 @@ export function createStoryScene(container, callbacks = {}) {
           // Only scored discs riding the belt (loading/hidden discs
           // own their tab visibility, as in updateDiscs).
           for (const d of discs) {
-            if (d.scored && d.hiddenT <= 0 && !d.loading) d.tab.material.opacity = traceStage === 3 ? 0.25 : 1;
+            if (d.scored && d.hiddenT <= 0 && !d.loading) { d.tab.material.opacity = traceStage === 3 ? 0.25 : 1; d.tab.scale.setScalar(traceStage === 3 ? 0.7 : 1); }
           }
           // Round 9: render NOW, in the same frame as the stage change.
           // animate() renders before this step runs in the rAF queue, so
@@ -4062,6 +4214,8 @@ export function createStoryScene(container, callbacks = {}) {
       for (const m of moduleList) m.openTarget = m.key === key ? 1 : 0;
       const fc = focusCam(key);
       flyTo(fc.pos, fc.tgt, 1.0);
+      // Round 28 (brief 2): put the top pair in view at Dive open.
+      if (key === "ranking") ensureTopPairVisible();
     },
     exitFocus: () => { focusMode = null; for (const m of moduleList) m.openTarget = 0; },
     isFocused: () => !!focusMode,
@@ -4096,6 +4250,7 @@ export function createStoryScene(container, callbacks = {}) {
         scene.updateMatrixWorld(true);
         const discParts = new Set();
         for (const d of discs) { discParts.add(d.mesh); discParts.add(d.tag); discParts.add(d.tab); }
+        if (transferDiscMesh) discParts.add(transferDiscMesh); // round 28: moving disc, not a deck defect
         const origin = new THREE.Vector3(...from);
         const target = new THREE.Vector3(...to);
         const dir = target.clone().sub(origin);
@@ -4123,6 +4278,7 @@ export function createStoryScene(container, callbacks = {}) {
         scene.updateMatrixWorld(true);
         const discParts = new Set();
         for (const d of discs) { discParts.add(d.mesh); discParts.add(d.tag); discParts.add(d.tab); }
+        if (transferDiscMesh) discParts.add(transferDiscMesh); // round 28: moving disc, not a deck defect
         const origin = new THREE.Vector3(...from);
         const target = new THREE.Vector3(...to);
         const dir = target.clone().sub(origin);
@@ -4178,7 +4334,7 @@ export function createStoryScene(container, callbacks = {}) {
         });
         return out;
       },
-      discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible, bead: d.bead.visible, beadX: d.g.position.x, beadY: d.g.position.y + d.bead.position.y, beadZ: d.g.position.z, beadColor: d.bead.material.color.getHex(), beadEmissive: d.bead.material.emissiveIntensity, tabOccluded: d.tabOccluded ?? false, tabX: d.g.position.x, tabY: d.g.position.y + d.tab.position.y, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabDepthTest: d.tab.material.depthTest, tabRenderOrder: d.tab.renderOrder, loading: d.loading, visible: d.g.visible })),
+      discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible, bead: d.bead.visible, beadX: d.g.position.x, beadY: d.g.position.y + d.bead.position.y, beadZ: d.g.position.z, beadColor: d.bead.material.color.getHex(), beadEmissive: d.bead.material.emissiveIntensity, tabOccluded: d.tabOccluded ?? false, tabX: d.g.position.x, tabY: d.g.position.y + d.tab.position.y, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabScale: d.tab.scale.x, tabDepthTest: d.tab.material.depthTest, tabRenderOrder: d.tab.renderOrder, loading: d.loading, visible: d.g.visible })),
       labelInfo: () => STAGES.map((s) => {
         const lab = modules[s.key].label;
         const sc = s.labelScale ?? 0.73, w = 5.75 * sc, h = w * (252 / 640);

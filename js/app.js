@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=40";
-import { traceUser } from "./recsys.js?v=40";
-import { createStoryScene, STAGES } from "./scene.js?v=40";
+import { USERS } from "./data.js?v=41";
+import { traceUser } from "./recsys.js?v=41";
+import { createStoryScene, STAGES } from "./scene.js?v=41";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -324,8 +324,18 @@ function diveInto(key) {
     return `<tr><td colspan="3">${JSON.stringify(r)}</td></tr>`;
   }).join("");
   // The columns mean different things per stage — label them honestly.
+  // Round 28 (brief 4): the Ranking table showed the pre-re-ranking
+  // ranking scores under the heading "Final score" while the Serving
+  // table showed the post-re-ranking final scores under the same
+  // heading — the two Dive panels contradicted each other (Star Wars
+  // VI 0.949 vs 0.889, Speed 0.899 vs 0.919, evaluation #28). The
+  // Ranking rows are s4.ranked (ranking scores, no finalScore), the
+  // Serving/Re-ranking rows are finalList (finalScore), the Candidate
+  // rows are CF scores and the Feature rows are genre weights — so
+  // the score column is named per stage.
   const isEventRows = (st.sample || []).some((r) => r.type);
-  const heads = isEventRows ? ["Event", "Rating", "Date"] : ["Sample", "Final score", "Note"];
+  const scoreHead = { features: "Weight", candidates: "CF score", ranking: "Ranking score" }[key] || "Final score";
+  const heads = isEventRows ? ["Event", "Rating", "Date"] : ["Sample", scoreHead, "Note"];
   const dropped = (st.dropped || []).slice(0, 3).map((d) => `<tr><td>${d.movie.title}</td><td>${d.finalScore.toFixed(3)}</td><td>${d.reason}</td></tr>`).join("");
   $("#detail-body").innerHTML = `
     <h3>${st.name}</h3><p class="sub">${info.how}</p>
