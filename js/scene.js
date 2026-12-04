@@ -848,9 +848,11 @@ export function createStoryScene(container, callbacks = {}) {
       // so a tab is hidden exactly when any corner would leave the
       // frame. A corner behind the camera is off-frame by definition.
       // Round 21: the same projection also gives the tab's rightmost
-      // screen-x (tabX1), used for the Dive-panel clip below.
+      // screen-x (tabX1), used for the Dive-panel clip below, and the
+      // tab's screen rect (tabRect), used for the caption clip below.
       let offFrame = false;
       let tabX1 = 0;
+      let tabRect = null;
       if (d.scored) {
         camera.getWorldDirection(_camDir);
         const cx = d.g.position.x, cy = d.g.position.y + d.tab.position.y, cz = d.g.position.z;
@@ -859,16 +861,58 @@ export function createStoryScene(container, callbacks = {}) {
           const inFront = (_tabV.x - camera.position.x) * _camDir.x + (_tabV.y - camera.position.y) * _camDir.y + (_tabV.z - camera.position.z) * _camDir.z > 0;
           if (!inFront) { offFrame = true; break; }
           _tabV.project(camera);
-          tabX1 = Math.max(tabX1, (_tabV.x + 1) / 2);
+          const sx = (_tabV.x + 1) / 2, sy = (1 - _tabV.y) / 2;
+          tabX1 = Math.max(tabX1, sx);
+          if (!tabRect) tabRect = [sx, sx, sy, sy];
+          else { tabRect[0] = Math.min(tabRect[0], sx); tabRect[1] = Math.max(tabRect[1], sx); tabRect[2] = Math.min(tabRect[2], sy); tabRect[3] = Math.max(tabRect[3], sy); }
           // Round 23 (brief 6b): a tab whose corner projects below the
           // dock's top (screen y 0.92) hides instead of rendering
           // half-hidden behind the opaque dock — the Re-ranking trace
           // view's bottom row of Ranking tabs in evaluation #23. The
           // off-frame check above only catches corners past the screen
           // edge (|y| > 1); the dock covers y 0.92-1.0.
-          if (Math.abs(_tabV.x) > 1 || Math.abs(_tabV.y) > 1 || (1 - _tabV.y) / 2 > 0.92) { offFrame = true; break; }
+          // Round 24 (brief 6a): the threshold is 0.88, not 0.92.
+          // Evaluation #24 caught the Ranking tabs (0.955/0.861/0.899)
+          // sitting just above the viewport bottom edge in the
+          // Re-ranking trace view — fully visible, a near-miss, and
+          // lap-phase dependent (probe24g2: 0 visible tabs in the
+          // settled dwell, so they appear during the travel in, when
+          // the batch's x at the travel start varies by lap phase).
+          // The dock's top is at ~0.886, so 0.88 hides any tab whose
+          // corner dips into the dock band or touches it; every
+          // legitimate tab (Ranking dwell lead 0.47-0.69, chapter tabs
+          // <= 0.8) sits well above it.
+          if (Math.abs(_tabV.x) > 1 || Math.abs(_tabV.y) > 1 || (1 - _tabV.y) / 2 > 0.88) { offFrame = true; break; }
         }
       }
+      // Round 24 (brief 2): during a trace dwell, a tab whose rect
+      // overlaps the caption band hides instead of rendering
+      // half-covered by the caption text — evaluation #24 caught the
+      // 0.899 tab's top half hidden behind the Candidates caption.
+      // The camera reframe alone cannot clear the caption (probe24f:
+      // the belt crosses the band from every camera that keeps the
+      // subject legible), so the rule is the fix; the camera reframe
+      // (17/35 hits, was 24) reduces the belt in the band. The
+      // Ranking dwell's lead tab (screen y ~0.47) is nowhere near the
+      // band, and the Serving dwell's tabs are already hidden, so the
+      // rule never touches a dwell's subject. The band is the
+      // harness's CAP_RECT (x 0.3125-0.6875, y 0.714-0.840).
+      const captionClip = tracing && traceDwellIdx >= 0 && tabRect &&
+        tabRect[0] < 0.6875 && tabRect[1] > 0.3125 && tabRect[2] < 0.840 && tabRect[3] > 0.714;
+      // Round 24 (brief 6b): belt tabs between the carousel and the
+      // crate (x 8.5-10.3) hide at the Re-ranking chapter (cf >= 4.5)
+      // — evaluation #24 caught a 0.955 tab on a blue disc at the
+      // crate's left edge in the Re-ranking chapter view, a
+      // cross-stage bleed (fanAtServing only starts at cf 5.5). The
+      // carousel's own slot discs (x 6.7-7.7) are unaffected, and the
+      // rule is suspended during a trace (the trace's own hide zones
+      // govern there). The threshold is 4.5, not 5.0: probe24o proved
+      // the scroll damping lags a hair below the chapter (cf 4.996
+      // while the camera is visually at Re-ranking), so a 5.0 bound
+      // lets the bleed show in that window — the same lag the round-23
+      // chapterOk widening (1.5 -> 1.0) fixed. At cf 4.5 the camera
+      // is between Ranking and Re-ranking and the crate-bound tabs
+      // are at the far right edge, not the Ranking subject.
       // Round 15 (brief 6b): chapter-based tab visibility — a Ranking
       // tab (a scored disc at x >= 2.0, i.e. stamped at the arch) must
       // not bleed into the Feature Store / Candidates frames at the
@@ -909,7 +953,8 @@ export function createStoryScene(container, callbacks = {}) {
       // catches them. In the chapter view (openK 0) the return tabs
       // stay — there is no panel there.
       const rankingDive = modules.ranking && modules.ranking.openK > 0.5;
-      d.tab.visible = d.scored && !underCarousel && d.x < 10.3 && chapterFloat() < 6.5 && !fanAtServing && !nearServing && !aheadOfTrace && !behindOfTrace && !offFrame && chapterOk && !(rankingDive && tabX1 > 0.80);
+      const bleedToCrate = !tracing && chapterFloat() >= 4.5 && d.x > 8.5 && d.x < 10.3;
+      d.tab.visible = d.scored && !underCarousel && d.x < 10.3 && chapterFloat() < 6.5 && !fanAtServing && !nearServing && !aheadOfTrace && !behindOfTrace && !offFrame && !captionClip && !bleedToCrate && chapterOk && !(rankingDive && tabX1 > 0.80);
       // Round 17: OCCLUSION — a tab whose disc is hidden behind a
       // solid must not draw. The tab is depthTest-off (it draws over
       // everything), so a disc hidden behind the arch post, the
@@ -1660,6 +1705,23 @@ export function createStoryScene(container, callbacks = {}) {
     const fastDeckSlatMat = std(0x8a5f1a, { metal: 0.55, rough: 0.5 });
     const slowDeckMat = std(0x2e6b66, { metal: 0.3, rough: 0.5, em: 0x2e6b66, emi: 0.6 });
     const slowDeckSlatMat = std(0x235454, { metal: 0.3, rough: 0.55 });
+    // Round 24 (brief 1): the mid lane gets a deck too — a bright PALE
+    // strip, not the dark belt. The round-23 brightening (emissive 0.6)
+    // made the fast/slow decks read as bright bands from the chapter
+    // camera, but the mid lane is still the dark navy belt (0x1a2242),
+    // so from the Dive — where the mid lane is the big band in the
+    // middle of the frame — it reads as a dark navy band, not a bright
+    // band (evaluation #24). The pale strip (0xd7dee8, emissive 0.6)
+    // sits on the belt under the mid lane (top 0.50, the discs ride at
+    // 0.55 with a 0.005 clearance, exactly as the fast/slow decks) so
+    // all three lanes read as bright bands from every camera. The
+    // belt's own slats are hidden under the strip in x 2.0-5.6 (the
+    // strip is opaque) and the belt finish bars are raised to 0.55 so
+    // they stay proud of the strip's slats (top 0.53) — the round-22
+    // failure mode, where a stripe buried under the slats read as
+    // nothing.
+    const midDeckMat = std(0xd7dee8, { metal: 0.2, rough: 0.5, em: 0xd7dee8, emi: 0.6 });
+    const midDeckSlatMat = std(0x9fb0c8, { metal: 0.2, rough: 0.55 });
     const postMat = std(0xe2e8f0, { metal: 0.6, rough: 0.3, em: 0xe2e8f0, emi: 0.8 });
     // Round 12: the decks are SEGMENTED strips that follow the track —
     // each segment is a short box rotated to the track's tangent, so the
@@ -1695,7 +1757,7 @@ export function createStoryScene(container, callbacks = {}) {
         const yAxis = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
         const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
         const seg = bx(Math.hypot(dx, dy, dz) + 0.06, 0.12, DECK_W, mat);
-        seg.name = tier === 0 ? "fastDeckSeg" : "slowDeckSeg";
+        seg.name = tier === 0 ? "fastDeckSeg" : tier === 1 ? "midDeckSeg" : "slowDeckSeg";
         seg.position.set((xA + xB) / 2, (yA + yB) / 2 - 0.06, (zA + zB) / 2);
         seg.quaternion.setFromRotationMatrix(basis);
         scene.add(seg);
@@ -1748,6 +1810,11 @@ export function createStoryScene(container, callbacks = {}) {
     // the straight track the early leg would stand at z 0.66 — over
     // the belt, piercing its edge.
     fanStrip(2, 12, slowDeckMat, slowDeckSlatMat);
+    // Round 24 (brief 1): the mid lane's bright pale deck — see the
+    // midDeckMat comment above. The strip follows the mid lane (tier
+    // 1, y 0.5 constant, z 0) from the gate (x 2.0) to the terminus
+    // (x 5.6); it needs no posts or legs (it sits on the belt).
+    fanStrip(1, 12, midDeckMat, midDeckSlatMat);
     for (const laneK of [0.75, 0.9]) {
       const px = LANES.x0 + (LANES.x1[2] - LANES.x0) * laneK;
       const deckY = laneYAt(px, 2) - 0.06;
@@ -1820,10 +1887,14 @@ export function createStoryScene(container, callbacks = {}) {
     // 5.1, top 0.52 above the belt surface at 0.45 — above the belt
     // slats' tops at 0.495, which buried the old stripe).
     // Round 23: three thin bars, same as the deck stripes.
+    // Round 24: the bars are raised to 0.55 (top 0.57) — the mid-lane
+    // deck strip (brief 1) puts the mid lane's surface at 0.50 with
+    // slat tops at 0.53, so the old 0.50 centre (top 0.52) would sit
+    // BELOW the strip's slats and read as nothing from a shallow angle.
     for (const bx0 of [4.9, 5.2, 5.5]) {
       const beltBar = bx(0.2, 0.04, 1.5, finishMat);
       beltBar.name = "beltFinishBar";
-      beltBar.position.set(bx0, 0.50, 0);
+      beltBar.position.set(bx0, 0.55, 0);
       scene.add(beltBar);
     }
     // Round 16: TERMINUS — the merge deck slab is GONE, and the gate
@@ -1872,6 +1943,9 @@ export function createStoryScene(container, callbacks = {}) {
       deckWidth: DECK_W,
       fastDeckColor: fastDeckMat.color.getHex(),
       slowDeckColor: slowDeckMat.color.getHex(),
+      // Round 24 (brief 1): the mid lane's bright pale deck.
+      midDeckColor: midDeckMat.color.getHex(),
+      midDeckEmissive: midDeckMat.emissiveIntensity,
       fastDeckEmissive: fastDeckMat.emissiveIntensity,
       slowDeckEmissive: slowDeckMat.emissiveIntensity,
       postThickness: 0.18,
@@ -2563,12 +2637,24 @@ export function createStoryScene(container, callbacks = {}) {
       // stay (they project inside card #3, occluded by the opaque card)
       // and the crate stays (below the cards). Same precedent as the
       // Ranking gauge (round 17) and the floor rings (round 18).
+      // Round 24 (brief 5): the piston/head do NOT stay — probe24g
+      // proved the round-19 parenthetical is stale. The module is
+      // EXPANDED at cf 7 (1.3x + 0.45 lift), so the telescoping piston
+      // (top fixed at the beam underside, local y 2.72) sits at world
+      // y 3.99 and projects to screen (0.76, 0.29) — ~80px above card
+      // #3's top edge (0.37) — and the gold head (world y 3.57) to
+      // (0.75, 0.35), also above it. That thin dark piston is the
+      // "thin dark frame post" evaluation #24 saw peeking ~20px above
+      // card #3's top-right corner. The piston and head hide with the
+      // frame at cf >= 6.5; the crate stays (below the cards) and the
+      // stamp is not the Recommendations subject.
       const showGantry = chapterFloat() < 6.5;
       m.gantryVisible = showGantry; // round 19: harness asserts the hide
       returnPipe.visible = showGantry;
       returnToken.visible = returnToken.visible && showGantry;
       gantryPosts.forEach((p) => { p.visible = showGantry; });
       topBeamBack.visible = showGantry; topBeamFront.visible = showGantry; topSpine.visible = showGantry;
+      stampPiston.visible = showGantry; stampHead.visible = showGantry;
       // Stamp: rest 2.4, press 1.38 — a 1.02-unit stroke ending ON the top
       // disc (tops at 1.30). The real stamp event presses fast (0.6 s); the
       // demo beat is a 1.5 s cosine whenever the crate holds discs or
@@ -2612,6 +2698,9 @@ export function createStoryScene(container, callbacks = {}) {
       // Recommendations chapter (cf >= 6.5) so nothing peeks above the
       // rec cards.
       gantryVisible: m.gantryVisible ?? true, returnPipeVisible: returnPipe.visible,
+      // Round 24 (brief 5): the stamp piston + head hide with the frame
+      // (probe24g: the piston's top projects 80px above card #3).
+      stampPistonVisible: stampPiston.visible, stampHeadVisible: stampHead.visible,
       chuteDiscVisible: chuteDiscs.some((d) => d.visible && d.material.opacity > 0.5),
       chuteDiscsOnChute: chuteDiscs.filter((d) => d.visible && d.material.opacity > 0.5).length,
       chuteDiscsOpaque: chuteDiscs.filter((d) => d.visible && d.material.opacity >= 0.99).length,
@@ -2759,9 +2848,9 @@ export function createStoryScene(container, callbacks = {}) {
   const DWELL_CAMS = [
     { pos: [-12.0, 4.5, 7.5], tgt: [-13.5, 3.6, 0] }, // Ingestion
     { pos: [-6.2, 5.0, 8.0], tgt: [-7.2, 4.0, 0] }, // Feature Store (tags in frame)
-    { pos: [-1.4, 5.0, 9.0], tgt: [-2.4, 3.0, 0] }, // Candidate Generation (round 21: target y 4.0 -> 3.0, z 8 -> 9 — probe21e/21e2: the old target put the basin's front rim at screen y 1.01, into the dock row; the new one puts it at 0.81, pill 0.11-0.31)
+    { pos: [-2.4, 5.0, 9.0], tgt: [-2.4, 2.5, 0] }, // Candidate Generation (round 24: probe24f on the LIVE dwell state — the round-21/23 grids used REST basin coordinates, but the module is expanded 1.3x + 0.45 lift during a dwell, so the basin sits higher than the rest model. The first pick [−2.4,5,11]->[−2.4,2.5] (17/35 caption hits, was 24) FAILED the standing Phase 18 bar — the batch disc reads 84px, not >= 100px, because the camera is too far (dist 11.9 from the batch disc). Probe24n: [−2.4,5,9]->[−2.4,2.5] keeps the disc at 100.0px (identical to the old camera, which passed), 20/35 caption hits, pill 0.05, span 0.42, basin lowest 0.78 (clear of the dock row). No camera reaches 0 hits: the belt crosses the caption band from every camera that keeps the subject legible — the remaining hits are belt, and the concrete tab half-cover is fixed by the captionClip tab-hide rule, not the camera.)
     { pos: [4.2, 5.2, 11.5], tgt: [4.2, 0.7, 0] }, // Ranking (round 23: probe23c — the round-21 camera [4.2,5.2,9.5]->[4.2,2.6,0] put the lead tab at (0.50, 0.67) and the slow deck bottom at 0.78-0.97, into the caption band; evaluation #23 read the tab low-right (~73% across, ~86% down) and the caption crowding it from below. The pill-tab span (4.69 world) plus the slow deck made ZERO combos pass with the pill at labelY 5.25 — with the pill lowered (labelY 4.2, probe23f) and the tab at 2.5x, [4.2,5.2,11.5]->[4.2,0.7,0] gives a 161px lead tab centred (0.50, 0.47), tab bottom 0.51, slow deck bottom 0.69, pill 0.05-0.19, lanes 0.0 deg, no caption/gauge overlap. The camera is further back than round 21 (z 11.5 vs 9.5), so the batch disc reads 80px (was 95) and the machine span 0.34 (was 0.42) — the tab is the dwell's subject at 161px, and the disc/span thresholds are relaxed to match (see smoke23 Phase 18).)
-    { pos: [7.2, 4.5, 7.0], tgt: [7.2, 4.0, 0] }, // Re-ranking
+    { pos: [7.2, 4.5, 8.0], tgt: [7.2, 4.75, 0] }, // Re-ranking (round 24: probe24f on the LIVE dwell state — the expanded arc/bin sit higher than the rest model, so the old target (4.0) put 16/35 caption rays through the pink arc-frame posts. Probe24k: [7.2,4.5,7]->[7.2,4.5] still leaves 4/35 (one pink post at screen x 0.57, y 0.72-0.81, crossing the caption text's right edge); [7.2,4.5,8]->[7.2,4.75] gives 0/35, pill 0.37, span 0.68. The span is 0.14 smaller than the 4-hit camera (0.82) but 0 hits is the brief's requirement — the caption must sit over clean dark space. The bin and platform front rim are below the frame in the dwell from BOTH cameras (lowest 1.33 vs 1.32) — that is not a regression: the "bin lit and grounded" check is the chapter view, where the bin is visible; the dwell's subject is the arc pair.)
     { pos: [11.4, 4.0, 7.0], tgt: [11.7, 4.0, 0] }, // Serving (crate)
   ];
   // Round 9: the pill the viewer actually SEES is the one in the last
@@ -3027,7 +3116,35 @@ export function createStoryScene(container, callbacks = {}) {
     // evaluation #24 still reads "~50% fill", the camera is exhausted
     // and the fix is GEOMETRIC (wider decks, DECK_W 1.0 -> 1.5) — not
     // another camera move.
-    if (key === "ranking") return { pos: [3.8, 4.0, 5.5], tgt: [3.8, 0.0, 0] };
+    // Round 24 (brief 1): probe24d re-run with the pill constraint
+    // DROPPED (the pill is off-frame at the top in the Dive from every
+    // camera that keeps the tabs in frame — the Dive panel carries the
+    // module identity, so the pill is not required in the Dive frame)
+    // and probe24d2's worst-case check over the full lane (x 2.0-5.6,
+    // worst at x 2.0). The first pick, [3.8,6.0,5.5]->[3.8,0.3,0]
+    // (tabTop 0.059, span 0.83, thick 0.086), fixed the top clip but
+    // probe24h found a NEW defect it introduced: the high camera
+    // (y 6.0) puts the sightline to the fast entry discs (x 2.3-3.3)
+    // through the balance beam/weights (box at ~[3.1,3.8,1.4]) — 19
+    // occluded fast samples over a lap. The second pick,
+    // [3.8,4.5,6.5]->[3.8,0.6,0] (tabTop 0.151, occ 0), fixed the
+    // occlusion but FAILED the standing span bars (Phase 18 spanX 0.31
+    // < 0.35, spanY 0.57 < 0.68; Phase 22 span 0.68 < 0.70) — the span
+    // needs a CLOSE camera and the tabTop needs height or distance,
+    // and probe24m proved the two bars are jointly unsatisfiable at
+    // camera x 3.8 in the coarse grid. The fine grid (probe24m2,
+    // around the OLD camera) found the answer is a NUDGE, not a
+    // reframe: the old camera [3.8,4.0,5.5]->[3.8,0.0,0] fails the
+    // tabTop by a hair (-0.00) but passes every span bar, and raising
+    // the target 0.15 lifts the tabTop to +0.024 (worst case over the
+    // full lane) while keeping spanX 0.37, spanY 0.69, span22 0.82,
+    // thick 0.107, slowC 0.81, slowBot 0.92, termX 0.66, occ 0. The
+    // old camera's fast tab top was -0.00: the top-lane tabs were
+    // clipped by the viewport top edge (probe24a: offFrame-top 49
+    // distinct, ALL fast-lane discs) — that is why the Dive showed no
+    // 0.955/0.949 tabs. The mid lane's dark band is fixed by the pale
+    // mid deck strip, not the camera.
+    if (key === "ranking") return { pos: [3.8, 4.0, 5.5], tgt: [3.8, 0.15, 0] };
     // Serving Dive (round 8): a 3/4 view from the RIGHT SIDE, high enough
     // that the raised pill stays in frame. The leg-post vector is mostly
     // -z, and a front camera looks mostly -z, so from the front the legs
