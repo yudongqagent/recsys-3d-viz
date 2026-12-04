@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=28";
-import { traceUser } from "./recsys.js?v=28";
-import { createStoryScene, STAGES } from "./scene.js?v=28";
+import { USERS } from "./data.js?v=29";
+import { traceUser } from "./recsys.js?v=29";
+import { createStoryScene, STAGES } from "./scene.js?v=29";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -32,6 +32,10 @@ try {
 } catch (e) {
   showErr("The 3D scene could not start in this browser. (" + (e?.message || e) + ")");
 }
+// Round 16: debug seam for the harness — the real-init smoke drives the
+// page through its DOM (buttons, scroll, keys) and reads the scene state
+// (camera, trace stage) through this handle. Production code does not use it.
+window.__storyScene = scene;
 window.addEventListener("error", (e) => { const el = $("#err"); if (el.hidden) showErr("Something failed while loading the scene: " + (e.message || "unknown error")); });
 
 function runTraceData() {
@@ -92,6 +96,20 @@ window.addEventListener("keydown", (e) => {
 });
 
 // Scroll -> camera
+// Round 16: `lastChapter` / `lastTargetChapter` are declared HERE, above
+// the first onScroll() call. They used to be declared with `let` AFTER
+// onScroll() ran at module top level — onScroll() calls
+// updateDiveButton(), which reads lastTargetChapter, so the module threw
+// "Cannot access 'lastTargetChapter' before initialization" on load and
+// on EVERY scroll (the listener was registered before the throw). The
+// throw aborted module evaluation mid-file: the Trace/Dive button
+// handlers, renderUsers() and runTraceData() never ran (dead buttons,
+// no user data, no recommendation cards, no pill metric, captions and
+// dots never updated because syncChrome died on its first call too).
+// The red error banner on every chapter change was this same throw,
+// re-fired by the scroll listener. One misplaced declaration broke the
+// whole guided experience.
+let lastChapter = -1, lastTargetChapter = -1;
 function onScroll() {
   const max = document.documentElement.scrollHeight - window.innerHeight;
   scene?.setScrollProgress(max > 0 ? window.scrollY / max : 0);
@@ -106,7 +124,6 @@ onScroll();
 // Captions + dots follow the (damped) camera chapter; the Dive button follows
 // the scroll position itself, so it never trails a chapter behind after a jump.
 const caps = [...document.querySelectorAll(".cap")];
-let lastChapter = -1, lastTargetChapter = -1;
 function syncChrome() {
   if (!scene) return;
   const ch = Math.max(0, Math.min(7, Math.round(scene.getChapterFloat())));

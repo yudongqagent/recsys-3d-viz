@@ -1257,6 +1257,147 @@ it curved the tracks back together, so they read as short curved fans.
   Dive's n=0 from the off-frame check leaving the scroll at Serving,
   and the unidentified box on the slow centreline at x 5.0).
 
+## Round 16 — regression round: the TDZ that broke the live site, frontal Ranking cameras, no merge deck, bright gap floor (2026-12-03, ?v=29)
+
+Evaluation #16 (4/10, the worst yet) was a REGRESSION: round 15 broke
+the live site. A red error banner flashed on load and on nearly every
+chapter change — "Cannot access 'lastTargetChapter' before
+initialization" — both action buttons were dead, Recommendations was
+empty (no cards at all), the pill metric was a bare dash, and the
+smoke harness had passed 284/284 while the live site threw on load.
+That gap is the round's biggest process failure: the harness never ran
+the real initialization path.
+
+- **THE TDZ — one misplaced declaration broke everything.** In
+  app.js, `onScroll()` runs at module top level (line ~105) and calls
+  `updateDiveButton()`, which reads `lastTargetChapter` — declared
+  with `let` at line 109, AFTER the call. The module throws
+  mid-evaluation, so the Trace/Dive `onclick` handlers, `renderUsers()`
+  and `runTraceData()` at the bottom never run, and every scroll
+  re-throws (the banner on every chapter change). That one declaration
+  explains most of #16: dead buttons, no user data, no recommendation
+  cards (`setUserData` never runs, so `drawRecCard` is never called),
+  the pill metric "—" (`setCountSprite` is only called from
+  `setUserData`), the slow score 0.850 (the stale `S.scores` default),
+  no captions/dots (`syncChrome` dies on its first call reading
+  `lastChapter`, also in TDZ), the Dive button never hidden. Fix:
+  `let lastChapter = -1, lastTargetChapter = -1;` moved above the
+  first `onScroll()` call, with a comment recording the failure mode.
+- **REAL-INIT smoke (smoke16-init.mjs) — the harness now runs the
+  real app.js.** `hooks.mjs` strips `?v=` from relative import
+  specifiers (Node ESM cannot resolve `./data.js?v=28`); `dom.mjs`
+  gained rich elements (classList, dataset, textContent, innerHTML,
+  hidden, id, onclick), a document registry (`#id` resolves, `.cap`
+  returns the 8 captions, `#trace-progress i` resolves the bar),
+  a `scrollTo` that moves `scrollY` and fires scroll listeners
+  synchronously, keydown dispatch, error capture, and `fillText`
+  recording on every canvas (so the harness can prove a pill metric
+  or a card title actually rendered). The smoke imports the real
+  app.js and asserts: no throw on import; no error banner on load,
+  after the trace, after a Dive, on every chapter change, after a
+  dot click; 8 user chips (Maya first) and 8 dots; all 6 pill metrics
+  drawn ("15 → 15" … "10 → 10", "ms · measured"); the three rec card
+  titles drawn; Trace starts ("Tracing… 1/6") and completes in ~21 s
+  ("✓ Trace complete"); Dive opens the panel AND moves the camera;
+  exactly one caption on and the right dot on at each of the 8
+  chapters; Dive hidden at Recommendations with cards visible; End
+  lands on chapter 7, Home on 0; a dot click closes an open Dive.
+  60/60. **Negative control: the same assertions FAIL on the ?v=28
+  code** — the old app.js (extracted via `git show HEAD:js/app.js`,
+  imports rewritten to absolute paths) throws exactly "Cannot
+  access 'lastTargetChapter' before initialization". The harness can
+  now catch an init error; it could not before.
+- **Slow 0.850 vs 0.861 — the engine never changed.** The real
+  engine's slow tier is 0.861 (ranking sample scores [0.955, 0.949,
+  0.899, 0.861], verified by node). The 0.850 was the stale
+  `S.scores` default showing because `setUserData` never ran (the
+  TDZ). Fix: the default is now 0.861, and `setCountSprite` is called
+  for every stage before `createStoryScene` returns, so no pill ever
+  shows "—" even if `setUserData` hasn't run. A `DEFAULT_COUNTS`
+  table holds the real per-stage defaults.
+- **Ranking cameras are FRONTAL again — the diagonal was the lanes'
+  real enemy.** probe16c proved it: three x-parallel tracks project
+  at −6.4° / +28.6° / +52.7° from the diagonal (perspective converges
+  parallel lines, plus the steep 1.5-unit entry adds a ±60° V) —
+  exactly the tester's "different angles" read. From the front the
+  parallel section (x 3.5–8.5) projects at 0.0° / 0.0° / 0.0° — three
+  horizontal bands at screenY 0.40 / 0.51 / 0.61, gaps 0.11/0.10
+  constant. Chapter [5.2, 4.5, 14] → [5.2, 0.7, 0]; Dive [5.2, 4.0,
+  10.5] → [5.8, 0.9, 0]. The entry V (±60°) remains but is only the
+  first 1.5 units at the frame's left edge, behind the arch posts.
+  The smoke now measures track ANGLES (each ~0° within 2°) and
+  constant screenY gaps (≥ 0.08 at the terminus), not the diagonal's
+  spread.
+- **The merge deck is GONE.** probe16 proved a flat slab at y
+  0.36–0.48 spanning z −2.8…2.4 sat ABOVE the slow discs' return
+  path (their centres rise 0.05→0.5 over x 8.5–10), occluded 46/354
+  scored discs over a lap, and belt discs sank into it (deck top
+  0.48 vs belt disc bottom 0.45) — the "white deck holding one blue
+  disc". A flat slab cannot be the terminus of tracks at three
+  different heights. The terminus is now the three decks' ALIGNED
+  ENDS at x 8.5 (screen-x spread 0.039) plus discs visibly
+  converging back to the belt by x 10 (max|z| 0.36, max|y−0.5| 0.20).
+  `terminusX: 8.5` is exposed in the ranking debugState; all
+  `mergeDeck` references removed.
+- **The terminus gate was TRIED AND REMOVED.** A gate at x 8.6 made
+  blocking worse (55/354 vs 39/354) — tall posts at the track ends
+  stand in the sightline from the frontal camera to discs gliding
+  back over x 8.9–9.8. No gate meshes remain in scene.js.
+- **Re-rank bin front is a low scoop.** The bin's front rim was the
+  first raycast hit for most blocked slow discs at x 6.6–7.8. Front
+  wall height 1.15→0.85, front rim y 0.02→−0.28 — the bin is filled
+  from above through the back wall's chute notch, so this is honest.
+- **Serving gap: a pale FLOOR, proven by rayThrough.** The round-15
+  backdrop-overlap proof was the wrong test — a screen-rect overlap
+  does not prove the gap SHOWS the bright surface, and from a high
+  camera the gap's visible surface is its FLOOR (the dark base top),
+  not the wall behind it. A thin pale disc (`gapFloor`, 0xf7ecd2,
+  emissive 0.5) now sits on the base top under the crate. The proof
+  is `rayThrough` (new `_debug` hook): a ray from the camera THROUGH
+  each gap lower-middle point, continuing 6 units past it to the
+  first surface behind the gap — bright (emissive ≥ 0.5 or luminance
+  > 0.6) for at least 3 of 4 points, in chapter AND Dive. Probe16:
+  chapter 4/4 (gold chute disc + pale steel chute), Dive 3/4
+  (gapFloor, gapBackdrop, pale steel; the Dive's right-lower corner
+  is grazed by a dark crate edge, accepted as 1 of 4).
+- **Tabs hide at Serving in chapter view too.** `fanAtServing` is now
+  `!tracing && chapterFloat() >= 5.5 && d.x < 10.3` (was `d.x < 8.5`,
+  not suspended during traces) — the 0.949 tab left of the crate in
+  #16 was a Ranking tab that had drifted along the belt past x 8.5.
+- **The four floating glowing rings are GROUNDED.** They were the
+  stage rings hugging the dark invisible base (local y −1.26).
+  Reparented to the scene root at (stage.x, −1.66, 0), radius 1.8 —
+  floor markers around each module's footprint (ground at −1.70).
+- **Smoke fixes the frontal camera forced (probe16d/e/f/g).** The
+  frontal camera changed three old checks' premises, each proven by
+  a probe before the check was changed: (1) the mid-lane disc
+  visibility check raycast to the TAB — probe16d showed the rotating
+  carousel arms clip the tab's sightline (y 1.35, through the arms'
+  zone at y 1.5) while the disc beneath stays visible, so a
+  tab-ray "blocked" is a false positive; the check now raycasts to
+  the disc top (y + 0.1) over a full lap, per-disc (no disc blocked
+  > 30% of its samples) and per-lane (blocked < 25%; probe16f: fast
+  16%, mid 19%, slow 2%, worst disc 23% — discs flicker behind the
+  carousel frame/arms/posts for ~0.5 s as they pass through the
+  machine at x 7.2, a transient graze). (2) The fast-deck post check
+  raycast to the post mid (y 0.8) — probe16e showed the carousel's
+  upper hardware always crosses that sightline from the front (60/60
+  samples), while probe16g showed the post TOP (y 1.4, just under
+  the deck) IS reached; the check now uses rayThrough to y 1.4
+  (the deck joint is visible; the deck reads as feeding into the
+  carousel, not floating). (3) The lane-level terminus threshold
+  0.12 was diagonal-calibrated; the frontal gaps are a constant
+  0.11/0.10, so the threshold is 0.08. Also: the stamp-head check
+  uses < 1e-4, not === 0 (a floating-point boundary touch, not a
+  visible tab on the stamp); the convergence check samples a full
+  lap (the 0.4-wide window at x 9.8–10.2 usually catches n=0 discs
+  in a single instant).
+- **Verification:** smoke16-init 60/60 (negative control passes on
+  ?v=28: the TDZ ReferenceError); smoke16 305/305. Blocked-disc rate
+  at the frontal camera over a lap: 31/354 ≈ 8.8% (probe16) — the
+  remaining blockers are transient grazes (arch post, exchange
+  bridge posts, belt front rail, belt segment edge).
+
 ## Round 15 — wall-clock trace, real Dive zooms, five indicators, parallel tracks, daylight gap (2026-12-03, ?v=28)
 
 Evaluation #15 (5/10, down from 6) left three REAL bugs the harness

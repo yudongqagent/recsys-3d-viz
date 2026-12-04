@@ -88,7 +88,24 @@ const CHAPTERS = [
   // Probe-measured: centreline spread 0.00 (start) / 0.09 (mid) /
   // 0.19 (end), monotonic, no reconvergence; band gaps 0.08/0.07 at
   // mid, 0.18/0.17 at the end; pill in frame.
-  { pos: [10.5, 8.5, 10.5], tgt: [5.2, 0.7, 0] },
+  // Round 16: the camera is FRONTAL again ([5.2, 4.5, 14] → [5.2, 0.7, 0])
+  // — and the round-13 objection no longer applies. The diagonal camera
+  // was chosen to show the fan's Z divergence as lateral spread, but the
+  // tracks are PARALLEL now, and probe16 proved the diagonal is the
+  // reason they never read: three x-parallel tracks project at −6.4° /
+  // +28.6° / +52.7° from the diagonal (perspective converges parallel
+  // lines, and the steep 1.5-unit entry adds its own ±60° V) — the
+  // tester read exactly that: "a gold/tan deck angling up-right" and
+  // "a green belt angling down-left — different angles". From the front
+  // the parallel section (x 3.5–8.5) projects at 0.0° / 0.0° / 0.0° —
+  // three horizontal bands at screenY 0.40 / 0.51 / 0.61 — and the
+  // Z spread is irrelevant because the tracks are parallel: the Y
+  // spread (1.6 / 0.5 / 0.0) and the three distinct deck colours carry
+  // the separation. The entry V is still steep (±60° on screen) but it
+  // is only the first 1.5 units at the frame's left edge, behind the
+  // arch posts; the 5-unit parallel run dominates. The diagonal's one
+  // real advantage (lateral spread) is gone with the fan.
+  { pos: [5.2, 4.5, 14], tgt: [5.2, 0.7, 0] },
   // Re-ranking: raised target so the bin, the full chute and the plinth
   // sit above the caption band (round 6: the old target y 0.5 put the bin
   // plinth bottom at screen y 0.78, inside the caption text).
@@ -218,11 +235,27 @@ export function createStoryScene(container, callbacks = {}) {
 
   // ---- Shared machine state (live data lands here via setUserData) ----
   const S = {
-    scores: [0.955, 0.949, 0.899, 0.85],
+    scores: [0.955, 0.949, 0.899, 0.861],
     breakdown: { cf: 0.62, popularity: 0.14, quality: 0.18 },
     scoreIdx: 0, archActive: false, stampActive: false,
     candIn: 48, candOut: 33, totalMs: 12.4,
     topGenres: ["Action", "Drama", "Comedy"], ingestIn: 15,
+  };
+  // Round 16: the DEFAULT scores are the real engine values for the
+  // default user (Maya) — the old slow default 0.85 was stale (the real
+  // slow tier is 0.861, measured from the ranking sample), so before
+  // setUserData ran the slow tabs read 0.850. The pill metrics below
+  // are the same real defaults, so a pill never shows the "—"
+  // placeholder even if setUserData has not run yet (round 16: the
+  // "—" was visible for the whole session when app.js died before
+  // runTraceData()).
+  const DEFAULT_COUNTS = {
+    ingest: ["15 → 15", "0.3 ms · measured"],
+    features: ["15 → 5", "0.5 ms · measured"],
+    candidates: ["48 → 33", "14.2 ms · measured"],
+    ranking: ["33 → 33", "0.4 ms · measured"],
+    rerank: ["33 → 10", "0.4 ms · measured"],
+    serving: ["10 → 10", "0.8 ms · measured"],
   };
   const crane = { x: 0.35, arm: 0, tagHeld: false, bin: 0, tagColor: 0x34d399, dipping: false };
   // Tercile-rotating dealing (round 11): the stamp deals scores from
@@ -656,7 +689,14 @@ export function createStoryScene(container, callbacks = {}) {
       const underCarousel = d.x > CAROUSEL_X0 && d.x < CAROUSEL_X1 && Math.abs(d.g.position.z) < 1.3;
       // Round 14: the fan is the full track now (x 2.0–8.5), so the
       // Serving-view hide covers the whole track, not just x < 6.2.
-      const fanAtServing = chapterFloat() >= 5.5 && d.x < 8.5;
+      // Round 16: it covers the whole stretch to the crate (x < 10.3,
+      // not 8.5) — a scored disc at x 8.5–10.3 still showed its tab in
+      // the Serving CHAPTER view (evaluation #16: a 0.949 tab left of
+      // the crate), because the old rule only hid the trace hold's
+      // tabs past x 8.0. Suspended during a trace (the trace's own
+      // hide zones govern there, and a trace started from Serving
+      // must not hide the belt tabs at its earlier stages).
+      const fanAtServing = !tracing && chapterFloat() >= 5.5 && d.x < 10.3;
       // Round 14 (brief 3): at the trace's Serving hold, hide ALL tabs
       // in the Serving module's vicinity — the belt segment and the pink
       // platform left of the crate — not just over the crate rect
@@ -782,8 +822,18 @@ export function createStoryScene(container, callbacks = {}) {
     const grp = new THREE.Group(); grp.position.set(stage.x, 0, 0);
     const base = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.55, 0.28, 36), new THREE.MeshStandardMaterial({ color: 0x121830, metalness: 0.4, roughness: 0.45 }));
     base.position.y = -1.42; base.receiveShadow = true; grp.add(base);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.05, 10, 56), new THREE.MeshStandardMaterial({ color: stage.color, emissive: stage.color, emissiveIntensity: 1.0 }));
-    ring.rotation.x = Math.PI / 2; ring.position.y = -1.26; grp.add(ring);
+    // Round 16: the glow ring is a FLOOR MARKER, not part of the
+    // module group. It used to ride in the group at local y −1.26,
+    // hugging the dark base cylinder's top rim — and the base is
+    // nearly invisible against the dark ground, so the ring read as
+    // "four large glowing rings floating unexplained in the black void
+    // below the belt". Now it sits on the floor (scene root, y −1.66,
+    // just above the ground plane at −1.70) at radius 1.8 — wider than
+    // the base (1.4–1.55) so it shows as a glowing circle around the
+    // module's footprint, clearly grounded. It still pulses with the
+    // module's expansion (m.ring.material.emissiveIntensity, animate).
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.8, 0.05, 10, 56), new THREE.MeshStandardMaterial({ color: stage.color, emissive: stage.color, emissiveIntensity: 1.0 }));
+    ring.rotation.x = Math.PI / 2; ring.position.set(stage.x, -1.66, 0); scene.add(ring);
     // Labels live at scene root (not in the module group): the group's 1.3x
     // chapter expansion used to lift them above the frame. Pulled toward the
     // camera (z +1.2) and depthTest off, so no 3D object can ever cover a pill.
@@ -1450,30 +1500,27 @@ export function createStoryScene(container, callbacks = {}) {
       leg.position.set(px, (deckY - 1.0) / 2, laneZAt(px, 2));
       scene.add(leg);
     }
-    // Round 15: TERMINUS — one shared merge deck where all three
-    // tracks end together beside the carousel (x 8.5–10.0, y 0.42,
-    // z −2.8…+2.4). The old tracks ended at different places (the mid
-    // lane rejoined at 6.0 under the platform, the fast/slow at 8.5,
-    // the belt ran on to the crate), so there was no point where the
-    // three tracks visibly ended together — the tester read "no shared
-    // terminus". The merge deck is a single pale-steel platform
-    // spanning all three tracks' ends; the discs glide from their
-    // tracks down onto it and rejoin the belt over it, a visible
-    // transfer. It sits just below the belt top (top 0.48) so it reads
-    // as a platform, not a wall; it clears the carousel platform
-    // (bottom 0.87) and the bin (x ≤ 7.75), and the fast/slow posts
-    // stand before x 8.5. Bright end caps on the fast/slow decks at
-    // x 8.5 mark where the tracks end.
-    const mergeDeckMat = std(0xcbd5e1, { metal: 0.4, rough: 0.4, em: 0xcbd5e1, emi: 0.25 });
-    const mergeDeck = bx(1.5, 0.12, 5.2, mergeDeckMat);
-    mergeDeck.position.set(9.25, 0.42, -0.2);
-    mergeDeck.name = "mergeDeck";
-    scene.add(mergeDeck);
-    // (No end caps on the fast/slow decks: a cap at the track's end
-    // sits co-located with the last disc (x 8.46–8.5, same y/z) and
-    // blocks the ray to the disc centre — the "floating tab, no disc"
-    // the fix was meant to cure. The merge deck below is the terminus
-    // marker; the tracks end on it, visibly.)
+    // Round 16: TERMINUS — the merge deck slab is GONE, and the gate
+    // that replaced it is gone too. Probe16 proved a flat slab at
+    // y 0.36–0.48 spanning z −2.8…2.4 sits ABOVE the slow discs'
+    // return path (their centres rise 0.05→0.5 over x 8.5–10), so it
+    // occluded 46/354 scored discs over a lap and the belt discs sank
+    // into it (deck top 0.48 vs belt disc bottom 0.45) — the "white
+    // deck holding one blue disc" the tester saw. A GATE at x 8.6 was
+    // tried next and failed the same way: its tall posts stand in the
+    // sightline from the frontal camera to the discs gliding back over
+    // x 8.9–9.8 (55/354 blocked with the gate, worse than the 39
+    // without it) — a tall post at the track ends always occludes the
+    // return. So there is NO terminus structure: the terminus IS the
+    // three decks ending together at exactly x 8.5 — from the frontal
+    // camera their ends project to three screen points at the same
+    // screen x (0.61 / 0.63 / 0.65, within 0.04), a vertical line the
+    // eye reads as "the three tracks end here", and the discs visibly
+    // converge back to the belt over the return (laneFan → 0 by x 10).
+    // A flat slab cannot be the terminus of tracks at three different
+    // heights, and a tall frame cannot stand at their ends without
+    // occluding the return. The aligned ends + the converging discs
+    // are the terminus.
     m.debugState = () => ({
       tabWidth: discs[0].tab.geometry.parameters.width,
       tabDepthTest: discs[0].tab.material.depthTest,
@@ -1516,10 +1563,11 @@ export function createStoryScene(container, callbacks = {}) {
       // over LANE_RETURN past it.
       laneReturn: LANE_RETURN,
       laneEntry: LANE_ENTRY, discLift: DISC_LIFT,
-      // Round 15: the shared terminus — the merge deck's world rect
-      // (x 8.5–10.0, y 0.36–0.48, z −2.8…+2.4) and its material, so
-      // the harness can prove all three track ends land on it.
-      mergeDeck: { x0: 8.5, x1: 10.0, y0: 0.36, y1: 0.48, z0: -2.8, z1: 2.4, color: mergeDeckMat.color.getHex(), emissive: mergeDeckMat.emissiveIntensity },
+      // Round 16: the shared terminus is the ALIGNED ENDS of the three
+      // decks (all end at x 8.5) — see the note above. The harness
+      // proves the three ends project to the same screen x (within
+      // 0.05) and the discs converge to the belt by x 10.
+      terminusX: 8.5,
       bridgeSlabThickness: 0.12,
       laneYs: LANES.y, laneZs: LANES.z, laneAmp: LANES.amp,
       laneX0: LANE_X0, laneX1: LANE_X1, laneX1s: LANES.x1,
@@ -1638,15 +1686,25 @@ export function createStoryScene(container, callbacks = {}) {
     const binFloor = bx(1.0, 0.06, 0.8, binFloorMat); binFloor.position.y = -1.17; dropBin.add(binFloor);
     const binWallMat = std(0x94a3b8, { metal: 0.2, rough: 0.6, em: 0x94a3b8, emi: 0.6 });
     // Back wall (z -0.41) is two segments with a centre notch for the chute;
-    // front and sides are full.
-    for (const [wx, wz, ww, wd] of [[-0.47, -0.41, 0.16, 0.08], [0.47, -0.41, 0.16, 0.08], [0, 0.41, 1.1, 0.08], [-0.51, 0, 0.08, 0.74], [0.51, 0, 0.08, 0.74]]) {
-      const w = bx(ww, 1.15, wd, binWallMat); w.position.set(wx, -0.625, wz); dropBin.add(w);
+    // front and sides are full. Round 16: the FRONT wall is LOW (a scoop,
+    // top at local y −0.35 instead of −0.05) — the full-height front wall
+    // + rim stood directly in front of the slow Ranking track (z 2.2,
+    // disc centre y 0.05) and occluded every slow disc at x 6.6–7.8
+    // from the front cameras (probe16: the bin's front rim was the
+    // first hit for most blocked slow discs). The bin is filled from
+    // above (the chute enters through the back wall's notch), so a low
+    // front is honest — and the interior is more visible over it.
+    for (const [wx, wz, ww, wd, wh, wy] of [[-0.47, -0.41, 0.16, 0.08, 1.15, -0.625], [0.47, -0.41, 0.16, 0.08, 1.15, -0.625], [0, 0.41, 1.1, 0.08, 0.85, -0.775], [-0.51, 0, 0.08, 0.74, 1.15, -0.625], [0.51, 0, 0.08, 0.74, 1.15, -0.625]]) {
+      const w = bx(ww, wh, wd, binWallMat); w.position.set(wx, wy, wz); dropBin.add(w);
     }
     // Tall thick pink rim on the bin top, so the bin reads as a destination.
+    // Round 16: the FRONT rim is lowered with the front wall (top at
+    // local y −0.13) — the old tall front rim was the first raycast hit
+    // for the occluded slow discs. The side/back rims stay tall.
     const binRimMat = std(0xf472b6, { em: 0xf472b6, emi: 2.0 });
-    for (const [rx, rz, rw, rd] of [[-0.47, -0.41, 0.2, 0.12], [0.47, -0.41, 0.2, 0.12], [0, 0.41, 1.14, 0.12], [-0.53, 0, 0.12, 0.94], [0.53, 0, 0.12, 0.94]]) {
+    for (const [rx, rz, rw, rd, ry] of [[-0.47, -0.41, 0.2, 0.12, 0.02], [0.47, -0.41, 0.2, 0.12, 0.02], [0, 0.41, 1.14, 0.12, -0.28], [-0.53, 0, 0.12, 0.94, 0.02], [0.53, 0, 0.12, 0.94, 0.02]]) {
       const rim = bx(rw, 0.3, rd, binRimMat);
-      rim.position.set(rx, 0.02, rz); dropBin.add(rim);
+      rim.position.set(rx, ry, rz); dropBin.add(rim);
     }
     // A real light inside the bin: emissive surfaces alone do not light
     // the walls, so the interior read dark from the chapter camera.
@@ -1901,6 +1959,19 @@ export function createStoryScene(container, callbacks = {}) {
     // 2.0-wide drawbridge's footprint and were hidden behind it; the
     // tapered base did the rest of the pedestal illusion.
     m.base.scale.set(0.75, 0.5, 0.75);
+    // Round 16: a BRIGHT FLOOR for the under-crate gap. Probe16 proved
+    // the round-15 backdrop (behind the gap) is not what a high camera
+    // sees: from above, the gap's visible surface is its FLOOR — the
+    // dark base top — and the drawbridge/chute cover the gap's upper
+    // half from the front, so the backdrop only shows through a thin
+    // strip. A thin pale disc lying ON the base top (local y −1.34,
+    // radius 1.15, 0.02 thick — flat on the ground, no height, so it
+    // cannot read as a solid pedestal the way the round-14 floor pad
+    // did) makes the whole gap floor bright: daylight from above, in
+    // chapter AND Dive. The backdrop stays for the front view.
+    const gapFloorMat = std(0xf7ecd2, { metal: 0.1, rough: 0.6, em: 0xf7ecd2, emi: 0.5 });
+    const gapFloor = cy(1.15, 1.15, 0.02, gapFloorMat, 36);
+    gapFloor.position.set(0, -1.34, 0); gapFloor.name = "gapFloor"; m.group.add(gapFloor);
     // Round 8: the legs are THICKER (0.18, was 0.12) and BRIGHTER
     // (pale steel, emissive 0.5) — the old 0.12 legs vanished behind the
     // thick black gantry posts in the Dive close-up.
@@ -2136,6 +2207,9 @@ export function createStoryScene(container, callbacks = {}) {
       // from both cameras. The extra width/height is hidden behind the
       // crate (above y 0.5) and below the ground (below y −1.35).
       gapBackdrop: { x0: -1.4, x1: 1.4, y0: -1.6, y1: 0.8, z: -0.9, color: gapBackdropMat.color.getHex(), emissive: gapBackdropMat.emissiveIntensity },
+      // Round 16: the bright gap floor (pale disc on the base top) —
+      // the surface a high camera actually sees through the gap.
+      gapFloor: { y: -1.34, r: 1.15, color: gapFloorMat.color.getHex(), emissive: gapFloorMat.emissiveIntensity },
       gantryPostX: 1.15, gantryPostZ: 1.15, gantryPostTopY: 3.0, gantryPostBottomY: -1.0,
       // Module-local corners for the harness's screen-space daylight-gap
       // check: the drawbridge panel (hinge edge + tip edge, pivot at
@@ -2443,7 +2517,14 @@ export function createStoryScene(container, callbacks = {}) {
     // cuts the pill off the top AND the slow end off the bottom
     // (probe15c) — dist 11.7 is the closest that keeps both in frame
     // (pill 0.03–0.17, slow end 0.89, spread 0.22).
-    if (key === "ranking") return { pos: [10.5, 7.0, 9.0], tgt: [5.2, 1.8, 0] };
+    // Round 16: the Dive is FRONTAL too, like the chapter camera — a
+    // real zoom (dist ~7.3, was 11.7): closer, so the three horizontal
+    // tracks fill the frame. The diagonal Dive foreshortened the
+    // parallel section the same way the diagonal chapter camera did.
+    // Target x 5.8 (right of the lane centre) shifts the tab field
+    // left, clear of the open detail panel (right 360 px) — verified
+    // by probe over a full lap (max tab screen-x, zero panel hits).
+    if (key === "ranking") return { pos: [5.2, 4.0, 10.5], tgt: [5.8, 0.9, 0] };
     // Serving Dive (round 8): a 3/4 view from the RIGHT SIDE, high enough
     // that the raised pill stays in frame. The leg-post vector is mostly
     // -z, and a front camera looks mostly -z, so from the front the legs
@@ -2772,6 +2853,11 @@ export function createStoryScene(container, callbacks = {}) {
     return completed;
   }
 
+  // Round 16: initialise every pill's metric from the real defaults
+  // above, so no pill ever shows the "—" placeholder — setUserData
+  // overwrites them with the live trace values when it runs.
+  for (const [k, v] of Object.entries(DEFAULT_COUNTS)) setCountSprite(k, v[0], v[1]);
+
   return {
     setScrollProgress: (p) => {
       targetP = Math.max(0, Math.min(1, p));
@@ -2867,7 +2953,32 @@ export function createStoryScene(container, callbacks = {}) {
         // Hit position (world) so the harness can say WHERE the
         // occluder is, not just what it is.
         const hp = origin.clone().addScaledVector(dir.clone().normalize(), h.distance).toArray().map((v) => +v.toFixed(2));
-        return { geo: h.object.geometry.type, name: h.object.name || "", dist: +h.distance.toFixed(2), pos: hp };
+        return { geo: h.object.geometry.type, name: h.object.name || "", dist: +h.distance.toFixed(2), pos: hp, color: h.object.material?.color?.getHex(), emissive: h.object.material?.emissiveIntensity ?? 0 };
+      },
+      // Round 16: ray THROUGH a point — like raycastTo, but the ray
+      // continues `beyond` units past `to` instead of stopping at it.
+      // Used for the Serving gap: the gap's lower-middle point is empty
+      // space, so raycastTo reports "no occluder" without saying what
+      // the gap SHOWS — rayThrough continues to the first surface
+      // behind the gap (the bright gap floor, a gold chute disc, or the
+      // backdrop) and reports its name/colour, so the harness can prove
+      // the gap reads as daylight, not a void. `beyond` is in world
+      // units past `to` along the from→to direction.
+      rayThrough: (from, to, beyond = 6) => {
+        scene.updateMatrixWorld(true);
+        const discParts = new Set();
+        for (const d of discs) { discParts.add(d.mesh); discParts.add(d.tag); discParts.add(d.tab); }
+        const origin = new THREE.Vector3(...from);
+        const target = new THREE.Vector3(...to);
+        const dir = target.clone().sub(origin);
+        const dist = dir.length();
+        const rc = new THREE.Raycaster(origin, dir.normalize(), 0.01, dist + beyond);
+        rc.camera = camera;
+        const hits = rc.intersectObjects(scene.children, true).filter((h) => !discParts.has(h.object) && (h.object.geometry?.type === "BoxGeometry" || h.object.geometry?.type === "CylinderGeometry"));
+        if (!hits.length) return null;
+        const h = hits[0];
+        const hp = origin.clone().addScaledVector(dir.clone().normalize(), h.distance).toArray().map((v) => +v.toFixed(2));
+        return { geo: h.object.geometry.type, name: h.object.name || "", dist: +h.distance.toFixed(2), pos: hp, color: h.object.material?.color?.getHex(), emissive: h.object.material?.emissiveIntensity ?? 0 };
       },
       // Round 12: name every mesh whose world bounding box contains the
       // point (used to identify an unnamed raycast blocker). Returns
@@ -2895,6 +3006,10 @@ export function createStoryScene(container, callbacks = {}) {
         const sc = s.labelScale ?? 0.73, w = 5.75 * sc, h = w * (252 / 640);
         return { key: s.key, x: lab.position.x, y: lab.position.y, z: lab.position.z, w, h, depthTest: lab.material.depthTest, renderOrder: lab.renderOrder };
       }),
+      // Round 16: the module glow rings are floor markers (scene root,
+      // y −1.66) — their world position and radius, so the harness can
+      // prove they sit on the floor and not floating in the void.
+      rings: () => moduleList.map((m) => ({ key: m.key, x: m.ring.position.x, y: m.ring.position.y, z: m.ring.position.z, r: m.ring.geometry.parameters.radius, emissive: m.ring.material.emissiveIntensity })),
       // Module-local point -> world (accounts for the 1.3x expansion + lift).
       moduleLocalToWorld: (key, p) => modules[key]?.group.localToWorld(new THREE.Vector3(p[0], p[1], p[2])).toArray() ?? null,
       traceStage: () => traceStage,
