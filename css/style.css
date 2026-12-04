@@ -10,7 +10,15 @@ html, body { margin:0; padding:0; background:var(--bg); color:var(--text); font:
 #captions { position:fixed; inset:0; z-index:4; pointer-events:none; }
 /* Bottom veil: the 3D rings fade into darkness behind the captions, so the
    text always reads over near-black instead of over bright geometry. */
-#captions::after { content:""; position:absolute; left:0; right:0; bottom:0; height:46vh; background:linear-gradient(to top, rgba(5,7,15,.97) 0%, rgba(5,7,15,.78) 60%, transparent 100%); pointer-events:none; z-index:0; }
+#captions::after { content:""; position:absolute; left:0; right:0; bottom:0; height:46vh; background:linear-gradient(to top, rgba(5,7,15,.97) 0%, rgba(5,7,15,.78) 60%, transparent 100%); pointer-events:none; z-index:0; transition:opacity .4s ease; }
+/* Round 20: the veil is what hid the Ranking dwell's lead tab — it
+   projects at screen y 843-948 where the veil is 0.90 opaque (probe20a).
+   During a trace dwell the veil fades out so the dwell's subject (the
+   lead tab, the crate, the tags) reads at full brightness; the caption
+   text stays and reads via its text-shadow. The class is toggled by the
+   scene's trace step (traceDwellIdx >= 0) and removed when the trace
+   ends; the 0.4 s fade keeps it from popping at dwell boundaries. */
+body.trace-dwell #captions::after { opacity:0; }
 .cap { position:absolute; left:50%; bottom:16vh; transform:translateX(-50%); width:min(92vw,720px); text-align:center; opacity:0; transition:opacity .35s ease; text-shadow:0 2px 18px rgba(0,0,0,.85); padding:20px 28px; z-index:1; }
 .cap.on { opacity:1; }
 /* During a trace the caption must switch the instant the stage does —

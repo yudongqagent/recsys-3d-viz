@@ -1721,10 +1721,21 @@ export function createStoryScene(container, callbacks = {}) {
     // slivers each side. Now 1.6 wide in z (0.5 of white on either side
     // of a disc) and 0.3 in x (was 0.18), emissive 2.0 (was 1.2) — the
     // white reads on all three deck ends from the chapter camera.
+    // Round 20 (brief 2): evaluation #20 still saw only the middle
+    // stripe clearly — probe20b measured the ends at 39x21 / 46x35 /
+    // 60x55 px from the chapter camera (raycast-clear, just too small
+    // to read as finish lines) and the stripe top (+0.02) sitting BELOW
+    // the slat tops (+0.03), so from the shallow Dive angle the slats
+    // hide the stripe. Now 0.6 in x (was 0.3), centred at x 8.2 so the
+    // bar spans 7.9-8.5, flush with the deck end, and raised so its top
+    // sits +0.035 above the deck — just proud of the slats (+0.03) so
+    // it reads from the Dive too. The disc intersection (+0.03) is the
+    // same order as the slats' own (+0.025): the white shows on either
+    // side of a disc, as before.
     const finishMat = std(0xffffff, { metal: 0.3, rough: 0.4, em: 0xffffff, emi: 2.0 });
     for (const tier of [0, 2]) {
-      const stripe = bx(0.3, 0.02, 1.6, finishMat);
-      stripe.position.set(8.35, laneYAt(8.35, tier) + 0.01, laneZAt(8.35, tier));
+      const stripe = bx(0.6, 0.02, 1.6, finishMat);
+      stripe.position.set(8.2, laneYAt(8.2, tier) + 0.025, laneZAt(8.2, tier));
       scene.add(stripe);
     }
     // Round 19: the belt stripe is 1.5 wide in z (was 1.9). Probe19b:
@@ -1733,8 +1744,10 @@ export function createStoryScene(container, callbacks = {}) {
     // of the 1.9 width read — the "middle belt shows blue diagonal
     // stripes" evaluation #19 saw. At 1.5 the tips (±0.75) clear the
     // rails on both sides.
-    const beltStripe = bx(0.3, 0.02, 1.5, finishMat);
-    beltStripe.position.set(8.35, 0.46, 0);
+    // Round 20: same widening + raising as the deck stripes (0.6 in x
+    // centred at 8.2, top +0.035 above the belt surface at 0.45).
+    const beltStripe = bx(0.6, 0.02, 1.5, finishMat);
+    beltStripe.position.set(8.2, 0.475, 0);
     scene.add(beltStripe);
     // Round 16: TERMINUS — the merge deck slab is GONE, and the gate
     // that replaced it is gone too. Probe16 proved a flat slab at
@@ -2898,7 +2911,18 @@ export function createStoryScene(container, callbacks = {}) {
     // gap reads as bright gold discs in the under-crate space rather
     // than the pale floor — the chapter view already shows the pale
     // floor, and bright gold is not a dark void.
-    if (key === "serving") return { pos: [12.0, 2.0, 8.0], tgt: [12, 1.2, 0] };
+    // Round 20 (brief 4): the Serving Dive was too tight — evaluation
+    // #20 read the gap as "mostly the white crate body/leg rather
+    // than open daylight" and the crate's bottom close to the caption
+    // band. Probe20c/20f: pulling back in z alone barely moves the
+    // assembly (crate bottom y 525 -> 515 from z 8 to 11); the TARGET
+    // height is what lifts it. The new Dive pulls back to z 9.0 and
+    // targets y 0.2 (was 1.2): the gap floor (base) now projects at
+    // y 672, above the caption band top (713), the crate bottom at
+    // y 399, the rim at y 310, and the gap reads as a 325x273px band
+    // of open space between the legs — the crate still fills the
+    // frame's upper middle, just with daylight under it.
+    if (key === "serving") return { pos: [12.0, 2.0, 9.0], tgt: [12, 0.2, 0] };
     return { pos: [s.x, 5.8, 11.5], tgt: [s.x, 1.6, 0] };
   }
 
@@ -3019,6 +3043,26 @@ export function createStoryScene(container, callbacks = {}) {
           // between steps is still caught, and so the camera returns to
           // the wide follow the moment a travel starts.
           traceDwellIdx = dwellIdxAtTime(elapsed);
+          // Round 20 (brief 1): the BOTTOM VEIL is what hides the
+          // Ranking dwell's lead tab. Probe20a proved it by projection:
+          // during the dwell the lead tab IS 155px wide, scale 1.5,
+          // flash 1.0, opacity 1.0 — but it projects at screen y
+          // 843-948, where the bottom veil is 0.90 opaque, so it reads
+          // as dim "like the rest" (the evaluator's gauge guess was
+          // wrong — the gauge rect x 724-911 / y 366-585 does not
+          // overlap the tab). The camera cannot be reframed out of
+          // this: probe20d's grid shows lowering the target to raise
+          // the tab pushes the pill off the top of the frame (the
+          // pill-tab span is 4.69 world units, ~74% of the frame at
+          // the dwell distance), and every candidate keeping the pill
+          // in frame leaves the tab at y 843-963. So the veil hides
+          // during dwells — all six, since every dwell's subject sits
+          // low in the frame — and returns during travels. The caption
+          // text stays and reads via its text-shadow. The CSS fades
+          // the veil over 0.4 s so it does not pop at dwell boundaries.
+          // The toggle runs every step (set, not only on change) so a
+          // dwell that starts between steps is still caught.
+          document.body.classList.toggle("trace-dwell", traceDwellIdx >= 0);
           // Round 18: SNAP the camera to the wide follow when a travel
           // starts. The pill switches to the destination at the travel
           // start (destination semantics, round 7), but the camera sits
@@ -3255,6 +3299,7 @@ export function createStoryScene(container, callbacks = {}) {
     });
     tracing = false;
     traceDwellIdx = -1; // round 18: the dwell camera must not linger after the trace ends
+    document.body.classList.remove("trace-dwell"); // round 20: the veil returns with the trace
     // Round 8: on a COMPLETED trace the batch STAYS settled in the open
     // crate (the crate's own front-row discs hide while it is settled —
     // see the Serving update) instead of vanishing the moment the trace
