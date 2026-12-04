@@ -1404,7 +1404,7 @@ export function createStoryScene(container, callbacks = {}) {
     const label = makeLabel([stage.name, stage.line, "—"], stage.css, stage.labelScale ?? 0.73);
     label.position.set(stage.x + (stage.labelDX ?? 0), stage.labelY, 1.2); scene.add(label);
     scene.add(grp);
-    const m = { key, stage, group: grp, base, ring, label, openK: 0, openTarget: 0, update(dt, t) { void dt; void t; } };
+    const m = { key, stage, group: grp, base, ring, label, openK: 0, openTarget: 0, diveK: 0, update(dt, t) { void dt; void t; } };
     modules[key] = m; moduleList.push(m);
     return m;
   }
@@ -1909,10 +1909,15 @@ export function createStoryScene(container, callbacks = {}) {
     const coverStripe = bx(1.9, 0.08, 0.08, accent); coverStripe.position.set(0, -0.69, 0); coverPivot.add(coverStripe);
     m.group.add(coverPivot);
     // Balance beam: three brass weights sized by the real formula 0.65 / 0.15 / 0.20.
-    // Pivot lowered with the arch (2.32 → 2.05): the bar's tilted high end
-    // must stay below the arch beam (bottom 2.41), and the longest weight
-    // still hangs clear of the score tabs (top ~1.05).
-    const beamPivot = new THREE.Group(); beamPivot.position.set(0, 2.05, 0); m.group.add(beamPivot);
+    // Pivot lowered with the arch (2.32 → 2.05) and again in round 32
+    // (2.05 → 1.70): the light-blue panDisc's top at the beam's worst
+    // tilt (+0.28) must stay below the Ranking Dive frame's top edge —
+    // at 2.05 it projected to screen y −0.08, cut in half in every frame
+    // (evaluation #32). The bar's tilted high end must stay below the
+    // arch beam (bottom 2.41), and the longest weight still hangs clear
+    // of the score tabs (top ~1.05): at 1.70 the bar's high end is 1.97
+    // and the longest weight's bottom is 0.97, both clear.
+    const beamPivot = new THREE.Group(); beamPivot.position.set(0, 1.70, 0); m.group.add(beamPivot);
     const beamPost = cy(0.06, 0.06, 0.5, steelMat, 10); beamPost.position.set(0, -0.25, 0); beamPivot.add(beamPost);
     const beamBar = bx(1.7, 0.07, 0.12, std(0xc9a227, { metal: 0.8, rough: 0.3 })); beamPivot.add(beamBar);
     const weights = [[-0.62, 0.58], [-0.38, 0.16], [-0.14, 0.2]];
@@ -2422,6 +2427,10 @@ export function createStoryScene(container, callbacks = {}) {
       fastDeckZ: -2.6, troughZ: 2.2, fastFascia: false, fastDeckPosts: 3,
       carouselX0: CAROUSEL_X0, carouselX1: CAROUSEL_X1,
       stampWorldX: 2.0,
+      // Round 32: the balance-beam pivot's actual local Y (1.70, was
+      // 2.05) — the harness's Dive top-edge check must read the real
+      // pivot, not assume it, or the check is vacuous on the old code.
+      beamPivotY: beamPivot.position.y,
     });
     finishModule(m);
   }
@@ -2465,15 +2474,17 @@ export function createStoryScene(container, callbacks = {}) {
     // child of the module group (fixed at the front) while the platform
     // turns slowly beneath it; the two bridge discs ride at different
     // radii (0.88 / 1.12) so they pass each other without colliding, and
-    // they sit at y 2.55 — 1.6 above the platform, 0.55 above the ring
-    // plane — elevated AT REST, not just mid-event.
+    // they sit at y 2.40 — 1.45 above the platform, 0.40 above the ring
+    // plane — elevated AT REST, not just mid-event. Round 32: lowered
+    // 2.55 → 2.40 so the exchange discs' tops stay below the Ranking
+    // Dive frame's top edge once the neighbours collapse (see diveK).
     // Torus arc math (rotation order YXZ: lay down first, then Y spin):
     // the arc spans xz-angles [-rotY, 1.1-rotY]; rotY = 0.55 - π/2 centres
     // it on the front (+z).
     const exchangeArc = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.09, 8, 24, 1.1), std(0xf472b6, { em: 0xf472b6, emi: 2.2 }));
     exchangeArc.rotation.order = "YXZ"; exchangeArc.rotation.x = Math.PI / 2;
     exchangeArc.rotation.y = 0.55 - Math.PI / 2;
-    exchangeArc.position.y = 2.55;
+    exchangeArc.position.y = 2.40;
     m.group.add(exchangeArc);
     const exchangeDiscs = [];
     for (let i = 0; i < 2; i++) {
@@ -2485,11 +2496,12 @@ export function createStoryScene(container, callbacks = {}) {
       exchangeDiscs.push({ mesh, r: i === 0 ? 0.88 : 1.12, phase: i * Math.PI });
     }
     // Tall glowing posts framing the bridge: they reach up to the track
-    // (top 2.6) so the eye is already on the exchange slot. The old 0.5
-    // posts stopped at the platform rim.
+    // (top 2.45) so the eye is already on the exchange slot. The old 0.5
+    // posts stopped at the platform rim. Round 32: lowered with the arc
+    // (was top 2.6) so they still meet the track at 2.40.
     for (const px of [-0.5, 0.5]) {
-      const post = bx(0.07, 1.6, 0.07, std(0xf472b6, { em: 0xf472b6, emi: 1.6 }));
-      post.position.set(px, 1.8, 1.2); m.group.add(post);
+      const post = bx(0.07, 1.45, 0.07, std(0xf472b6, { em: 0xf472b6, emi: 1.6 }));
+      post.position.set(px, 1.725, 1.2); m.group.add(post);
     }
     // Freshness spring at the front edge: compresses and releases.
     const springPost = bx(0.08, 1.2, 0.08, steelMat); springPost.position.set(0, 0.6, 1.5); m.group.add(springPost);
@@ -2645,14 +2657,14 @@ export function createStoryScene(container, callbacks = {}) {
     let fallT = 0, kickT = 99, barPulse = 0;
     for (const sd of slotDiscs) if (sd.low) { sd.prevW = 0; sd.dropCd = 0; sd.hiddenT = 0; }
     m.update = (dt, t) => {
-      ringGroup.position.y = 2.0 + m.openK * 1.5;
+      ringGroup.position.y = 1.90 + m.openK * 1.5; // Round 32: base 2.0 -> 1.90, lowered with the exchange arc (2.55 -> 2.40) so the exchange clearance stays >= 0.5 (the discs' centres sit 0.56 above the ring at rest).
       ringGroup.rotation.z = m.openK * 0.2;
       // Continuous exchange: the bridge pair trades places on the raised
       // arc track forever — one full trade per EXCHANGE_PERIOD, the
       // platform turning slowly underneath the whole time (no pauses;
       // a pause reads as frozen to a still viewer). The two discs ride
       // at different radii so they pass each other without colliding,
-      // and they stay elevated (y 2.55 ± bob) through the whole trade.
+      // and they stay elevated (y 2.40 ± bob) through the whole trade.
       exT += dt;
       const exU = (exT % EXCHANGE_PERIOD) / EXCHANGE_PERIOD;
       const exW = (exU * Math.PI * 2);
@@ -2660,7 +2672,7 @@ export function createStoryScene(container, callbacks = {}) {
       platformGroup.rotation.y += dt * rotSpeed;
       for (const ed of exchangeDiscs) {
         const th = Math.PI / 2 + 0.5 * Math.cos(exW + ed.phase);
-        ed.mesh.position.set(Math.cos(th) * ed.r, 2.55 + 0.06 * Math.sin(exW + ed.phase), Math.sin(th) * ed.r);
+        ed.mesh.position.set(Math.cos(th) * ed.r, 2.40 + 0.06 * Math.sin(exW + ed.phase), Math.sin(th) * ed.r);
       }
       for (const sd of slotDiscs) {
         sd.mesh.position.x = Math.cos(sd.angle) * 0.95;
@@ -2743,7 +2755,7 @@ export function createStoryScene(container, callbacks = {}) {
       }
       // Round 15 (brief 6a): at the Recommendations chapter the
       // carousel's moving discs hide — the outro is about the cards,
-      // and the raised gold exchange disc (y 2.55) projects above
+      // and the raised gold exchange disc (y 2.40) projects above
       // card #2's top edge. The platform, ring and bin stay; only the
       // moving "goods" hide.
       const outroHide = chapterFloat() > 6.5;
@@ -3560,11 +3572,28 @@ export function createStoryScene(container, callbacks = {}) {
       const d = cf - (idx + 1);
       const e = Math.exp(-(d * d) / 0.85);
       const ex = Math.max(e, s.key === focusMode ? 1 : 0, tracing && STAGES[traceStage]?.key === s.key ? 1 : 0);
-      grp.scale.setScalar(1 + 0.3 * ex);
-      grp.position.y = 0.45 * ex;
+      // Round 32 (diveK): in a Dive the non-focused modules collapse to
+      // rest — ex is scaled by (1 - diveK). diveK animates 0 -> 1 over
+      // 0.8 s (the same rate as openK), so the collapse rides the Dive's
+      // ~1 s camera flight instead of snapping. It is updated HERE, in
+      // the same loop that reads it, so the collapse starts on the Dive's
+      // first frame. Why: the neighbours' Gaussian expansion (ex ~0.31
+      // at cf=4) lifted the Re-ranking exchange discs to world y 3.15,
+      // above the Dive frame's top edge (evaluation #32's pink disc, cut
+      // in half at the top-right). Collapsed, the discs sit at rest
+      // (top 2.61 after the arc lower) and clear the edge. The focused
+      // module is never collapsed; the trace never sets focusMode, so
+      // the trace is unaffected. The label lift and ring glow follow the
+      // same collapsed ex, so the module's label drops with it instead
+      // of floating.
+      const diveTarget = (focusMode && s.key !== focusMode) ? 1 : 0;
+      m.diveK += THREE.MathUtils.clamp(diveTarget - m.diveK, -dt / 0.8, dt / 0.8);
+      const exDive = focusMode && s.key !== focusMode ? ex * (1 - (m.diveK ?? 0)) : ex;
+      grp.scale.setScalar(1 + 0.3 * exDive);
+      grp.position.y = 0.45 * exDive;
       // Label lift follows the expansion only — no scale, so it never clips the top.
-      if (m.label) m.label.position.y = s.labelY + 0.45 * ex;
-      m.ring.material.emissiveIntensity = 0.15 + 1.4 * ex;
+      if (m.label) m.label.position.y = s.labelY + 0.45 * exDive;
+      m.ring.material.emissiveIntensity = 0.15 + 1.4 * exDive;
       // Round 18 (brief 5a): the floor-marker rings hide at the
       // Recommendations chapter (cf >= 6.5) — the Re-ranking ring's pink
       // arc peeked above rec card #2's top edge in evaluation #18.
@@ -3767,7 +3796,20 @@ export function createStoryScene(container, callbacks = {}) {
     // distinct, ALL fast-lane discs) — that is why the Dive showed no
     // 0.955/0.949 tabs. The mid lane's dark band is fixed by the pale
     // mid deck strip, not the camera.
-    if (key === "ranking") return { pos: [3.8, 4.0, 5.5], tgt: [3.8, 0.15, 0] };
+    // Round 32: the camera moves RIGHT (x 3.8 -> 4.4) and the target
+    // with it, so the Re-ranking exchange discs (pink, top-right) clear
+    // the frame's right edge — at x 3.8 the pink disc's right rim
+    // projected to screen x 1.045, off the edge (evaluation #32: the
+    // pink disc "cut by the top/right edge"). At x 4.4 the rim is at
+    // 0.967 and the light-blue panDisc's top (worst beam tilt) is at
+    // screen y 0.033 (probe32g/h: span 0.82, slowBot 0.92, termX 0.61,
+    // spanX 0.3555, laneMidX 0.46, tabTop 0.026 — all standing bars
+    // pass). The lanes sit slightly left of centre (0.46) — the price
+    // of keeping the neighbouring module's discs in frame. The top
+    // edge is cleared by the geometry fixes (beam pivot 1.70, arc
+    // 2.40, diveK collapse), not by this move: the camera alone could
+    // not do it (probe32d: 0/160 cameras pass with the old geometry).
+    if (key === "ranking") return { pos: [4.4, 4.0, 5.5], tgt: [4.4, 0.15, 0] };
     // Serving Dive (round 8): a 3/4 view from the RIGHT SIDE, high enough
     // that the raised pill stays in frame. The leg-post vector is mostly
     // -z, and a front camera looks mostly -z, so from the front the legs
@@ -4473,6 +4515,8 @@ export function createStoryScene(container, callbacks = {}) {
     // visible states the clarity evaluation depends on).
     _debug: {
       moduleOpen: (key) => modules[key]?.openK ?? 0,
+      moduleDiveK: (key) => modules[key]?.diveK ?? 0,
+      moduleGroupScale: (key) => modules[key]?.group.scale.x ?? 1,
       // Round 12: raycast from `from` to `to` (world coords); returns the
       // first SOLID hit (Box/Cylinder — the arch, stamp, decks, carousel,
       // posts, and the discs themselves), or null if the line is clear.
