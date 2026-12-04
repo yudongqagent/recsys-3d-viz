@@ -44,7 +44,14 @@ body.tracing .cap { transition:opacity 0s, background-color .4s ease, border-col
    is dwell-only: chapter views keep the veil (which already gives
    them clean dark space), and the card never touches a dwell subject
    — it only darkens the caption's own rect. */
-body.trace-dwell .cap { background-color:#080c1a; border:1px solid var(--line); border-radius:16px; box-shadow:0 18px 50px rgba(0,0,0,.55); padding:34px 28px; }
+/* Round 35 (brief 4): soften the card's rectangle edges — evaluation
+   #35: the card reads as a clean intentional panel, but its hard edges
+   show against the machine ("a caption bar, not invisible dark
+   space"). Larger radius + a softer border + a diffuse halo shadow
+   (no hard offset edge) blend the panel into the scene. Background
+   stays opaque #080c1a and padding stays 34px — the round-34 CAP_RECT
+   cover is unchanged. */
+body.trace-dwell .cap { background-color:#080c1a; border:1px solid rgba(148,163,184,.28); border-radius:20px; box-shadow:0 0 0 1px rgba(8,12,26,.4), 0 24px 70px rgba(0,0,0,.6); padding:34px 28px; }
 .cap h1, .cap h2 { margin:0; font-size:clamp(28px,5.2vw,54px); line-height:1.08; letter-spacing:-.02em; }
 .cap h1 span, .cap h2 span { color:var(--accent); }
 .cap p { margin:10px 0 0; color:var(--muted); font-size:17px; }

@@ -3462,9 +3462,28 @@ export function createStoryScene(container, callbacks = {}) {
   const clockCal = (() => {
     const samples = []; // {serverSec, perfMs, dateMs}
     let timer = null;
+    // Round 35 (brief 1): the rate tracks the CURRENT clock rate, not
+    // the session average. Probe35a proved the session-long anchor
+    // underestimates a risen skew: skew 1 for 30 s then skew 3 gives
+    // rate ~1.5 from the anchor (samples[0] = page load), so the trace
+    // runs ~2x fast (11.8 s, stages ~1.8 s apart — evaluation #35's
+    // ~9 s / ~1.5 s per stage, after ~21 s in evaluations #23-#34).
+    // The anchor is now the oldest sample within ~8 s of the newest
+    // (the rateStable bar — 1 s Date resolution bounds the error to
+    // ~±12%); when the total span is < 8 s the anchor is samples[0].
+    // The trace integral re-reads rate() every step, so the jitter
+    // averages out; a constant skew still measures ~3.00 (probe35a A:
+    // 21.18 s, and the ramp B: 11.78 s -> ~21 s after this fix).
+    function windowAnchor() {
+      const b = samples[samples.length - 1];
+      for (let i = samples.length - 2; i >= 0; i--) {
+        if (b.serverSec - samples[i].serverSec >= 8) return samples[i];
+      }
+      return samples[0];
+    }
     function rate() {
       if (samples.length < 2) return 1;
-      const a = samples[0], b = samples[samples.length - 1];
+      const a = windowAnchor(), b = samples[samples.length - 1];
       const span = b.serverSec - a.serverSec;
       if (span < 2) return 1; // 1 s header resolution: short spans are noise
       const rPerf = (b.perfMs - a.perfMs) / (span * 1000);
@@ -3488,7 +3507,7 @@ export function createStoryScene(container, callbacks = {}) {
     // reaches a module.
     function rateStable() {
       if (samples.length < 2) return 1;
-      const span = samples[samples.length - 1].serverSec - samples[0].serverSec;
+      const span = samples[samples.length - 1].serverSec - windowAnchor().serverSec;
       if (span < 8) return 1;
       return rate();
     }
@@ -4405,6 +4424,25 @@ export function createStoryScene(container, callbacks = {}) {
             // travels. During a dwell the camera is settled, so an
             // occlusion is stable and a floating tab is actually
             // visible to the viewer — that is when the check applies.
+            // Round 35 (brief 2): the batch tabs hide once the batch
+            // leaves Ranking. The batch is stamped with the top-5
+            // scores (S.scores[0..4]) — the same values the belt discs
+            // deal — so during stage 5 the batch's trailing tabs and
+            // the belt's tabs show the same score in one frame
+            // (probe35b2: 0.758 batch+belt in 62 stage-5 frames;
+            // evaluation #35 caught 0.861 and 0.949 the same way at a
+            // different lap phase). The batch tabs exist for the
+            // Ranking stamp moment (the hero); after it the scores
+            // live on the belt discs, and the batch is tracked by its
+            // clipped tags (still visible and glowing). The dwell
+            // occlusion check used to hide them (probe21g), but the
+            // round-33 camera move changed the sightlines: 4 of 5
+            // batch tabs are visible through the Re-ranking dwell now.
+            // The travel re-show below is gated to idx <= 3, so the
+            // tabs do not come back during the Re-ranking/Serving
+            // travels; the crate settling (k > 0.94) already hides
+            // them at the end.
+            if (b.tabShown && idx > 3 && k <= 0.94) b.tab.visible = false;
             // Travelling (not dwelling): the tab is the tracking
             // signal — re-show it if a dwell hid it. The occlusion
             // check below only runs during dwells, so a dwell hide
@@ -4417,7 +4455,7 @@ export function createStoryScene(container, callbacks = {}) {
             // Ranking) — blank tabs floating over the batch discs
             // before any score exists. Only a stamped tab may be
             // re-shown.
-            if (b.tabShown && traceDwellIdx < 0 && k <= 0.94) b.tab.visible = true;
+            if (b.tabShown && traceDwellIdx < 0 && k <= 0.94 && idx <= 3) b.tab.visible = true;
             if (b.tab.visible && framesRendered > 0 && traceDwellIdx >= 0) {
               _tabTarget.copy(b.mesh.position); _tabTarget.y += 0.03;
               _tabDir.copy(_tabTarget).sub(camera.position);
