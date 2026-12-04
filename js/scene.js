@@ -670,7 +670,7 @@ export function createStoryScene(container, callbacks = {}) {
     const x = BELT.x0 + (i / 26) * (BELT.x1 - BELT.x0);
     g.position.set(x, 0.5, 0);
     scene.add(g); nodeMeshes.push(m);
-    discs.push({ g, mesh: m, tag, tab, tabTex, bead, x, tagged: false, scored: false, score: 0, hiddenT: 0, loading: false, loadT: 0 });
+    discs.push({ g, mesh: m, tag, tab, tabTex, bead, x, tagged: false, scored: false, score: 0, hiddenT: 0, loading: false, loadT: 0, loadX: 0, offT: 0 });
     // Discs spawn spread across the whole belt — ones already past the
     // stamp start scored with their printed score, so every scored disc
     // has a tab from the first frame, not after its first lap.
@@ -858,27 +858,29 @@ export function createStoryScene(container, callbacks = {}) {
     // a 0.015-unit lag that does not affect the raycast (the target
     // is read directly from d.g.position, and disc parts are excluded).
     scene.updateMatrixWorld(true);
-    // Round 28 (brief 2): keep the top pair in view while the Ranking
-    // Dive is open (throttled to every 0.5 s of real time).
-    // Round 29 (brief 4): also while the Ranking CHAPTER is in view.
-    // Probe29d measured the top tabs visible only 20-23% of lap
-    // samples from the chapter camera (the natural deal cycles them
-    // through the lanes) — evaluation #29 saw 0.955 once in three
-    // frames and 0.949 never. The chapter camera centres on x 3.8,
-    // the same centre the Dive uses, so the same swap keeps both top
-    // tabs near the frame centre in the chapter view. Tracing is
-    // excluded (the dwell stamps its own lead tab).
-    const rankingInView = focusMode === "ranking" || Math.abs(chapterFloat() - 4) < 0.5;
-    if (rankingInView && !tracing) {
-      topPairTimer += dt;
-      if (topPairTimer >= 0.5) { topPairTimer = 0; ensureTopPairVisible(); }
-    } else topPairTimer = 0;
+    // Round 31 (brief 1): the top-pair swap runs AFTER the per-disc
+    // loop now (see the bottom of this function) — it must read the
+    // current frame's tab visibility and the holders' post-move x,
+    // not the previous frame's. Kept here: nothing; the block moved.
     let archActive = false, stampActive = false;
     for (const d of discs) {
       if (d.hiddenT > 0) {
         d.hiddenT -= dt;
+        d.offT += dt;
         if (d.hiddenT <= 0) {
-          d.x = BELT.x0; d.tagged = false; d.tag.visible = false; d.scored = false; d.tab.visible = false; d.loading = false;
+          // Round 31 (brief 1): PHASE-CORRECT re-entry. d.x is frozen
+          // while the disc is off the belt, but the belt keeps moving —
+          // the disc re-enters at the phase it would have reached, not
+          // at the belt start. loadX is where it left the belt
+          // (11.8 + its overshoot) and offT is the real dt it spent
+          // off it. The old fixed re-entry (d.x = BELT.x0) plus the
+          // frame-quantised lift (0.5 s of dt is a whole frame at
+          // 1 fps, so the disc is off for 3.0 s of dt, not 2.0) left
+          // every loading disc ~0.9 behind per lap — probe31c measured
+          // the spacing compressing to a 0.00 min gap, which is what
+          // piled the top tabs into one overlapping strip.
+          d.x = BELT.x0 + ((d.loadX + BELT.speed * d.offT - BELT.x0) % (BELT.x1 - BELT.x0));
+          d.tagged = false; d.tag.visible = false; d.scored = false; d.tab.visible = false; d.loading = false;
           drawBlankTab(d); d.tab.material.opacity = 1;
           d.g.visible = true; d.g.position.y = 0.5; d.g.position.z = 0;
         }
@@ -886,6 +888,7 @@ export function createStoryScene(container, callbacks = {}) {
       }
       if (d.loading) {
         d.loadT += dt / 0.5;
+        d.offT += dt;
         const k = Math.min(1, d.loadT);
         d.g.position.set(11.8 + k * 0.2, 0.55 + Math.sin(k * Math.PI) * 0.85 + k * 0.4, 0);
         // The score tab goes away as the disc is packed: while it lifts,
@@ -896,16 +899,15 @@ export function createStoryScene(container, callbacks = {}) {
         d.tab.visible = false;
         if (k >= 1) {
           d.g.visible = false;
-          // Phase-preserving re-entry: a loading disc is off the belt
-          // for the 0.5 s lift PLUS the time a non-loading disc takes to
-          // travel crate -> belt end (1.8 units at 0.9 = 2.0 s), so it
-          // re-enters at the back at exactly the time a non-loading disc
-          // would arrive there. Every disc then has the same 30.2 s lap
-          // time, so the uniform 1.05-unit spacing can never compress.
-          // The old 0.05 s hid let loading discs gain ~1.3 units of
-          // phase per lap over discs that passed during shipping, which
-          // bunched pairs to 0.22 and opened 2.3-unit gaps — and bunched
-          // tabs pile no matter how narrow the tabs are.
+          // Round 31 (brief 1): the hidden time is only the DISPLAY
+          // timer (how long the disc stays invisible). The PHASE is
+          // preserved by loadX/offT at re-entry (see the hiddenT
+          // branch): the old claim that a fixed 1.5 s hid made the
+          // re-entry phase-preserving was wrong at low frame rates —
+          // the 0.5 s lift is a whole frame at 1 fps, so the disc was
+          // off for 3.0 s of dt, not 2.0, and lost ~0.9 of phase per
+          // lap. The fixed hiddenT stays (it times the invisibility);
+          // the phase no longer depends on it.
           d.hiddenT = (BELT.x1 - 11.8) / BELT.speed - 0.5;
           servingLoad();
         }
@@ -954,8 +956,16 @@ export function createStoryScene(container, callbacks = {}) {
         d.tag.visible = true; crane.tagHeld = false;
       }
       // Serving: discs reaching the crate are lifted in and packed.
-      if (prevX < 11.8 && d.x >= 11.8 && serving.state !== "shipping") { d.loading = true; d.loadT = 0; }
-      if (d.x > BELT.x1) { d.x = BELT.x0; d.tagged = false; d.tag.visible = false; d.scored = false; d.tab.visible = false; drawBlankTab(d); d.tab.material.opacity = 1; d.g.position.y = 0.5; d.g.position.z = 0; }
+      if (prevX < 11.8 && d.x >= 11.8 && serving.state !== "shipping") { d.loading = true; d.loadT = 0; d.loadX = d.x; d.offT = 0; }
+      // Round 31 (brief 1): PHASE-PRESERVING wrap. The old
+      // `d.x = BELT.x0` discarded the overshoot (up to 0.9 units at
+      // 1 fps, a random amount per disc per lap), so the uniform
+      // 1.05-unit spacing compressed until discs shared a slot
+      // (probe31c: min gap 0.00, 107/1376 gaps < 0.5) and their tabs
+      // overlapped exactly. The belt slats already wrap this way
+      // (line ~3544); the discs now do too. The re-deal on wrap is
+      // unchanged — only the phase is preserved.
+      if (d.x > BELT.x1) { d.x -= (BELT.x1 - BELT.x0); d.tagged = false; d.tag.visible = false; d.scored = false; d.tab.visible = false; drawBlankTab(d); d.tab.material.opacity = 1; d.g.position.y = 0.5; d.g.position.z = 0; }
       // Fanned lanes by tercile: fast on the raised deck fanning back
       // (y to 1.3, z to −2.6), mid on the belt (y 0.5, z 0), slow on the
       // side trough fanning forward (y to 0.0, z to +2.2). Both axes lerp
@@ -1272,6 +1282,38 @@ export function createStoryScene(container, callbacks = {}) {
       for (const s of STAGES) if (Math.abs(d.x - s.x) < Math.abs(d.x - nearest.x)) nearest = s;
       d.mesh.userData.stageKey = nearest.key;
     }
+    // Round 28 (brief 2): keep the top pair in view while the Ranking
+    // Dive is open (throttled to every 0.5 s of real time).
+    // Round 29 (brief 4): also while the Ranking CHAPTER is in view.
+    // Probe29d measured the top tabs visible only 20-23% of lap
+    // samples from the chapter camera (the natural deal cycles them
+    // through the lanes) — evaluation #29 saw 0.955 once in three
+    // frames and 0.949 never. The chapter camera centres on x 3.8,
+    // the same centre the Dive uses, so the same swap keeps both top
+    // tabs near the frame centre in the chapter view. Tracing is
+    // excluded (the dwell stamps its own lead tab).
+    // Round 31 (brief 1): the swap runs HERE, after the per-disc
+    // loop, not at the top of updateDiscs. Two one-frame lags lived
+    // in the old position, and together they made the apart window:
+    // (1) the swap read the PREVIOUS frame's d.tab.visible, so a
+    // candidate that had just entered the lanes (scored this frame,
+    // tab visible now) was invisible to the pool — the re-pin waited
+    // a cycle for a candidate that was already there (probe31c F4
+    // misses: a 0.472 candidate at x 2.6 while 0.949 sat at x 6.20
+    // tab-less); (2) the swap read the holders' PRE-move x, so a
+    // holder that crossed the 5.0 needy line in this frame was not
+    // needy until next frame — by which time it was at x 5.9-6.2,
+    // past the lanes, its tab hidden under the carousel platform
+    // (the "black box at the fast lane's far end" of evaluation
+    // #31). After the loop both are current: a holder that crosses
+    // 5.0 in this frame is re-pinned in this frame, while its tab
+    // is still visible, so there is no apart window at all in the
+    // common case.
+    const rankingInView = focusMode === "ranking" || Math.abs(chapterFloat() - 4) < 0.5;
+    if (rankingInView && !tracing) {
+      topPairTimer += dt;
+      if (topPairTimer >= 0.5) { topPairTimer = 0; ensureTopPairVisible(); }
+    } else topPairTimer = 0;
     S.archActive = archActive; S.stampActive = stampActive;
   }
 
@@ -1795,8 +1837,14 @@ export function createStoryScene(container, callbacks = {}) {
     // (x 3.8) passes 0.09 clear of the post, and the open-stretch
     // rays (x' >= 3.97) pass clear too. The beam (2.4) overhangs the
     // posts by 0.25 a side, which still reads as supported.
+    // Round 31 (brief 1): the posts are THINNER (0.06, was 0.10).
+    // Probe31a proved a fast-lane tab's ray still hits the right
+    // post: the tab sits +0.44 ahead of its disc (the laneOffset),
+    // so the tab at x 3.67 is behind the post at x 3.64 even when
+    // the disc at x 3.23 is clear of it. A 0.06 post covers ~9% of
+    // the 0.70 tab instead of ~19%.
     for (const px of [-0.95, 0.95]) {
-      const post = bx(0.10, 2.0, 0.10, darkMat); post.position.set(px, 1.45, 0); m.group.add(post);
+      const post = bx(0.06, 2.0, 0.06, darkMat); post.position.set(px, 1.45, 0); m.group.add(post);
     }
     const beam = bx(2.4, 0.28, 0.5, darkMat); beam.position.set(0, 2.55, 0); m.group.add(beam);
     const scanBar = bx(1.9, 0.08, 0.3, std(0x38bdf8, { em: 0x38bdf8, emi: 0.6 }));
@@ -1967,7 +2015,19 @@ export function createStoryScene(container, callbacks = {}) {
     // (round 26: no slats — they read as bars).
     // DECK_W is the single source of truth (used by the posts' offset
     // and the debug state).
-    const DECK_W = 1.0;
+    const DECK_W = 1.4;
+    // Round 31 (brief 3): the decks are WIDER (1.4, was 1.0). The
+    // dark gaps between them (fast-mid 1.15, mid-slow 0.75 in z at
+    // the exit) projected to ~0.05-0.06 of screen height — as tall
+    // as the bright decks themselves — so the dark navy belt showing
+    // through read as a fourth lane (evaluation #31). At 1.4 the
+    // gaps are 0.95 / 0.55 and the bright bands (1.4 / 1.9 / 1.4)
+    // are wider than the dark separators, so the three bands
+    // dominate. The finish bars stay 1.0 deep (their round-29/30
+    // projected sizes are verified) and the pads follow DECK_W.
+    // The fast deck's posts move out (+0.7 -> +0.85): a 1.4-wide
+    // segment's rotated corner sticks out ~0.70 in z, so +0.7
+    // would sit inside the corner's footprint.
     // Round 23 (brief 3): the decks' emissive is 0.6 (was 0.3). The
     // lanes "read as three rows on one continuous deck" (eval #23)
     // because the gaps ARE open dark space (probe23d: rayThrough VOID)
@@ -2118,7 +2178,7 @@ export function createStoryScene(container, callbacks = {}) {
       // the deck's edge.
       const post = bx(0.18, deckY + 0.9, 0.18, postMat);
       post.name = "fastDeckPost";
-      post.position.set(px, (deckY - 0.9) / 2, laneZAt(px, 0) + 0.7);
+      post.position.set(px, (deckY - 0.9) / 2, laneZAt(px, 0) + 0.85);
       scene.add(post);
     }
     // Slow lane: a solid slate-teal deck on a STRAIGHT track fanning
@@ -3390,6 +3450,32 @@ export function createStoryScene(container, callbacks = {}) {
     // module. t (clock.elapsedTime) stays on the perf clock — it is
     // only a phase for tokens/gates/cards, not an integration.
     const dt = Math.min(rawDt / clockCal.rateStable(), 1.0);
+    // Round 31 (brief 2): the Dive camera is STATIC by construction
+    // (follow = 1, the focusCam constant — probe31d: camera deviation
+    // 0.0000 over 30 s, and the arch-beam landmark 0.0000 too) and no
+    // disc clips the viewport top edge (min rim 0.093, 0/816 below
+    // 0.02), yet evaluation #31 read the Dive as drifting in every
+    // 3-5 s frame. The direct evidence says the camera does not move:
+    // what moves is the scene under it — the discs travel 0.9 u/s,
+    // so in 3-5 s they move 2.7-4.5 units, most of the close-up
+    // frame, and the composition never settles. The moving scene
+    // under a static camera reads as a moving camera. A belt
+    // slowdown was tried and REJECTED: at 0.1x the deal rate, the
+    // candidate pool and the loading respawn all run 10x slow, so
+    // rank-3/4 scores are not dealt until ~30 s into a Dive
+    // (probe31g: 0.899/0.861 have NO holder at Dive open), holders
+    // linger past the lanes with their tabs hidden under the carousel
+    // platform, and the fast lane empties out (a full freeze,
+    // mechDt = 0, was worse: fast-lane tabs visible 0, top pair
+    // together 0/60, 0.861 never visible, carousel stalled). smoke31
+    // on the 0.1x slowdown: 0.949 shows its tab in only 34% of
+    // visible frames (bar 40%), 0.899 never visible. The slowdown
+    // trades tab visibility — a core, checked property — for frame
+    // staticness, so it is reverted: the belt runs at full speed in
+    // the Dive, as in every other view. The camera stays exactly the
+    // focusCam every frame; the discs moving is the machine being
+    // alive, not the camera drifting.
+    const mechDt = dt;
     // Time-based damping (not per-frame): at low frame rates a per-frame lerp
     // stretches every camera move and fade to several seconds.
     // Round 15: the camera follow and the scroll damping use rawDt (the
@@ -3535,15 +3621,15 @@ export function createStoryScene(container, callbacks = {}) {
     // Modules: panels swing/lift open (~0.8 s, time-based), mechanisms keep running.
     for (const m of moduleList) {
       m.openK += THREE.MathUtils.clamp(m.openTarget - m.openK, -dt / 0.8, dt / 0.8);
-      m.update(dt, t);
+      m.update(mechDt, t);
     }
 
     // Belt: slats scroll, rollers spin, discs ride. A slat is pale
     // while it is under the Serving crate (the pale loading mat,
     // x 10.2-13.6) and dark elsewhere (round 21, brief 6).
-    for (const s of slats) { s.position.x += BELT.speed * dt; if (s.position.x > BELT.x1) s.position.x -= (BELT.x1 - BELT.x0); s.material = (s.position.x >= 10.2 && s.position.x <= 13.6) ? slatPaleMat : slatDarkMat; }
-    for (const r of rollers) r.rotateY(dt * BELT.speed / 0.32);
-    updateDiscs(dt);
+    for (const s of slats) { s.position.x += BELT.speed * mechDt; if (s.position.x > BELT.x1) s.position.x -= (BELT.x1 - BELT.x0); s.material = (s.position.x >= 10.2 && s.position.x <= 13.6) ? slatPaleMat : slatDarkMat; }
+    for (const r of rollers) r.rotateY(mechDt * BELT.speed / 0.32);
+    updateDiscs(mechDt);
 
     loopDot.position.copy(loopCurve.getPoint((t * 0.06) % 1));
     // The feedback loop only reads from the overview: at module chapters
