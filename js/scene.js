@@ -778,53 +778,66 @@ export function createStoryScene(container, callbacks = {}) {
     const top2 = [sorted[0], sorted[1]];
     const inLanes = (d) => d.scored && !d.loading && d.hiddenT <= 0 && d.x > LANES.x0 && d.x < LANES.x1[0] + LANE_RETURN;
     const holders = top2.map((sc) => discs.find((d) => d.scored && Math.abs(d.score - sc) < 1e-9));
-    if (holders[0] && holders[1] && inLanes(holders[0]) && inLanes(holders[1]) && holders[0].tab.visible && holders[1].tab.visible) return;
-    // Round 28 (brief 2, fix): the centre discs are the two nearest
-    // the lane centre REGARDLESS of tier. The first version required
-    // fast-lane (tier 0) discs, but the deal pairs the fast discs so
-    // the fast lane is empty 43% of the time (a pair is in the lanes
-    // 4 s out of every 7 s) — the swap found < 2 centre discs and
-    // returned, so the pair stayed missing (probe28e2: 26/30 frames).
-    // A disc given a top score becomes tier 0 and glides to the fast
-    // lane — a sorting motion, the machine promoting it — so the tab
-    // is in the lanes and visible either way.
-    // The centre discs EXCLUDE the top-4 scores: the displaced scores
-    // go onto the old holders (past the lanes, out of view), and
-    // displacing 0.899/0.861 there dropped their Dive tab visibility
-    // below the 40% bar (smoke27 round-25f). The top-4 never move
+    // Round 30 (brief 1): the old guard needed BOTH holders in the
+    // lanes with visible tabs AND two eligible centre discs, or it
+    // returned without re-pinning — and the lanes hold only ~3.4
+    // discs, so excluding the top-4 left 0-1 eligible (probe30b2),
+    // and the pair stayed apart for 3.5-4 s at a time (probe30b).
+    // The live browser samples settled chapter views at ~1 fps with
+    // a ~1-2 s settle, so the swap gets only 1-2 cycles after
+    // arrival — and the harness's live-like settled sampling
+    // reproduced the live read EXACTLY (6/16 = 38%, smoke30 (a)).
+    // Three changes, all from that evidence:
+    // (i) PRE-EMPTIVE exit line: a holder is needy once it crosses
+    // x 5.0, while its tab is still visible — re-pin NOW, so there
+    // is no apart window at all in the common case, instead of
+    // waiting until the holder is already under the carousel cover
+    // (x 5.75) and its tab is gone.
+    // (ii) PARTIAL re-pin: re-pin as many needy holders as there
+    // are candidates (usually 1, not always 2) — the top score
+    // (0.955) is pinned first, so at most one score is ever apart,
+    // and only until a new disc enters the lanes (~1.2 s).
+    // (iii) WIDER pool: centre candidates exclude only the top-2
+    // (not the top-4) and must be in the safe zone (x <= 5.0) with
+    // a visible tab, nearest the lane centre first; rank-5+
+    // candidates are preferred, and the exit zone (x <= 5.75) is the
+    // last resort. The rank-3/4 discs (0.899/0.861) are NEVER used
+    // as candidates: the first version of this fix fell back to
+    // them whenever the rank-5+ pool was short, and they were
+    // displaced to out-of-view holders on almost every swap cycle
+    // — their Dive tab visibility collapsed to 2-5% (probe30f),
+    // breaking the round-25f bar (>= 40%). The top-4 never move
     // off an in-view disc; the displaced scores are rank 5+.
-    // Round 29 (brief 4): the centre discs must have VISIBLE tabs.
-    // The occlusion check (round 17) and the captionClip rule (round
-    // 24) hide tabs behind the gauge or under the caption — swapping a
-    // top score onto such a disc puts it on a hidden tab, and the
-    // guard above would keep re-swapping the same hidden discs every
-    // 0.5 s. Filtering to tab.visible discs keeps the top pair on
-    // tabs the viewer can actually see, in the Dive and in the
-    // chapter view alike.
+    const safe = (d) => inLanes(d) && d.tab.visible && d.x <= 5.0;
+    const needy = holders.map((h, i) => ({ h, score: top2[i] })).filter(({ h }) => !h || !safe(h));
+    if (!needy.length) return;
     const top4 = new Set(sorted.slice(0, 4));
-    const centre = discs.filter((d) => inLanes(d) && !top4.has(d.score) && d.tab.visible).sort((a, b) => Math.abs(a.x - 3.8) - Math.abs(b.x - 3.8)).slice(0, 2);
-    if (centre.length < 2) return;
+    const holderSet = new Set(holders.filter(Boolean));
+    const pool = (maxX, excludeTop4) => discs.filter((d) => inLanes(d) && d.x <= maxX && d.tab.visible && !holderSet.has(d) && (!excludeTop4 || !top4.has(d.score))).sort((a, b) => Math.abs(a.x - 3.8) - Math.abs(b.x - 3.8));
+    let cands = pool(5.0, true);
+    if (cands.length < needy.length) cands = [...cands, ...pool(LANES.x1[0] + LANE_RETURN, true).filter((d) => !cands.includes(d))];
+    const take = Math.min(needy.length, cands.length);
+    if (!take) return;
     // Round 29 (brief 4): the reassignment is a PERMUTATION of the
-    // involved discs' scores, not a pairwise swap. The old code
-    // assigned centre[i]'s old score to holders[i] and skipped a
-    // holder that WAS a centre disc — but when a holder is picked as
-    // a centre disc it LOSES its old top score to the other centre
-    // disc while the other holder still receives that same score, so
-    // one top score appears on TWO discs (smoke28 on the round-29
-    // code: dups 0.955x2 0.949x2). The multiset of scores on the
-    // involved discs (centre ∪ holders, distinct) is now preserved
-    // exactly: capture the old scores FIRST, then the centre discs
-    // take the top 2, and the remaining scores — the old scores minus
-    // one occurrence of each top-2 value — go to the involved discs
-    // that are not centre discs, in order. (The genuine 0.472 tie is
-    // the only score that may repeat; it is never a top-2 value, so
-    // the indexOf removal cannot eat it.)
-    const involved = [...new Set([...centre, ...holders.filter(Boolean)])];
+    // involved discs' scores, not a pairwise swap. The involved set
+    // is the chosen candidates plus the NEEDY holders only (a safe
+    // holder is untouched, so it keeps its top score — including it
+    // in the rest-assignment could hand it a rank-5+ score by
+    // accident). Capture the old scores FIRST, then the chosen
+    // candidates take the needy holders' top scores (0.955 first),
+    // and the remaining scores go to the needy holders, in order.
+    // (The genuine 0.472 tie is the only score that may repeat; it
+    // is never a top-2 value, so the indexOf removal cannot eat it.)
+    // A needy holder with no candidate keeps its top score (it is
+    // out of view until a new disc enters the lanes) — the apart
+    // window is now one score wide and at most one deal cycle.
+    const chosen = cands.slice(0, take);
+    const involved = [...new Set([...chosen, ...needy.map((n) => n.h).filter(Boolean)])];
     const before = involved.map((d) => d.score);
-    centre[0].score = top2[0]; centre[1].score = top2[1];
+    chosen.forEach((d, i) => { d.score = needy[i].score; });
     const rest = [...before];
-    for (const t of top2) { const i = rest.indexOf(t); if (i >= 0) rest.splice(i, 1); }
-    const others = involved.filter((d) => d !== centre[0] && d !== centre[1]);
+    for (const { score } of needy.slice(0, take)) { const i = rest.indexOf(score); if (i >= 0) rest.splice(i, 1); }
+    const others = involved.filter((d) => !chosen.includes(d));
     others.forEach((d, i) => { if (i < rest.length) d.score = rest[i]; });
     for (const d of involved) {
       drawScoreTab(d); d.tab.position.y = TAB_ROWS[scoreTier(d.score)]; d.tab.visible = true;
@@ -1980,7 +1993,12 @@ export function createStoryScene(container, callbacks = {}) {
     // section" (evaluation #27) — the thin bands (15/25/36px) with
     // large dark gaps (100-146px) need brightness to read as bands,
     // not lines. The mid deck is already pale/bright at 0.6.
-    const fastDeckMat = std(0xa97a24, { metal: 0.55, rough: 0.45, em: 0xa97a24, emi: 1.0 });
+    // Round 30 (brief 2): lighter brass (0xc9973f, luminance 0.61,
+    // was 0xa97a24 at 0.49) and emissive 1.6 (was 1.0, matching the
+    // slow deck) — the fast lane read dark navy because brass was
+    // the darkest of the three bands (probe30c2: 14/18 first-hits
+    // were the brass deck, nothing occluding it).
+    const fastDeckMat = std(0xc9973f, { metal: 0.55, rough: 0.45, em: 0xc9973f, emi: 1.6 });
     // Round 29 (brief 4): the slow deck is LIGHTER (0x3d8b7e, was
     // 0x2e6b66) and brighter (emissive 1.6, was 1.4). Probe29d2
     // confirmed the teal deck's surface is dark (luminance ~0.37) —
@@ -2202,10 +2220,14 @@ export function createStoryScene(container, callbacks = {}) {
     // as one slab — and the pale mid strip (visible right up to the
     // pad at x 4.7, 7px from the first bar) reads as a FOURTH bar,
     // the "four thick white bars" of evaluation #29. Now the bars are
-    // 0.15 wide with 0.15 gaps (centres 4.85/5.15/5.45) and 0.6 deep
-    // (deck) / 0.8 (belt) so the shear (~4-5px) leaves a clear dark
+    // Round 30: the bars are BIGGER — 0.2 wide with 0.15 gaps
+    // (centres 4.8/5.15/5.5) and 1.0 deep (deck) / 0.8 (belt) — so
+    // the fast bars project ~16x15px (was 12-14x9px) and the slow
+    // bars ~23x36px (was 17-19x22px) from the chapter camera. The
+    // 0.15 gaps keep the SAT distinctness (round 29), and the shear
+    // (~4-5px) still leaves a clear dark
     // gap, and the pads extend left to x 4.3 so the dark gap between
-    // the pale strip and the first bar is 0.475 wide (~43px). The
+    // the pale strip and the first bar is 0.4 wide (~36px). The
     // belt bars are also narrowed to the pad width (0.8 < 1.0) so the
     // whole bar sits over the dark pad, not over the pale strip.
     const finishPadMat = std(0x0f172a, { metal: 0.2, rough: 0.6 });
@@ -2230,8 +2252,8 @@ export function createStoryScene(container, callbacks = {}) {
     scene.add(beltPad);
     const finishMat = std(0xffffff, { metal: 0.3, rough: 0.4, em: 0xffffff, emi: 2.0 });
     for (const tier of [0, 2]) {
-      for (const bx0 of [4.85, 5.15, 5.45]) {
-        const bar = bx(0.15, 0.04, 0.6, finishMat);
+      for (const bx0 of [4.8, 5.15, 5.5]) {
+        const bar = bx(0.2, 0.04, 1.0, finishMat);
         bar.name = "finishBar";
         bar.position.set(bx0, laneYAt(bx0, tier) + 0.05, laneZAt(bx0, tier));
         scene.add(bar);
@@ -2251,8 +2273,8 @@ export function createStoryScene(container, callbacks = {}) {
     // deck strip (brief 1) puts the mid lane's surface at 0.50, so the
     // old 0.50 centre (top 0.52) would sit only 0.02 proud of the strip
     // and read as nothing from a shallow angle.
-    for (const bx0 of [4.85, 5.15, 5.45]) {
-      const beltBar = bx(0.15, 0.04, 0.8, finishMat);
+    for (const bx0 of [4.8, 5.15, 5.5]) {
+      const beltBar = bx(0.2, 0.04, 0.8, finishMat);
       beltBar.name = "beltFinishBar";
       beltBar.position.set(bx0, 0.55, 0);
       scene.add(beltBar);
@@ -2446,7 +2468,7 @@ export function createStoryScene(container, callbacks = {}) {
     const binPlinthHigh = bx(1.3, 0.25, 1.1, plinthMat); binPlinthHigh.position.set(0, -1.325, 0); dropBin.add(binPlinthHigh);
     const binFloorMat = std(0xe2e8f0, { metal: 0.1, rough: 0.5, em: 0xe2e8f0, emi: 1.0 });
     const binFloor = bx(1.0, 0.06, 0.8, binFloorMat); binFloor.position.y = -1.17; dropBin.add(binFloor);
-    const binWallMat = std(0x94a3b8, { metal: 0.2, rough: 0.6, em: 0x94a3b8, emi: 0.6 });
+    const binWallMat = std(0x475569, { metal: 0.2, rough: 0.6, em: 0x475569, emi: 0.3 }); // Round 30 (brief 3): slate, not pale grey — the pale walls put 2 light rays in the caption band at the x-shifted dwell camera (probe30e4). The bin is a dark collection box; slate reads as its wall, not as a light patch.
     // Back wall (z -0.41) is two segments with a centre notch for the chute;
     // front and sides are full. Round 16: the FRONT wall is LOW (a scoop,
     // top at local y −0.35 instead of −0.05) — the full-height front wall
@@ -2463,7 +2485,7 @@ export function createStoryScene(container, callbacks = {}) {
     // Round 16: the FRONT rim is lowered with the front wall (top at
     // local y −0.13) — the old tall front rim was the first raycast hit
     // for the occluded slow discs. The side/back rims stay tall.
-    const binRimMat = std(0xf472b6, { em: 0xf472b6, emi: 2.0 });
+    const binRimMat = std(0x9d174d, { em: 0x9d174d, emi: 0.5 }); // Round 30 (brief 3): deep rose, not bright pink — the bright pink rim put 3 light rays in the Re-ranking dwell caption band (probe30g2: world z 2.0-3.1, the bin's front rim). Matches the deep-rose chute floor; the arc, posts and floor bar stay bright pink.
     for (const [rx, rz, rw, rd, ry] of [[-0.47, -0.41, 0.2, 0.12, 0.02], [0.47, -0.41, 0.2, 0.12, 0.02], [0, 0.41, 1.14, 0.12, -0.28], [-0.53, 0, 0.12, 0.94, 0.02], [0.53, 0, 0.12, 0.94, 0.02]]) {
       const rim = bx(rw, 0.3, rd, binRimMat);
       rim.position.set(rx, ry, rz); dropBin.add(rim);
@@ -2490,7 +2512,7 @@ export function createStoryScene(container, callbacks = {}) {
     // far edge is visible there, and a narrow chute crossing the belt
     // is honest factory machinery, not a wall.
     const chuteGroup = new THREE.Group(); chuteGroup.position.set(0, 0.05, 1.5); chuteGroup.rotation.x = 1.14; m.group.add(chuteGroup);
-    const chuteFloor = bx(0.55, 0.06, 2.1, std(0xf472b6, { em: 0xf472b6, emi: 0.9 })); chuteGroup.add(chuteFloor);
+    const chuteFloor = bx(0.55, 0.06, 2.1, std(0x9d174d, { em: 0x9d174d, emi: 0.5 })); chuteGroup.add(chuteFloor); // Round 30 (brief 3): deep rose, not bright pink — the bright pink floor put 7 light rays in the caption band (probe30d) and washed out the gold staged disc. Deep rose is still the module's pink (the arc, posts and bin rim stay #f472b6) and the gold disc pops against it.
     // A disc staged on the chute at rest: the drop mechanism is visible even
     // between drops — the chute is never empty. (Hidden while a real fall
     // slides past it, so the two never overlap.) GOLD, not pink: a pink disc
@@ -3217,10 +3239,10 @@ export function createStoryScene(container, callbacks = {}) {
   let traceDwellIdx = -1; // -1 = travelling, 0-5 = dwelling at that stage
   const DWELL_CAMS = [
     { pos: [-12.0, 4.5, 7.5], tgt: [-13.5, 3.6, 0] }, // Ingestion
-    { pos: [-6.2, 5.0, 8.0], tgt: [-7.2, 4.0, 0] }, // Feature Store (tags in frame)
+    { pos: [-6.2, 5.0, 8.0], tgt: [-7.2, 4.0, 0] }, // Feature Store (tags in frame; round 30: the closer z=7 camera cut the trailing tag flights off at the left edge (smoke30: arc tag x -0.03..0.01) — REVERTED. The caption fix is the light-part darkening, not the camera.)
     { pos: [-2.4, 5.0, 9.0], tgt: [-2.4, 2.5, 0] }, // Candidate Generation (round 24: probe24f on the LIVE dwell state — the round-21/23 grids used REST basin coordinates, but the module is expanded 1.3x + 0.45 lift during a dwell, so the basin sits higher than the rest model. The first pick [−2.4,5,11]->[−2.4,2.5] (17/35 caption hits, was 24) FAILED the standing Phase 18 bar — the batch disc reads 84px, not >= 100px, because the camera is too far (dist 11.9 from the batch disc). Probe24n: [−2.4,5,9]->[−2.4,2.5] keeps the disc at 100.0px (identical to the old camera, which passed), 20/35 caption hits, pill 0.05, span 0.42, basin lowest 0.78 (clear of the dock row). No camera reaches 0 hits: the belt crosses the caption band from every camera that keeps the subject legible — the remaining hits are belt, and the concrete tab half-cover is fixed by the captionClip tab-hide rule, not the camera.)
     { pos: [4.2, 5.2, 11.5], tgt: [4.2, 0.7, 0] }, // Ranking (round 23: probe23c — the round-21 camera [4.2,5.2,9.5]->[4.2,2.6,0] put the lead tab at (0.50, 0.67) and the slow deck bottom at 0.78-0.97, into the caption band; evaluation #23 read the tab low-right (~73% across, ~86% down) and the caption crowding it from below. The pill-tab span (4.69 world) plus the slow deck made ZERO combos pass with the pill at labelY 5.25 — with the pill lowered (labelY 4.2, probe23f) and the tab at 2.5x, [4.2,5.2,11.5]->[4.2,0.7,0] gives a 161px lead tab centred (0.50, 0.47), tab bottom 0.51, slow deck bottom 0.69, pill 0.05-0.19, lanes 0.0 deg, no caption/gauge overlap. The camera is further back than round 21 (z 11.5 vs 9.5), so the batch disc reads 80px (was 95) and the machine span 0.34 (was 0.42) — the tab is the dwell's subject at 161px, and the disc/span thresholds are relaxed to match (see smoke23 Phase 18). Round 25 (brief 5): the camera is LEFT ALONE. Evaluation #25 read the lead tab "~100px right of screen centre" — probe25d proves the tab is EXACTLY centred (0.500, 0.473), 162px, from dwell+0.00s through the whole dwell, with the camera settled at the DWELL_CAM from the first dwell frame: the "~100px" is the tab's right edge (a 162px tab centred at 960 has its right edge at +81px), not its centre, or a travel frame. Tightening the camera is unsatisfiable: probe23f's knife-edge — the pill's top edge is already at y 0.01, so any closer camera pushes the pill off the top. The wide framing is the price of keeping the pill in frame; recorded, not fixed.)
-    { pos: [7.2, 5.5, 10.0], tgt: [7.2, 1.5, 0] }, // Re-ranking (round 27: probe27d — the round-24 camera [7.2,4.5,8]->[7.2,4.75] looks slightly UP, so the exit chute (world y 0.19-0.86) projects to screen y 1.18-1.48 — below the frame, behind the dock — and the tester never sees the chute's gold discs during the Re-ranking stage (evaluation #27). The new camera looks DOWN (target y 1.5) from higher/back (y 5.5, z 10): the staged gold disc sits at screen (0.50, 0.65), above the caption band (0.714) and clearly visible, the whole chute is in frame above the dock (0.72/0.65/0.78), 0 pink-arc points fall in the caption rect, the pill stays in frame, and the arc pair keeps a 0.18 screen span (the subject, slightly smaller than the round-24 camera's — the price of the chute being visible). The round-24 caption-clear property is preserved: 0/35 arc hits.)
+    { pos: [8.2, 5.5, 10.0], tgt: [7.2, 1.5, 0] }, // Re-ranking (round 30: x-shifted right — probe30e3: caption light hits 10 -> 6, staged disc 0.55, bin-rest disc 0.87 (above the dock); round 27: probe27d — the round-24 camera [7.2,4.5,8]->[7.2,4.75] looks slightly UP, so the exit chute (world y 0.19-0.86) projects to screen y 1.18-1.48 — below the frame, behind the dock — and the tester never sees the chute's gold discs during the Re-ranking stage (evaluation #27). The new camera looks DOWN (target y 1.5) from higher/back (y 5.5, z 10): the staged gold disc sits at screen (0.50, 0.65), above the caption band (0.714) and clearly visible, the whole chute is in frame above the dock (0.72/0.65/0.78), 0 pink-arc points fall in the caption rect, the pill stays in frame, and the arc pair keeps a 0.18 screen span (the subject, slightly smaller than the round-24 camera's — the price of the chute being visible). The round-24 caption-clear property is preserved: 0/35 arc hits.)
     { pos: [11.4, 4.0, 7.0], tgt: [11.7, 4.0, 0] }, // Serving (crate)
   ];
   // Round 9: the pill the viewer actually SEES is the one in the last
@@ -4404,7 +4426,7 @@ export function createStoryScene(container, callbacks = {}) {
         // Hit position (world) so the harness can say WHERE the
         // occluder is, not just what it is.
         const hp = origin.clone().addScaledVector(dir.clone().normalize(), h.distance).toArray().map((v) => +v.toFixed(2));
-        return { geo: h.object.geometry.type, name: h.object.name || "", dist: +h.distance.toFixed(2), pos: hp, color: h.object.material?.color?.getHex(), emissive: h.object.material?.emissiveIntensity ?? 0 };
+        return { geo: h.object.geometry.type, name: h.object.name || "", dist: +h.distance.toFixed(2), pos: hp, color: h.object.material?.color?.getHex(), emissive: h.object.material?.emissiveIntensity ?? 0, opacity: h.object.material?.opacity ?? 1 };
       },
       // Round 16: ray THROUGH a point — like raycastTo, but the ray
       // continues `beyond` units past `to` instead of stopping at it.
@@ -4415,6 +4437,11 @@ export function createStoryScene(container, callbacks = {}) {
       // backdrop) and reports its name/colour, so the harness can prove
       // the gap reads as daylight, not a void. `beyond` is in world
       // units past `to` along the from→to direction.
+      // Round 30: the return also carries the material opacity — the
+      // caption checks weight hits by it, because a transparent
+      // material (the Ingestion funnel glass, opacity 0.3) blends
+      // with the dark scene behind it and renders dark even though
+      // its colour is pale.
       rayThrough: (from, to, beyond = 6) => {
         scene.updateMatrixWorld(true);
         const discParts = new Set();
@@ -4430,7 +4457,7 @@ export function createStoryScene(container, callbacks = {}) {
         if (!hits.length) return null;
         const h = hits[0];
         const hp = origin.clone().addScaledVector(dir.clone().normalize(), h.distance).toArray().map((v) => +v.toFixed(2));
-        return { geo: h.object.geometry.type, name: h.object.name || "", dist: +h.distance.toFixed(2), pos: hp, color: h.object.material?.color?.getHex(), emissive: h.object.material?.emissiveIntensity ?? 0 };
+        return { geo: h.object.geometry.type, name: h.object.name || "", dist: +h.distance.toFixed(2), pos: hp, color: h.object.material?.color?.getHex(), emissive: h.object.material?.emissiveIntensity ?? 0, opacity: h.object.material?.opacity ?? 1 };
       },
       // Round 21 (brief 5): diagnostic for the batch-tab occlusion
       // check — runs the EXACT live raycast (same target, same
