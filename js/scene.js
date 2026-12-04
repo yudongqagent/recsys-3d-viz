@@ -466,8 +466,19 @@ export function createStoryScene(container, callbacks = {}) {
   const steelMat = std(0x8fa3c7, { metal: 0.7, rough: 0.35 });
   const darkMat = std(0x121830, { metal: 0.4, rough: 0.5 });
   const segW = (BELT.x1 - BELT.x0) / STAGES.length;
+  // Round 18 (brief 4): the belt segment under the Serving crate is a
+  // PALE loading zone (was the same dark navy 0x1a2242 as the whole line).
+  // Probe18 proved the dark belt is what the gap's top corners show
+  // (0x1a2242, luminance 0.05 — the only sub-0.5 samples in the gap) —
+  // the belt runs straight through the under-crate gap at y 0.36-0.45.
+  // A pale segment (x 10.2-13.6, the crate's span) makes the belt's top
+  // bright where it passes through the gap, like a loading mat on the
+  // conveyor; the dark slats still scroll over it, so it reads as part
+  // of the belt, not a platform. The discs ride on it exactly as on the
+  // dark belt (same top y 0.45).
+  const paleBeltMat = std(0xf7ecd2, { metal: 0.1, rough: 0.6, em: 0xf7ecd2, emi: 0.8 });
   for (let i = 0; i < STAGES.length; i++) {
-    const seg = bx(segW, 0.18, 1.9, beltMat);
+    const seg = bx(segW, 0.18, 1.9, STAGES[i].key === "serving" ? paleBeltMat : beltMat);
     seg.position.set(BELT.x0 + segW * (i + 0.5), 0.36, 0);
     seg.receiveShadow = true; seg.userData.stageKey = STAGES[i].key;
     scene.add(seg); nodeMeshes.push(seg);
@@ -773,6 +784,17 @@ export function createStoryScene(container, callbacks = {}) {
       // in the Serving view at the hold.
       const servingHold = settledBatch || (tracing && traceK > 0.88);
       const nearServing = servingHold && d.x > 8.0;
+      // Round 18 (brief 5b): during a trace, hide the belt tabs of the
+      // modules AHEAD of the current stop — but only before Ranking.
+      // Evaluation #18 caught two small Ranking tabs at the frame's right
+      // edge during the Candidate Generation dwell: the trace camera is
+      // at the Candidates module, and the Ranking tabs (x 2.0-8.5) sit
+      // just inside the right edge. Once the trace reaches Ranking the
+      // lane tabs ARE the subject (the dwell's lead-tab moment), so the
+      // rule stops at stage 3. The batch's own tabs are unaffected —
+      // they only show from the Ranking dwell on, and the batch is at
+      // the current stage, never ahead of it.
+      const aheadOfTrace = tracing && traceStage >= 0 && traceStage < 3 && d.x > STAGES[traceStage].x + 2.5;
       // Round 14 (brief 6): a tab that would project off-frame (past
       // the screen's right edge at the belt ends) hides instead of
       // rendering cut off. The tab's four corners are projected (the
@@ -826,7 +848,7 @@ export function createStoryScene(container, callbacks = {}) {
       // the return tabs. In the chapter view (openK 0) the return
       // tabs stay — there is no panel there.
       const rankingDive = modules.ranking && modules.ranking.openK > 0.5;
-      d.tab.visible = d.scored && !underCarousel && d.x < 10.3 && chapterFloat() < 6.5 && !fanAtServing && !nearServing && !offFrame && chapterOk && !(rankingDive && d.g.position.x > 8.2);
+      d.tab.visible = d.scored && !underCarousel && d.x < 10.3 && chapterFloat() < 6.5 && !fanAtServing && !nearServing && !aheadOfTrace && !offFrame && chapterOk && !(rankingDive && d.g.position.x > 8.2);
       // Round 17: OCCLUSION — a tab whose disc is hidden behind a
       // solid must not draw. The tab is depthTest-off (it draws over
       // everything), so a disc hidden behind the arch post, the
@@ -1420,7 +1442,26 @@ export function createStoryScene(container, callbacks = {}) {
     // the ray to a fast disc's tab at (3.85, 3.5) — a floating tab with
     // no disc. 1.9 is still far wider than the 0.6 disc passing under it.
     const archTop = bx(1.9, 0.12, 0.8, darkMat); archTop.position.set(0, 2.28, 0); m.group.add(archTop);
-    const archBack = bx(1.9, 1.0, 0.06, std(0x8fa3c7, { metal: 0.2, rough: 0.6 })); archBack.position.set(0, 1.8, -0.37); m.group.add(archBack);
+    // Round 18 (brief 3): the back panel runs the FULL height of the
+    // arch (local y 0.0-2.3, was 1.3-2.3) — it is now a back WALL, not a
+    // header. Probe18 proved the gold diagonal "riser" is the fast deck's
+    // first segment (x 2.0-2.54, y 0.5-1.6, z 0 to -2.6, -59.9 deg on
+    // screen): any z-move projects as a diagonal from the frontal camera,
+    // and only a truly vertical motion (or hiding) removes it. The wall
+    // covers the segment for t > ~0.15 in both rest and expanded states
+    // (its x-range and y-range both contain the segment's 2.0-2.54 /
+    // 0.5-1.6), leaving only a ~0.2-unit stub at the belt — the entry
+    // now reads as the near-vertical grey sorting gate, not a gold ramp.
+    // The wall is NARROW (1.1 wide, not the arch frame's 1.9): its right
+    // edge sits just past the segment's far end as projected from the
+    // chapter camera (x 2.88 expanded / 2.90 rest), so the fast deck's
+    // run past x ~2.9 stays visible — a full-width wall hid the fast
+    // discs for the first 0.8 units of their track (29% of lap samples,
+    // worst disc 38%), and the fast lane must read as populated from
+    // the stamp on. The stamp, weights, beam and gauge all sit in front
+    // of it (z >= 0), so the arch interior keeps its depth; the wall
+    // also closes the black void behind them.
+    const archBack = bx(1.1, 2.3, 0.06, std(0x8fa3c7, { metal: 0.2, rough: 0.6 })); archBack.position.set(0, 1.15, -0.37); m.group.add(archBack);
     const archLight = new THREE.PointLight(0xffe9b0, 2, 5); archLight.position.set(0, 2.3, 0.35); m.group.add(archLight);
     const coverPivot = new THREE.Group(); coverPivot.position.set(0, 2.32, 0.42);
     // Round 13: the cover is SHORTER (0.74 tall, bottom local 1.58,
@@ -1652,13 +1693,19 @@ export function createStoryScene(container, callbacks = {}) {
     // slats (a disc's bottom is 0.005 above the deck, so the stripe's
     // top 0.015 sits inside the disc, invisible where a disc covers
     // it, and the stripe shows on either side of the disc).
-    const finishMat = std(0xffffff, { metal: 0.3, rough: 0.4, em: 0xffffff, emi: 1.2 });
+    // Round 18 (brief 2): the stripes are WIDER and BRIGHTER. Probe18
+    // proved they existed but read only on the middle deck: a 0.6-wide
+    // disc covers the middle of a 1.0-wide stripe, leaving only ~0.2
+    // slivers each side. Now 1.6 wide in z (0.5 of white on either side
+    // of a disc) and 0.3 in x (was 0.18), emissive 2.0 (was 1.2) — the
+    // white reads on all three deck ends from the chapter camera.
+    const finishMat = std(0xffffff, { metal: 0.3, rough: 0.4, em: 0xffffff, emi: 2.0 });
     for (const tier of [0, 2]) {
-      const stripe = bx(0.18, 0.02, DECK_W, finishMat);
+      const stripe = bx(0.3, 0.02, 1.6, finishMat);
       stripe.position.set(8.35, laneYAt(8.35, tier) + 0.01, laneZAt(8.35, tier));
       scene.add(stripe);
     }
-    const beltStripe = bx(0.18, 0.02, 1.9, finishMat);
+    const beltStripe = bx(0.3, 0.02, 1.9, finishMat);
     beltStripe.position.set(8.35, 0.46, 0);
     scene.add(beltStripe);
     // Round 16: TERMINUS — the merge deck slab is GONE, and the gate
@@ -2133,7 +2180,7 @@ export function createStoryScene(container, callbacks = {}) {
     // cannot read as a solid pedestal the way the round-14 floor pad
     // did) makes the whole gap floor bright: daylight from above, in
     // chapter AND Dive. The backdrop stays for the front view.
-    const gapFloorMat = std(0xf7ecd2, { metal: 0.1, rough: 0.6, em: 0xf7ecd2, emi: 0.5 });
+    const gapFloorMat = std(0xf7ecd2, { metal: 0.1, rough: 0.6, em: 0xf7ecd2, emi: 1.2 }); // round 18: 0.5 -> 1.2 (gap brightness)
     const gapFloor = cy(1.15, 1.15, 0.02, gapFloorMat, 36);
     gapFloor.position.set(0, -1.34, 0); gapFloor.name = "gapFloor"; m.group.add(gapFloor);
     // Round 8: the legs are THICKER (0.18, was 0.12) and BRIGHTER
@@ -2160,7 +2207,7 @@ export function createStoryScene(container, callbacks = {}) {
     // surface through it — daylight, not a void. The uplight is
     // stronger too (10, was 7).
     const underLight = new THREE.PointLight(0xfff3c4, 10, 4); underLight.position.set(0, -0.9, 0); m.group.add(underLight);
-    const gapBackdropMat = std(0xf7ecd2, { metal: 0.1, rough: 0.6, em: 0xf7ecd2, emi: 0.9 });
+    const gapBackdropMat = std(0xf7ecd2, { metal: 0.1, rough: 0.6, em: 0xf7ecd2, emi: 2.0 }); // round 18: 0.9 -> 2.0 (gap brightness)
     const gapBackdrop = bx(2.8, 2.4, 0.06, gapBackdropMat);
     gapBackdrop.position.set(0, -0.4, -0.9);
     gapBackdrop.name = "gapBackdrop";
@@ -2195,7 +2242,14 @@ export function createStoryScene(container, callbacks = {}) {
     // Dispatch chute: short, raised ramp down toward the viewer. Round 7:
     // NARROWED to 0.9 (was 1.4) so it no longer hides the crate legs from
     // the front camera — the old wide chute read as part of the pedestal.
-    const chute = bx(0.9, 0.08, 2.2, steelMat); chute.position.set(0, -0.05, 2.0); chute.rotation.x = 0.3; m.group.add(chute);
+    // Round 18 (brief 4): the dispatch chute is PALE, not steel — probe18
+    // showed the steel chute (0x8fa3c7, luminance 0.60) covers the gap's
+    // middle from the chapter camera, so it was the gap's largest mid-tone
+    // surface. A pale slide (emissive 0.8) makes the gap's middle bright,
+    // and the gold dispatch discs read against it. The stamp piston still
+    // uses steelMat — only the chute changes.
+    const chuteMat = std(0xf7ecd2, { metal: 0.1, rough: 0.5, em: 0xf7ecd2, emi: 0.8 });
+    const chute = bx(0.9, 0.08, 2.2, chuteMat); chute.position.set(0, -0.05, 2.0); chute.rotation.x = 0.3; m.group.add(chute);
     // The crate (fades as it ships, so its materials are collected here).
     const crateGroup = new THREE.Group(); m.group.add(crateGroup);
     const crateMats = [];
@@ -2230,7 +2284,7 @@ export function createStoryScene(container, callbacks = {}) {
     // wooden ramp. Round 7: NARROWED to 1.4 (was 2.0) so the crate legs
     // at ±0.95 peek out on either side of it. (There is no lid — the
     // crate is open-topped; the stamp press is the closing action.)
-    const woodLightMat = std(0xd9a441, { metal: 0.05, rough: 0.6, em: 0xd9a441, emi: 0.15 });
+    const woodLightMat = std(0xd9a441, { metal: 0.05, rough: 0.6, em: 0xd9a441, emi: 0.6 }); // round 18: 0.15 -> 0.6 (drawbridge covers the gap's top)
     crateMats.push(woodLightMat);
     const frontWallPivot = new THREE.Group(); frontWallPivot.position.set(0, 0.55, 0.56); crateGroup.add(frontWallPivot);
     const frontWall = bx(1.4, 0.95, 0.08, woodLightMat); frontWall.position.y = 0.475; frontWallPivot.add(frontWall);
@@ -2472,6 +2526,31 @@ export function createStoryScene(container, callbacks = {}) {
 
   // Scroll + camera state
   let targetP = 0, currentP = 0, focusMode = null, tracing = false, traceStage = -1;
+  // Round 18: during a trace DWELL the camera frames the current stage
+  // CLOSE (probe18d fine-grid search, 1919x998, pill read AT the dwell
+  // when the stage is expanded) instead of the wide follow shot — the
+  // wide shot made the Ranking dwell's lead tab ~75-90 px at the frame's
+  // edge, so the trace's single most important beat was easy to miss.
+  // The close cameras put the Ranking lead tab at 156 px and the other
+  // stages' batch discs at 115-137 px, with every stage pill fully in
+  // frame (margin 0.08-0.22) and the machine spanning ~0.19-0.25 of the
+  // frame width. The Feature Store camera is further back (z 8.0) so
+  // all five tags' flights stay in frame — a closer camera cut the
+  // trailing tags off at the left edge. Travel shots stay wide (the
+  // batch moving along the line); only dwells go close. The camera lerps
+  // with the tracing follow rate (~0.5 s to settle), so the dwell is
+  // close for ~2 s of its 2.5 s. Declared here (before animate() first
+  // runs) — a `let` declared after animate()'s first invocation would
+  // throw the round-16 TDZ error the moment a trace starts.
+  let traceDwellIdx = -1; // -1 = travelling, 0-5 = dwelling at that stage
+  const DWELL_CAMS = [
+    { pos: [-12.0, 4.5, 7.5], tgt: [-13.5, 3.6, 0] }, // Ingestion
+    { pos: [-6.2, 5.0, 8.0], tgt: [-7.2, 4.0, 0] }, // Feature Store (tags in frame)
+    { pos: [-1.4, 5.0, 8.0], tgt: [-2.4, 4.0, 0] }, // Candidate Generation
+    { pos: [6.2, 4.0, 7.5], tgt: [3.3, 3.6, 0] }, // Ranking (lead tab 156px)
+    { pos: [7.2, 4.5, 7.0], tgt: [7.2, 4.0, 0] }, // Re-ranking
+    { pos: [11.4, 4.0, 7.0], tgt: [11.7, 4.0, 0] }, // Serving (crate)
+  ];
   // Round 9: the pill the viewer actually SEES is the one in the last
   // RENDERED frame, not the one in the current opacity values. animate()
   // renders BEFORE the trace step runs in the rAF queue (animate was
@@ -2532,16 +2611,19 @@ export function createStoryScene(container, callbacks = {}) {
       desiredTgt.lerpVectors(flyTween.fromTgt, flyTween.toTgt, k);
       if (tt >= 1) { const d = flyTween.done; flyTween = null; d?.(); }
     } else if (tracing && batchHalo.visible) {
-      // Frame the batch centre (not the lead), pulled back so the whole
-      // batch stays in view while it travels. Round 7: pulled FURTHER
-      // back and up (y +5.0, z +12.5) and looking slightly UP (target
-      // y +1.2) — the old framing put the current pill ~25° from the
-      // look direction against a 24° vertical half-FOV, so the pill
-      // clipped at the top edge during flights. The module base still
-      // stays in frame (the look-up only lifts the frame by ~5°).
-      const centre = batchPosAt(Math.max(0, traceK - 0.06));
-      desiredPos.set(centre.x, centre.y + 5.0, centre.z + 12.5);
-      desiredTgt.set(centre.x, centre.y + 1.2, centre.z);
+      // Round 18: during a DWELL the camera frames the current stage
+      // close (DWELL_CAMS) — the wide follow shot made the Ranking
+      // dwell's lead tab ~75 px at the frame's edge. During a travel
+      // the wide shot stays (the batch moving along the line).
+      if (traceDwellIdx >= 0 && DWELL_CAMS[traceDwellIdx]) {
+        const dc = DWELL_CAMS[traceDwellIdx];
+        desiredPos.set(dc.pos[0], dc.pos[1], dc.pos[2]);
+        desiredTgt.set(dc.tgt[0], dc.tgt[1], dc.tgt[2]);
+      } else {
+        const centre = batchPosAt(Math.max(0, traceK - 0.06));
+        desiredPos.set(centre.x, centre.y + 5.0, centre.z + 12.5);
+        desiredTgt.set(centre.x, centre.y + 1.2, centre.z);
+      }
     } else if (focusMode) {
       const fc = focusCam(focusMode);
       desiredPos.set(...fc.pos); desiredTgt.set(...fc.tgt);
@@ -2570,6 +2652,11 @@ export function createStoryScene(container, callbacks = {}) {
       // Label lift follows the expansion only — no scale, so it never clips the top.
       if (m.label) m.label.position.y = s.labelY + 0.45 * ex;
       m.ring.material.emissiveIntensity = 0.15 + 1.4 * ex;
+      // Round 18 (brief 5a): the floor-marker rings hide at the
+      // Recommendations chapter (cf >= 6.5) — the Re-ranking ring's pink
+      // arc peeked above rec card #2's top edge in evaluation #18.
+      // Same rule as the Ranking gauge cluster (round 17).
+      m.ring.visible = cf < 6.5;
       // Apple-style: one label at a time, no overlap. A stage's label only
       // appears when the camera is settled at its chapter; mid-transition
       // both neighbours are hidden, so labels can never stack or clip.
@@ -2786,6 +2873,17 @@ export function createStoryScene(container, callbacks = {}) {
     }
     batchHalo.visible = true;
     for (const sp of trailSprites) sp.visible = true;
+    // Round 18: the dwell k values, shared by the stage computation and
+    // the dwell-camera detection below. A dwell is a waypoint segment
+    // with k1 === k0; its stage index is the index of that k in this list.
+    const DWELL_KS = [0.059, 0.247, 0.435, 0.694, 0.812, 1.0];
+    function dwellIdxAtTime(sec) {
+      for (let i = 0; i < TRACE_WAYPOINTS.length - 1; i++) {
+        const [t0, k0] = TRACE_WAYPOINTS[i], [t1, k1] = TRACE_WAYPOINTS[i + 1];
+        if (sec >= t0 && sec <= t1 && k1 === k0) return DWELL_KS.indexOf(k0);
+      }
+      return -1;
+    }
     function traceKAtTime(sec) {
       if (sec <= 0) return 0;
       if (sec >= TRACE_DUR) return 1;
@@ -2839,7 +2937,7 @@ export function createStoryScene(container, callbacks = {}) {
     applyTraceStage(0, 0);
     const t0 = performance.now();
     const completed = await new Promise((resolve) => {
-      let k = -1, idx = -1, prevK = -1, prevElapsed = 0;
+      let k = -1, idx = -1, prevK = -1, prevElapsed = 0, prevDwellIdx = -1;
       function step() {
         try {
           // Round 15: the trace is driven by performance.now(), NOT by
@@ -2851,6 +2949,38 @@ export function createStoryScene(container, callbacks = {}) {
           // only clock that is 21 s by definition.
           const elapsed = (performance.now() - t0) / 1000;
           k = traceKAtTime(elapsed);
+          // Round 18: the DWELL CAMERA. The step sets traceDwellIdx from
+          // the wall clock (a dwell segment has k1 === k0); animate()
+          // reads it on the next frame and frames the stage close. Set
+          // every step (not only on stage change) so a dwell that starts
+          // between steps is still caught, and so the camera returns to
+          // the wide follow the moment a travel starts.
+          traceDwellIdx = dwellIdxAtTime(elapsed);
+          // Round 18: SNAP the camera to the wide follow when a travel
+          // starts. The pill switches to the destination at the travel
+          // start (destination semantics, round 7), but the camera sits
+          // at the close dwell position (z 7-8) and needs ~0.5 s to lerp
+          // out to the wide follow (z 12.5) — during that window the
+          // destination pill (4.8 units ahead) clips off the frame's
+          // right edge (probe18e: x1 1.05 at t=3.6 and t=17.6). Snapping
+          // to the wide follow at the travel start is a clean pull-back
+          // cut: the first travel frame already shows the wide view with
+          // the destination pill in frame, and the camera then follows
+          // the batch smoothly. The step runs after animate() and calls
+          // renderFrame() itself, so the presented frame is the wide one.
+          if (prevDwellIdx >= 0 && traceDwellIdx < 0) {
+            const c = batchPosAt(Math.max(0, k - 0.06));
+            camPos.set(c.x, c.y + 5.0, c.z + 12.5);
+            camTgt.set(c.x, c.y + 1.2, c.z);
+            // Move the THREE camera NOW, not on the next animate():
+            // the step renders right after this (renderFrame below), and
+            // dbg.camera() must agree with the presented frame — without
+            // this the state reports the snapped target with the stale
+            // dwell position for a frame, a phantom pill violation.
+            camera.position.copy(camPos);
+            camera.lookAt(camTgt);
+          }
+          prevDwellIdx = traceDwellIdx;
           const pos = batchPosAt(k);
           traceLead.copy(pos);
           traceK = k;
@@ -3018,7 +3148,6 @@ export function createStoryScene(container, callbacks = {}) {
           // saw "Feature Store stage showed the Ingestion pill"). The pill
           // and the button switch in the same statement (snapTracePills +
           // onStage) — a single source of truth, so they can never disagree.
-          const DWELL_KS = [0.059, 0.247, 0.435, 0.694, 0.812, 1.0];
           idx = 0;
           for (let si = 0; si < DWELL_KS.length; si++) if (k > DWELL_KS[si] + 1e-9) idx = si + 1;
           if (idx > 5) idx = 5;
@@ -3043,6 +3172,7 @@ export function createStoryScene(container, callbacks = {}) {
       requestAnimationFrame(step);
     });
     tracing = false;
+    traceDwellIdx = -1; // round 18: the dwell camera must not linger after the trace ends
     // Round 8: on a COMPLETED trace the batch STAYS settled in the open
     // crate (the crate's own front-row discs hide while it is settled —
     // see the Serving update) instead of vanishing the moment the trace
@@ -3215,10 +3345,11 @@ export function createStoryScene(container, callbacks = {}) {
       // Round 16: the module glow rings are floor markers (scene root,
       // y −1.66) — their world position and radius, so the harness can
       // prove they sit on the floor and not floating in the void.
-      rings: () => moduleList.map((m) => ({ key: m.key, x: m.ring.position.x, y: m.ring.position.y, z: m.ring.position.z, r: m.ring.geometry.parameters.radius, emissive: m.ring.material.emissiveIntensity })),
+      rings: () => moduleList.map((m) => ({ key: m.key, x: m.ring.position.x, y: m.ring.position.y, z: m.ring.position.z, r: m.ring.geometry.parameters.radius, emissive: m.ring.material.emissiveIntensity, visible: m.ring.visible })),
       // Module-local point -> world (accounts for the 1.3x expansion + lift).
       moduleLocalToWorld: (key, p) => modules[key]?.group.localToWorld(new THREE.Vector3(p[0], p[1], p[2])).toArray() ?? null,
       traceStage: () => traceStage,
+      traceDwellIdx: () => traceDwellIdx, // round 18: -1 travelling, 0-5 dwelling
       labelOpacities: () => STAGES.map((s) => ({ key: s.key, opacity: modules[s.key].label.material.opacity })),
       // Round 9: the pill opacities as of the last RENDERED frame (the
       // snapshot renderFrame() takes at every render). The live values
