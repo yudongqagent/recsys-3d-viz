@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=27";
-import { traceUser } from "./recsys.js?v=27";
-import { createStoryScene, STAGES } from "./scene.js?v=27";
+import { USERS } from "./data.js?v=28";
+import { traceUser } from "./recsys.js?v=28";
+import { createStoryScene, STAGES } from "./scene.js?v=28";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -95,6 +95,9 @@ window.addEventListener("keydown", (e) => {
 function onScroll() {
   const max = document.documentElement.scrollHeight - window.innerHeight;
   scene?.setScrollProgress(max > 0 ? window.scrollY / max : 0);
+  // Round 15: the Dive button updates synchronously here, not only on
+  // the next rAF (at ~1 fps the rAF loop lagged the label 1–2 s).
+  updateDiveButton();
 }
 window.addEventListener("scroll", onScroll, { passive: true });
 window.addEventListener("resize", onScroll);
@@ -114,8 +117,25 @@ function syncChrome() {
     // chapter does not move during a trace, so the scroll-driven caption
     // lagged a stop behind the pill and the button.
     if (!scene.isTracing()) caps.forEach((c) => c.classList.toggle("on", +c.dataset.ch === ch));
-    [...dotsWrap.children].forEach((d, i) => d.classList.toggle("on", i === ch));
+    // Round 15: the dots follow the TRACE stage while tracing
+    // (setTraceStage sets them) — the scroll chapter does not move
+    // during a trace, so a scroll-driven dot goes stale for the whole
+    // trace (it showed the scroll chapter, e.g. Serving, while the
+    // trace was at Re-ranking).
+    if (!scene.isTracing()) [...dotsWrap.children].forEach((d, i) => d.classList.toggle("on", i === ch));
   }
+  updateDiveButton();
+  requestAnimationFrame(syncChrome);
+}
+requestAnimationFrame(syncChrome);
+
+// The Dive button follows the scroll TARGET (not the damped camera
+// chapter), so it never trails a chapter behind after a jump. Called
+// synchronously from onScroll AND from syncChrome (as a fallback) —
+// the two callers compute the same value from the same scroll
+// position, so the write is idempotent.
+function updateDiveButton() {
+  if (!scene) return;
   const max = document.documentElement.scrollHeight - window.innerHeight;
   const tp = max > 0 ? window.scrollY / max : 0;
   const chT = Math.max(0, Math.min(7, Math.round(tp * 7)));
@@ -136,24 +156,20 @@ function syncChrome() {
       }
     }
   }
-  requestAnimationFrame(syncChrome);
 }
-requestAnimationFrame(syncChrome);
 
-// ONE function sets ALL FOUR trace indicators — pill (the scene sets
+// ONE function sets ALL FIVE trace indicators — pill (the scene sets
 // it from the same stage key via snapTracePills in the same step),
-// Trace button, caption, Dive button — at ONE moment (travel start,
-// from the scene's onStage callback). No indicator is set anywhere else
-// during a trace. Round 10: the Dive button used to be set only by
-// syncChrome from the scroll position, which does not move during a
-// trace, so it read "Dive into Ingestion" through the whole trace — a
-// stale fourth indicator that no pill/button/caption fix could reach.
-// (The pill/button/caption already agreed in the harness at every 0.25 s
-// sample including travels, and at every rendered frame — the live
-// "disagreement" the tester reports is a sampling artifact of reading
-// the DOM and the screenshot seconds apart; the Dive button was the
-// genuinely broken surface, and this unification makes all four
-// provably one write.)
+// Trace button, caption, Dive button, AND the active dot — at ONE
+// moment (travel start, from the scene's onStage callback). No
+// indicator is set anywhere else during a trace. Round 15: the ACTIVE
+// DOT is the fifth indicator, and it was the only one NOT set here —
+// syncChrome set it from the scroll chapter, which does not move
+// during a trace, so the dot showed the page's scroll chapter (e.g.
+// Serving) while the trace was at Re-ranking — the single-frame
+// disagreement evaluation #15 caught (pill/caption/dot "Serving"
+// while the button/Dive read "Re-ranking 5/6"). Now the trace owns
+// the dot too, and syncChrome leaves the dots alone while tracing.
 function setTraceStage(key) {
   const i = STAGES.findIndex((x) => x.key === key); const s = STAGES[i];
   $("#trace-btn").textContent = `Tracing… ${s.name} ${i + 1}/6`;
@@ -162,6 +178,7 @@ function setTraceStage(key) {
   diveBtn.hidden = false;
   diveBtn.textContent = `Dive into ${s.name} ↓`;
   diveBtn.dataset.stage = s.key;
+  [...dotsWrap.children].forEach((d, j) => d.classList.toggle("on", j === i + 1));
 }
 
 // Trace — one request, camera follows it, stage updates once per stage

@@ -87,11 +87,19 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
 - **Form:** the belt passes under a scanning arch. A big analog gauge
   needle swings to each disc's real score; a large high-contrast stamp
   (at the arch's LEFT edge, world x 2.0) prints the score on a tag on the
-  disc; past the arch the stream re-sorts itself onto three STRAIGHT
-  TRACKS diverging at fixed angles from the arch (round 14): fast rises
-  to y 1.6 and back to z −2.6, mid stays on the belt (y 0.5, z 0), slow
-  drops to y −0.2 and forward to z +2.2, over x 2.0–8.5, ending at a
-  clear terminus beside the carousel — they do NOT reconverge. The old
+  disc; past the arch the stream re-sorts itself onto three PARALLEL
+  TRACKS (round 15 — they reach full divergence over a short 1.5-unit
+  entry, x 2.0–3.5, a sorting gate at the stamp, then run parallel at
+  constant z/y to a shared terminus at x 8.5; the old linear fan
+  diverged gradually, so for most of the stretch the tracks sat nearly
+  on the belt and read as "one belt + a branch + a strip lying on the
+  belt" — a fan's origin is a single point, so the eye groups them as
+  one): fast rises to y 1.6 and back to z −2.6, mid stays on the belt
+  (y 0.5, z 0), slow is a trough at y 0.0 and forward to z +2.2, over
+  x 2.0–8.5, ending together at ONE clear terminus beside the
+  carousel — a pale-steel merge deck (x 8.5–10.0, z −2.8…+2.4) spanning
+  all three tracks' ends, where the discs glide down onto it and
+  rejoin the belt, a visible transfer. They do NOT reconverge. The old
   sin(π·k) fan curved and reconverged at x1, so it read as short curved
   fans tucked behind/under the belt and arch, with no daylight between
   three tracks (evaluation #14). The tracks are straight, solid,
@@ -99,8 +107,11 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
   (round 14 — 1.2 touched at mid-track, deck-edge daylight 0.02/0.00;
   1.0 opens real daylight while still showing 0.2 of solid surface per
   side), with transverse slats and open dark space between them for
-  their whole length. The fast deck stands on three thick bright posts
-  at its camera-facing edge (track z +0.7) at laneK 0.75/0.87/0.97
+  their whole length. The deck segments are TILTED to the track's 3D
+  slope (round 15 — a flat box on the steep entry had its top 0.20
+  above the lane at its low end, burying the disc inside its own deck).
+  The fast deck stands on three thick bright posts at its camera-facing
+  edge (track z +0.7) at laneK 0.75/0.87/0.97
   (x 6.9/7.7/8.3 — the old 0.25/0.5/0.75 posts would pierce the belt on
   a straight track); the slow deck has two legs to the floor at laneK
   0.75/0.9. Past the terminus the discs glide back to the belt over
@@ -108,19 +119,24 @@ Line layout (left → right, x = -12 … 12, conveyor at y ≈ 0.4):
   (33 in, 33 out); the cut happens later, at Re-ranking. The chapter
   and Dive cameras are DIAGONAL from the front-right (round 13):
   chapter [10.5, 8.5, 10.5] → [5.2, 0.7, 0] (retargeted to the longer
-  stretch's centre, round 14), Dive a REAL zoomed camera [10.0, 8.0,
-  9.0] → [5.2, 1.4, 0], dist 12.1 vs the chapter's 14.6 (round 14 —
-  the old Dive was the same diagonal view as the chapter, no zoom) —
-  a frontal camera looked ALONG the tracks' divergence axis, so the Z
-  spread foreshortened into depth and the tracks read as one belt + a
-  raised platform + a side loop; from the diagonal the Z divergence
-  projects as lateral spread (fast–slow centreline spread 0.00/0.09/
-  0.19 at start/mid/end, monotonic, gaps 0.08/0.07 at mid and 0.18/0.17
-  at the terminus). The arch cover is SHORT (0.74 tall, bottom local
-  1.58) so no score tab sits on it, and the score tabs stagger by
-  TIER (round 14 — fast 1.05 / mid 0.80 / slow 0.55 above the disc,
-  not by disc index, which inverted the lane height order at the track
-  start and piled adjacent tabs).
+  stretch's centre, round 14), Dive a REAL zoomed camera [10.5, 7.0,
+  9.0] → [5.2, 1.8, 0], dist 11.7 vs the chapter's 14.1 (round 15 —
+  the round-14 Dive was only 1.7 units from the chapter camera and the
+  flyTween took ~10 s at 1 fps, so it read as pixel-identical; the
+  closest Dive that keeps the pill and the slow track's end in frame
+  is dist 11.7) — a frontal camera looked ALONG the tracks' divergence
+  axis, so the Z spread foreshortened into depth and the tracks read as
+  one belt + a raised platform + a side loop; from the diagonal the Z
+  divergence projects as lateral spread (fast–slow centreline spread
+  0.00/0.09/0.19 at start/mid/end, monotonic, gaps 0.08/0.07 at mid and
+  0.18/0.17 at the terminus). The arch cover is SHORT (0.74 tall, bottom
+  local 1.58) so no score tab sits on it, and the score tabs stagger by
+  TIER (round 14 — fast 1.05 / mid 0.80 / slow 0.85 above the disc,
+  round 15: the slow row was 0.55, which put the 0.861 tab at screen y
+  0.71, riding the caption's top edge; 0.85 puts it at world y 0.85,
+  screen y 0.60, clear of the caption band — not by disc index, which
+  inverted the lane height order at the track start and piled adjacent
+  tabs).
 - **Mechanism visible:** scanner arch + gauge + telescoping stamp piston
   (the head is never a floating cube) + score tabs (0.70 wide, thick
   bright border, tilted up, depthTest OFF so no module can cover them —
@@ -1240,6 +1256,148 @@ it curved the tracks back together, so they read as short curved fans.
   turn (the arch-post occlusion, the carousel-arm post occlusion, the
   Dive's n=0 from the off-frame check leaving the scroll at Serving,
   and the unidentified box on the slow centreline at x 5.0).
+
+## Round 15 — wall-clock trace, real Dive zooms, five indicators, parallel tracks, daylight gap (2026-12-03, ?v=28)
+
+Evaluation #15 (5/10, down from 6) left three REAL bugs the harness
+had never caught — all three were timing/clock bugs, not geometry —
+plus the Ranking terminus, the Serving daylight gap, and two tab
+issues. The diagnosis (probe15/probe15b) proved each one before any
+fix was written.
+
+- **Trace duration — the trace reads the rAF timestamp, not the wall
+  clock.** `step(now)` computed elapsed from the rAF timestamp, and
+  the rAF timestamp is a separate clock that can advance faster than
+  `performance.now()`. With a 2.6×-fast rAF clock the same trace
+  completed in 8.10 s (21/2.6 = 8.08 s) — exactly the tester's "~8 s".
+  `step()` now ignores the rAF timestamp entirely and reads
+  `performance.now()` directly. Verified: 21.02–21.10 s at 10/30/60/
+  120 fps, Ranking stage span 3.50 s (1 s travel + 2.5 s dwell) at
+  each rate, and 21.02 s under the 2.6×-fast rAF clock (the negative
+  control that failed on the old code). This is the root cause of the
+  lead-tab and arc non-observations in #15 — the 2.5 s dwell could
+  never be frozen in an 8 s trace.
+- **Dive cameras did not take effect — two causes.** (1) The round-14
+  Ranking Dive was only 1.7 units from the chapter camera (dist 12.1
+  vs 14.1), so it read as pixel-identical even when it applied. (2)
+  The flyTween accumulated `dt/dur` with dt clamped to 0.1, so at the
+  cloud browser's ~1 fps a 1 s tween took ~10+ real seconds
+  (probe15b: the camera was still moving after 13–16 s) — the Dive
+  had not moved yet when screenshotted. And the camera damping
+  (`camPos.lerp(desiredPos, follow)`) ALSO used the clamped dt, so
+  even after the tween finished the camera took ~9 s to converge at
+  1 fps. Both are now wall-clock: `flyTo` stores `t0 =
+  performance.now()` and the tween progress is `(now − t0)/dur`;
+  the camera follow and the scroll damping use the REAL frame
+  interval (`rawDt`), not the clamped dt (at ≥ 10 fps rawDt == dt,
+  so nothing changes there). The Ranking Dive is now [10.5, 7.0, 9.0]
+  → [5.2, 1.8, 0] (dist 11.7) — the closest that keeps the pill
+  (0.03–0.17) and the slow track's end (0.89) in frame (probe15c: a
+  dist-8.8 Dive cuts the pill off the top AND the slow end off the
+  bottom; the 6.15-unit span will not fit). The Serving Dive is now
+  [17.0, 3.4, 7.0] → [12, 2.0, 0] (dist 8.7, elevation ~9°, was
+  [19, 3.5, 7] dist 10.0) — low and close, not wide. The camera x
+  (17.0, not 16.5) keeps the front-right leg clear of the gantry post
+  (probe15e). FlyTween now settles in 1.0 s (Ranking) / 2.0 s
+  (Serving) at 1 fps, was 9 s / 10 s.
+- **Trace indicator offset is REAL — the dot was the fifth indicator
+  and it was never set.** `setTraceStage` set the button, caption and
+  Dive label, but the ACTIVE DOT was set only by `syncChrome` from
+  the scroll chapter — which does not move during a trace. So the dot
+  showed the page's scroll chapter (e.g. Serving) while the trace was
+  at Re-ranking — the single-frame disagreement evaluation #15 caught
+  (pill/caption/dot "Serving" while the button/Dive read "Re-ranking
+  5/6"). Now `setTraceStage` sets all FIVE indicators in one
+  statement (pill via `snapTracePills` in the same step, button,
+  caption, Dive label, AND the dot), and `syncChrome` leaves the dots
+  alone while tracing. The Dive-button update is also extracted into
+  `updateDiveButton()`, called synchronously from `onScroll` (not
+  only on the next rAF) — at ~1 fps the rAF loop lagged the label
+  1–2 s behind the chapter change. The harness verifies all five
+  agree at every 0.25 s sample including travels, and a negative
+  control runs the round-14 `setTraceStage` (from git) and proves it
+  never touches the dot.
+- **Ranking lanes — parallel tracks + a shared terminus.** The linear
+  fan diverged gradually (0 at the stamp, full spread only at the
+  terminus), so for most of the stretch the tracks sat nearly on the
+  belt and read as "one belt + a branch + a strip lying on the belt"
+  — a fan's origin is a single point (probe15: all three centrelines
+  project to the same screen point (0.39, 0.45) at x 2.0), so the eye
+  groups them as one. Now the tracks reach full divergence over a
+  short 1.5-unit entry (x 2.0–3.5, a sorting gate at the stamp) and
+  run PARALLEL — constant z/y — for the remaining 5 units to a SHARED
+  terminus at x 8.5 (the mid lane's x1 was 6.0 — it rejoined under the
+  carousel while fast/slow ran to 8.5, so there was no shared
+  terminus). The terminus is one merge deck (pale steel, x 8.5–10.0,
+  z −2.8…+2.4, top 0.48) spanning all three tracks' ends; the discs
+  glide from their tracks down onto it and rejoin the belt over it, a
+  visible transfer. (End caps on the decks were tried and removed: a
+  cap at the track's end sits co-located with the last disc and
+  blocks the ray to its centre — the "floating tab" the fix was meant
+  to cure.) The steep entry also clears the arch post: a fast disc at
+  x 3.7 is already at z −2.6, not z −0.6 behind the post — the
+  round-14 "unfixable by camera" post occlusion should now be gone
+  for fast discs past the entry. The deck segments are now TILTED to
+  the track's 3D slope (a basis: length along the track, width
+  horizontal, up perpendicular) — a flat box on the steep entry had
+  its top 0.20 above the lane at its low end, so the disc sat BURIED
+  inside its own deck (11/25 near-stamp fast discs "blocked" by
+  fastDeckSeg). The fast discs sit ON their decks (DISC_LIFT 0.05:
+  centre = deck top + half the disc height), not half-sunk — the
+  probe15 "floating tab, no disc" at the ring was the disc's centre
+  ray grazing its own deck's tilted edge. The slow track is raised
+  (−0.2→0.0) and the slow tab row raised (0.55→0.85), so the slow
+  tab sits at world y 0.85, screen y 0.60, clear of the caption band
+  (the old row put it at screen y 0.71, riding the caption's top
+  edge).
+- **Serving daylight gap — a bright backdrop, not just a light.** The
+  uplight (7) was not enough: a light in a void still reads as
+  black-on-black, because there is no bright surface behind the gap.
+  A pale warm panel (0xf7ecd2, emissive 0.9, 2.8×2.4) now stands
+  behind the gap (local z −0.9, spanning the full leg height), so
+  from the chapter and Dive cameras the gap shows a bright surface
+  through it — daylight, not a void. The panel is oversize (the gap
+  is 1.9×1.85): from a diagonal camera, parallax + perspective shrink
+  a same-size backdrop to ~48% overlap; the oversize panel covers the
+  gap from both cameras (harness: > 50% overlap in chapter AND Dive).
+  The uplight is stronger too (7→10). The extra width/height is
+  hidden behind the crate (above y 0.5) and below the ground (below
+  y −1.35).
+- **Recommendations nit + tab bleed.** At cf > 6.5 the belt discs,
+  the Re-ranking exchange discs and the transfer disc all hide — the
+  outro is about the cards, and a gold fast-lane disc (y 1.6)
+  projected above card #2's top edge. (The loop dot/tube already hid
+  at cf ≥ 0.7.) Ranking tabs hide when the camera is AT Feature Store
+  (cf 2) or Candidates (cf 3) — a CHAPTER rule, not a distance rule:
+  a distance rule cannot tell the overview (target x ~0, tabs to
+  x 8.5 — the whole machine is in frame, tabs belong) from Candidates
+  (target x −2.4, tabs from x 2.0 — a disconnected strip at the right
+  edge). Verified: 0 Ranking tabs at Feature Store and Candidates,
+  0/26 belt discs visible at cf 7.0.
+- **Feature Store arc.** Re-verified in the harness with the round-
+  10/11 parameters (1.8 s flights, 2.0 bulge, 1.1–1.3 scale, glow held
+  at 1.0, stagger 0.15 s, last clips 6.9 s; tags clip on and stay
+  glowing 0.5) — now on a true 21 s trace, so the dwell lasts long
+  enough to see. No code change.
+- Smoke: 284/284 assertions in smoke15.mjs (all smoke14 assertions
+  kept unless the design changed, + round-15 assertions: trace 21 s
+  at 10/30/60/120 fps with a 2.5 s Ranking dwell at each + the
+  2.6×-fast-rAF negative control; Dive cameras differ in position
+  AND projected view, Serving Dive low (< 15°) not wide, flyTween
+  settles ≤ 2 s at 1 fps; all five indicators agree at every 0.25 s
+  sample + the round-14 negative control; parallel tracks (spread
+  constant end ≈ mid, both ≥ 0.15, >> start), shared terminus on the
+  merge deck (world + screen), every lane disc at the ring visible
+  beneath its tab, no tab in the caption band; gap backdrop bright +
+  overlapping the gap in chapter AND Dive; no disc visible at
+  Recommendations; no Ranking tab at Feature Store/Candidates). The
+  run went 243/250 -> 250/250 (the seven failures were diagnosed in
+  turn: the slow tab row 0.55, the distance-based tab rule hiding
+  tabs at the overview, the flat deck segments burying the entry
+  discs, the Serving Dive leg/post alignment and chute-disc timing,
+  and the over-long onScroll comment breaking a harness regex) ->
+  282/284 -> 284/284 (the gap backdrop needed to be oversize for
+  parallax).
 
 ## Known limitations
 
