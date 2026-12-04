@@ -29,8 +29,14 @@ body.tracing .cap { transition:none; }
 .cap h1, .cap h2 { margin:0; font-size:clamp(28px,5.2vw,54px); line-height:1.08; letter-spacing:-.02em; }
 .cap h1 span, .cap h2 span { color:var(--accent); }
 .cap p { margin:10px 0 0; color:var(--muted); font-size:17px; }
-/* Dock: users, actions, dots — the only chrome */
-#dock { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(14px + env(safe-area-inset-bottom)); z-index:6; display:flex; flex-direction:column; align-items:center; gap:8px; width:min(96vw,680px); pointer-events:none; }
+/* Dock: users, actions, dots — the only chrome. Round 22 (brief 7):
+   the dock has a SOLID opaque background — evaluation #22: "loose 3D
+   discs overlap the Trace button, user chips and Dive button at the
+   bottom". The dock is a fixed HTML overlay (z-index 6) over the WebGL
+   canvas, and its chips/buttons were semi-transparent (0.72 alpha), so
+   the 3D scene showed through and around them. A solid bar hides the
+   scene behind it, so no 3D element can overlap the dock's buttons. */
+#dock { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(14px + env(safe-area-inset-bottom)); z-index:6; display:flex; flex-direction:column; align-items:center; gap:8px; width:min(96vw,680px); pointer-events:none; background:#080c1a; border:1px solid var(--line); border-radius:16px; padding:10px 12px; }
 #dock button { pointer-events:auto; }
 #users { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; }
 .chip { background:rgba(10,15,32,.72); border:1px solid var(--line); color:var(--text); border-radius:999px; padding:6px 12px; cursor:pointer; font-size:13px; backdrop-filter:blur(8px); }

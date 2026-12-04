@@ -116,17 +116,13 @@ const CHAPTERS = [
   // tried first still measured only -58° true visual angle (the
   // probe's -72° had no aspect correction), so the entry went to
   // 0.25.
-  // Round 19: the camera is 0.5 HIGHER ([5.2, 5.0, 14], same distance).
-  // Probe19a/b: the mid belt at x 7-8 was hidden behind the Re-ranking
-  // discard chute floor — the sightline from the old camera grazed the
-  // chute floor's top edge (sightline y 0.86 vs the slab plane ~0.78
-  // plus its half-thickness ~0.07). Raising the camera 0.5 lifts the
-  // sightline to 0.90, clearing the slab by ~0.05, while the bands
-  // (0.39/0.51/0.62 vs 0.40/0.51/0.61) and pill margin (0.07) are
-  // unchanged. The height spread between the lanes is NOT the problem
-  // (probe19a: the open stretch is 0.0 deg with 0.119/0.097 daylight
-  // gaps) — the hidden mid belt and the return diagonals were.
-  { pos: [5.2, 5.0, 14], tgt: [5.2, 0.7, 0] },
+  // Round 22 (brief 5/6): the camera centres on the SHORTER lanes
+  // (x 2.0–5.6, centre 3.8) — [3.8, 5.0, 14] → [3.8, 0.7, 0]. The
+  // carousel (x 7.2) now sits well right of centre and shrinks instead
+  // of covering the lanes, and the lanes fill the frame. The round-19
+  // height (+0.5) is kept: it lifts the sightline over the Re-ranking
+  // discard chute floor.
+  { pos: [3.8, 5.0, 14], tgt: [3.8, 0.7, 0] },
   // Re-ranking: raised target so the bin, the full chute and the plinth
   // sit above the caption band (round 6: the old target y 0.5 put the bin
   // plinth bottom at screen y 0.78, inside the caption text).
@@ -357,45 +353,24 @@ export function createStoryScene(container, callbacks = {}) {
   // with open dark space between them, and the fan profile (sin^2 — flat
   // at both ends) means a disc enters and leaves its track gently.
   // x1 is per tier: both outer lanes rejoin before the carousel (the
-  // Round 14: STRAIGHT tracks, not a fan. The sin(π·k) fan curved and
-  // RECONVERGED at x1 — the tracks read as "short curved fans tucked
-  // behind/under the belt", not three full-length lanes fanning out.
-  // Each track now diverges LINEARLY from the arch at a fixed angle
-  // (constant z and y slope, no reconvergence) to a clear terminus at
-  // x 8.5, beside the carousel's front edge — the fast deck ends at
-  // z −2.6, the slow at z +2.2, separated by daylight for their whole
-  // length. Past the terminus the discs glide back to the belt over
-  // LANE_RETURN (0.25 units, x 8.5-8.75) so they rejoin the belt before
-  // the crate; the decks themselves end at the terminus. Round 19: the
-  // return was 1.5 units and projected as long shallow diagonals at the
-  // terminus (probe19a: fast +38.4 deg over 190px, slow -52.2 deg over
-  // 123px) — the "front conveyor angles toward the viewer" evaluation
-  // #19 saw. A return's screen length is set by its z-change (2.2-2.6),
-  // not its x-extent, so shortening the x-extent steepens it toward a
-  // near-vertical gate, mirroring the 0.25-unit entry: the fast return
-  // now projects at ~63 deg over ~103px and the slow at ~73 deg over
-  // ~74px. The returning discs dive under the carousel platform's edge
-  // (the platform spans x 5.75-8.65, y 1.09-1.26 scaled; the fast disc
-  // at x 8.7 is at y 0.72, below the platform bottom, and the slow at
-  // y 0.40) — the same under-platform pass the belt discs make, and
-  // their tabs hide under it by the existing |z| < 1.3 rule.
-  // The terminus is as long as it can be: the carousel platform spans
-  // x 5.75–8.65, so a track ending past x 8.5 would run under the
-  // platform; ending at 8.5 puts the terminus just past the platform's
-  // right edge, clear of it in z (fast −2.6, slow +2.2 vs the
-  // platform's ±1.45).
-  // Round 14: the height spread is WIDER (fast 1.6, slow −0.2, was
-  // 1.3/0.0) — the straight tracks diverge gradually, so at mid-track
-  // the centreline gaps are only 0.06–0.07 and the 1.2-wide decks'
-  // edges touched in screen space (0.00–0.02 gap: no daylight). A
-  // wider height spread opens real daylight between the deck surfaces
-  // for the whole stretch. The fast deck (1.6) stays well below the
-  // arch beam (world ~3.7); the slow deck (0.0) is a trough at belt
-  // level, in front of it (z +2.2), so its discs stay visible — and
-  // its tab clears the caption band (round 15: at −0.2 the 0.861 tab
-  // rode the caption's top edge, screen y 0.71 against a 0.70 band).
-  const LANES = { x0: 2.0, x1: [8.5, 8.5, 8.5], y: [1.6, 0.5, 0.0], z: [-2.6, 0, 2.2], amp: [0.5, 0, -0.5] };
-  const LANE_RETURN = 0.25;
+  // Round 22 (brief 5): the tracks end at x 5.6, BEFORE the carousel
+  // platform (left edge 5.75) — not at 8.5 beside it. Evaluation #22:
+  // "the middle lane is interrupted by the Re-ranking ring/pink
+  // structure" — the belt (mid lane) runs UNDER the platform for
+  // x 5.75–8.65, so a track ending at 8.5 is interrupted by it from
+  // every front camera, and the slow lane's discs hide behind the drop
+  // bin's front rim (x 6.6–7.7). The Ranking tracks are now the clean
+  // stretch x 2.0–5.6 (3.6 units, centre 3.8); past 5.6 the discs
+  // rejoin the belt and ride UNDER the platform to Re-ranking — that
+  // is the belt's transit, not a Ranking lane. The shared terminus
+  // (all three decks ending together) is at 5.6, with the finish
+  // stripes at 5.3. LANE_RETURN is 0.15 (was 0.25): the return must
+  // finish by the platform's left edge (5.75) or the fast disc clips
+  // the platform's bottom corner at rest (y 0.94 vs the platform's
+  // 0.87–1.03 at x 5.75); a 0.15 return is a steep gate, mirroring
+  // the 0.25-unit entry.
+  const LANES = { x0: 2.0, x1: [5.6, 5.6, 5.6], y: [1.6, 0.5, 0.0], z: [-2.6, 0, 2.2], amp: [0.5, 0, -0.5] };
+  const LANE_RETURN = 0.15;
   // Round 15: PARALLEL tracks, not a fan, and ALL THREE end together
   // at x 8.5 (the mid lane's x1 was 6.0 — it rejoined under the
   // carousel platform while fast/slow ran to 8.5, so there was no
@@ -452,19 +427,29 @@ export function createStoryScene(container, callbacks = {}) {
   // the belt (the Dive showed hairline corner touches at 0.95 and 0.75).
   const TAB_W = 0.70;
   // Tab rows by SCORE TIER (round 14): fast 1.05 / mid 0.80 / slow 0.85.
+  // Round 22 (brief 3): the rows are LOWER — [0.45, 0.65, 0.45].
+  // Evaluation #22: "0.955 and 0.899 float in empty dark space with no
+  // disc beneath them, and 0.949 is offset from its yellow cylinder."
+  // The live occlusion check is proven correct (probe22c2: 0 floating
+  // tabs over a full lap at both cameras, corrected for the display-x
+  // bug in probe21c) — the tabs' discs are NOT hidden. The "floating"
+  // is the tab-disc GAP: at 1.05 the tab's bottom edge sits ~0.83
+  // above its disc (~67px on screen), so the tab reads as a detached
+  // label hovering over empty space, not as a score printed on its
+  // disc. At 0.45 the tab's bottom edge is ~0.22 above the disc's top
+  // (~20px) — clearly attached. The 0.2 stagger between tiers is kept
+  // (adjacent same-tier tabs are 1.05 apart in x, 0.70 wide, so they
+  // cannot pile), and the tabs still clear the arch cover (bottom
+  // world ~2.50) and the stamp head (1.35) at the stamp.
+  const TAB_ROWS = [0.45, 0.65, 0.45];
   // Round 15: the slow row is 0.85 (was 0.55) — with the slow track
   // raised to y 0.0, the slow tab sits at world y 0.85, clear of the
   // caption band (top ~0.70); the old 0.55 row put it at world y 0.35,
   // screen y 0.71, riding the caption's top edge. The row still
   // reinforces the lane heights (fast tab highest, slow tab lowest:
   // world 2.65 / 1.30 / 0.85).
-  // Round 21: the slow row 0.85 -> 1.05 (same as the fast row) —
-  // eval #21 read the 0.861 tabs as sitting below their deck edge;
-  // probe21c2 measured the tab bottom above the deck edge, but the
-  // slow row was still the lowest of the three (fast 1.05 / mid 0.80 /
-  // slow 0.85), so the slow tabs sat closest to their deck. Equal
-  // rows put every tab the same clear distance above its disc.
-  const TAB_ROWS = [1.05, 0.80, 1.05];
+  // Round 21: the slow row 0.85 -> 1.05 (same as the fast row) — see
+  // the round-22 note above for why the rows are now lower.
   // The rows used to alternate by disc index (0.55/1.05), which INVERTED
   // the lane height order whenever a fast disc (high lane) drew the low
   // row and a slow disc (low lane) drew the high row — at the track
@@ -494,19 +479,18 @@ export function createStoryScene(container, callbacks = {}) {
   const steelMat = std(0x8fa3c7, { metal: 0.7, rough: 0.35 });
   const darkMat = std(0x121830, { metal: 0.4, rough: 0.5 });
   const segW = (BELT.x1 - BELT.x0) / STAGES.length;
-  // Round 18 (brief 4): the belt segment under the Serving crate is a
-  // PALE loading zone (was the same dark navy 0x1a2242 as the whole line).
-  // Probe18 proved the dark belt is what the gap's top corners show
-  // (0x1a2242, luminance 0.05 — the only sub-0.5 samples in the gap) —
-  // the belt runs straight through the under-crate gap at y 0.36-0.45.
-  // A pale segment (x 10.2-13.6, the crate's span) makes the belt's top
-  // bright where it passes through the gap, like a loading mat on the
-  // conveyor; the dark slats still scroll over it, so it reads as part
-  // of the belt, not a platform. The discs ride on it exactly as on the
-  // dark belt (same top y 0.45).
-  const paleBeltMat = std(0xf7ecd2, { metal: 0.1, rough: 0.6, em: 0xf7ecd2, emi: 0.8 });
+  // Round 22 (brief 2): the belt segment under the Serving crate is
+  // DARK again (was a pale 4.53x1.9 slab, round 18). Probe22-pale
+  // proved the pale slab is the "solid white cylindrical pedestal"
+  // evaluation #22 saw: from the high chapter camera it fills the
+  // gap's middle (rays through the gap hit it, not the floor), and
+  // stacked with the pale floor + pale backdrop + pale base it reads
+  // as one white column. The belt is a real conveyor — a thin dark
+  // slab at the gap's top, with the bright floor visible below it —
+  // not a white platform. The pale SLATS under the crate stay pale
+  // (small scrolling cleats, not a slab).
   for (let i = 0; i < STAGES.length; i++) {
-    const seg = bx(segW, 0.18, 1.9, STAGES[i].key === "serving" ? paleBeltMat : beltMat);
+    const seg = bx(segW, 0.18, 1.9, beltMat);
     seg.position.set(BELT.x0 + segW * (i + 0.5), 0.36, 0);
     seg.receiveShadow = true; seg.userData.stageKey = STAGES[i].key;
     scene.add(seg); nodeMeshes.push(seg);
@@ -1455,7 +1439,7 @@ export function createStoryScene(container, callbacks = {}) {
     // top at local 3.1 (world 4.48), clear of the pill bottom (4.93),
     // and brings the gauge closer to the stream it scores.
     for (const px of [-1.05, 1.05]) {
-      const post = bx(0.22, 2.0, 0.22, darkMat); post.position.set(px, 1.45, 0); m.group.add(post);
+      const post = bx(0.16, 2.0, 0.16, darkMat); post.position.set(px, 1.45, 0); m.group.add(post);
     }
     const beam = bx(2.4, 0.28, 0.5, darkMat); beam.position.set(0, 2.55, 0); m.group.add(beam);
     const scanBar = bx(1.9, 0.08, 0.3, std(0x38bdf8, { em: 0x38bdf8, emi: 0.6 }));
@@ -1485,26 +1469,19 @@ export function createStoryScene(container, callbacks = {}) {
     // the ray to a fast disc's tab at (3.85, 3.5) — a floating tab with
     // no disc. 1.9 is still far wider than the 0.6 disc passing under it.
     const archTop = bx(1.9, 0.12, 0.8, darkMat); archTop.position.set(0, 2.28, 0); m.group.add(archTop);
-    // Round 18 (brief 3): the back panel runs the FULL height of the
-    // arch (local y 0.0-2.3, was 1.3-2.3) — it is now a back WALL, not a
-    // header. Probe18 proved the gold diagonal "riser" is the fast deck's
-    // first segment (x 2.0-2.54, y 0.5-1.6, z 0 to -2.6, -59.9 deg on
-    // screen): any z-move projects as a diagonal from the frontal camera,
-    // and only a truly vertical motion (or hiding) removes it. The wall
-    // covers the segment for t > ~0.15 in both rest and expanded states
-    // (its x-range and y-range both contain the segment's 2.0-2.54 /
-    // 0.5-1.6), leaving only a ~0.2-unit stub at the belt — the entry
-    // now reads as the near-vertical grey sorting gate, not a gold ramp.
-    // The wall is NARROW (1.1 wide, not the arch frame's 1.9): its right
-    // edge sits just past the segment's far end as projected from the
-    // chapter camera (x 2.88 expanded / 2.90 rest), so the fast deck's
-    // run past x ~2.9 stays visible — a full-width wall hid the fast
-    // discs for the first 0.8 units of their track (29% of lap samples,
-    // worst disc 38%), and the fast lane must read as populated from
-    // the stamp on. The stamp, weights, beam and gauge all sit in front
-    // of it (z >= 0), so the arch interior keeps its depth; the wall
-    // also closes the black void behind them.
-    const archBack = bx(1.1, 2.3, 0.06, std(0x8fa3c7, { metal: 0.2, rough: 0.6 })); archBack.position.set(0, 1.15, -0.37); m.group.add(archBack);
+    // Round 22 (brief 5): the wall is NARROW (0.5 wide, centred local
+    // x −0.3 → world 1.68–2.34) — it covers the entry segment (x
+    // 2.0–2.25) and nothing else. The 1.1-wide wall (world 1.685–3.115)
+    // stood in the sightline to the fast-lane discs at x 2.0–2.8
+    // (probe22b: the 0.949/0.955 tabs at x 2.7–3.5 float because their
+    // discs hide behind it and the right post) — the "back lane hidden
+    // behind the grey pillar" evaluation #22 saw. The wall's right edge
+    // (2.34) clears the ray to every fast disc past the stamp (the ray
+    // to a disc at x 2.0 passes the wall's plane at x 2.41), so the fast
+    // lane reads as populated from the stamp on. The posts are thinner
+    // too (0.16, was 0.22) — a thin post grazes a disc for ~0.2 s and
+    // the live occlusion check hides its tab, instead of a 0.22 wall.
+    const archBack = bx(0.5, 2.3, 0.06, std(0x8fa3c7, { metal: 0.2, rough: 0.6 })); archBack.position.set(-0.3, 1.15, -0.37); m.group.add(archBack);
     const archLight = new THREE.PointLight(0xffe9b0, 2, 5); archLight.position.set(0, 2.3, 0.35); m.group.add(archLight);
     const coverPivot = new THREE.Group(); coverPivot.position.set(0, 2.32, 0.42);
     // Round 13: the cover is SHORTER (0.74 tall, bottom local 1.58,
@@ -1736,27 +1713,29 @@ export function createStoryScene(container, callbacks = {}) {
     // slats (a disc's bottom is 0.005 above the deck, so the stripe's
     // top 0.015 sits inside the disc, invisible where a disc covers
     // it, and the stripe shows on either side of the disc).
-    // Round 18 (brief 2): the stripes are WIDER and BRIGHTER. Probe18
-    // proved they existed but read only on the middle deck: a 0.6-wide
-    // disc covers the middle of a 1.0-wide stripe, leaving only ~0.2
-    // slivers each side. Now 1.6 wide in z (0.5 of white on either side
-    // of a disc) and 0.3 in x (was 0.18), emissive 2.0 (was 1.2) — the
-    // white reads on all three deck ends from the chapter camera.
-    // Round 20 (brief 2): evaluation #20 still saw only the middle
-    // stripe clearly — probe20b measured the ends at 39x21 / 46x35 /
-    // 60x55 px from the chapter camera (raycast-clear, just too small
-    // to read as finish lines) and the stripe top (+0.02) sitting BELOW
-    // the slat tops (+0.03), so from the shallow Dive angle the slats
-    // hide the stripe. Now 0.6 in x (was 0.3), centred at x 8.2 so the
-    // bar spans 7.9-8.5, flush with the deck end, and raised so its top
-    // sits +0.035 above the deck — just proud of the slats (+0.03) so
-    // it reads from the Dive too. The disc intersection (+0.03) is the
-    // same order as the slats' own (+0.025): the white shows on either
-    // side of a disc, as before.
+    // Round 22 (brief 4): the stripes are RAISED and WIDER, and moved
+    // to the new deck end (x 5.1, flush with the terminus at 5.6).
+    // Evaluation #22: "No white finish-line stripes are visible on any
+    // deck end from either camera; decks show dark slats/ties instead."
+    // Probe22b proved the stripes EXIST and are the first raycast hit —
+    // but their top (+0.035) sits only 0.005 above the slat tops
+    // (+0.03), so from any shallow angle the dark slats hide them, and
+    // the belt stripe's top (+0.035 above the belt) sat BELOW the belt
+    // slats' tops (+0.045 above the belt surface) — buried. Now 1.0 in
+    // x (was 0.6), 0.04 thick, centred +0.05 above the deck so the top
+    // sits +0.07 — clearly proud of the slats (+0.03) from both
+    // cameras — and the belt stripe is centred at 0.50 (top 0.52,
+    // above the belt slats' 0.495). The 1.0 width (was 0.8) is
+    // load-bearing: at 0.8 the fast stripe read only 48px wide from
+    // the chapter camera (the harness needs >= 50px); at 1.0 it reads
+    // ~60px. The tracks are FLAT over the parallel run, so no tilt is
+    // needed; the stripe is a raised white bar the discs ride over
+    // (its top is inside a disc's y-range, so the white shows on
+    // either side of a disc, as before).
     const finishMat = std(0xffffff, { metal: 0.3, rough: 0.4, em: 0xffffff, emi: 2.0 });
     for (const tier of [0, 2]) {
-      const stripe = bx(0.6, 0.02, 1.6, finishMat);
-      stripe.position.set(8.2, laneYAt(8.2, tier) + 0.025, laneZAt(8.2, tier));
+      const stripe = bx(1.0, 0.04, 1.6, finishMat);
+      stripe.position.set(5.1, laneYAt(5.1, tier) + 0.05, laneZAt(5.1, tier));
       scene.add(stripe);
     }
     // Round 19: the belt stripe is 1.5 wide in z (was 1.9). Probe19b:
@@ -1765,10 +1744,11 @@ export function createStoryScene(container, callbacks = {}) {
     // of the 1.9 width read — the "middle belt shows blue diagonal
     // stripes" evaluation #19 saw. At 1.5 the tips (±0.75) clear the
     // rails on both sides.
-    // Round 20: same widening + raising as the deck stripes (0.6 in x
-    // centred at 8.2, top +0.035 above the belt surface at 0.45).
-    const beltStripe = bx(0.6, 0.02, 1.5, finishMat);
-    beltStripe.position.set(8.2, 0.475, 0);
+    // Round 22: same raising as the deck stripes (1.0 in x centred at
+    // 5.1, top 0.52 above the belt surface at 0.45 — above the belt
+    // slats' tops at 0.495, which buried the old stripe).
+    const beltStripe = bx(1.0, 0.04, 1.5, finishMat);
+    beltStripe.position.set(5.1, 0.50, 0);
     scene.add(beltStripe);
     // Round 16: TERMINUS — the merge deck slab is GONE, and the gate
     // that replaced it is gone too. Probe16 proved a flat slab at
@@ -1782,15 +1762,14 @@ export function createStoryScene(container, callbacks = {}) {
     // x 8.9–9.8 (55/354 blocked with the gate, worse than the 39
     // without it) — a tall post at the track ends always occludes the
     // return. So there is NO terminus structure: the terminus IS the
-    // three decks ending together at exactly x 8.5 — from the frontal
-    // camera their ends project to three screen points at the same
-    // screen x (0.61 / 0.63 / 0.65, within 0.04), a vertical line the
-    // eye reads as "the three tracks end here", and the discs visibly
-    // converge back to the belt over the return (laneFan → 0 by x 10).
-    // A flat slab cannot be the terminus of tracks at three different
-    // heights, and a tall frame cannot stand at their ends without
-    // occluding the return. The aligned ends + the converging discs
-    // are the terminus.
+    // three decks ending together at exactly x 5.6 (round 22: was 8.5)
+    // — from the frontal camera their ends project to three screen
+    // points at the same screen x, a vertical line the eye reads as
+    // "the three tracks end here", and the discs visibly converge back
+    // to the belt over the return (laneFan → 0 by x 5.75). A flat slab
+    // cannot be the terminus of tracks at three different heights, and
+    // a tall frame cannot stand at their ends without occluding the
+    // return. The aligned ends + the converging discs are the terminus.
     m.debugState = () => ({
       tabWidth: discs[0].tab.geometry.parameters.width,
       tabDepthTest: discs[0].tab.material.depthTest,
@@ -1840,7 +1819,7 @@ export function createStoryScene(container, callbacks = {}) {
       // decks (all end at x 8.5) — see the note above. The harness
       // proves the three ends project to the same screen x (within
       // 0.05) and the discs converge to the belt by x 10.
-      terminusX: 8.5,
+      terminusX: 5.6,
       bridgeSlabThickness: 0.12,
       laneYs: LANES.y, laneZs: LANES.z, laneAmp: LANES.amp,
       laneX0: LANE_X0, laneX1: LANE_X1, laneX1s: LANES.x1,
@@ -2259,9 +2238,13 @@ export function createStoryScene(container, callbacks = {}) {
     // Round 8: the legs are THICKER (0.18, was 0.12) and BRIGHTER
     // (pale steel, emissive 0.5) — the old 0.12 legs vanished behind the
     // thick black gantry posts in the Dive close-up.
-    const legMat = std(0xe2e8f0, { metal: 0.6, rough: 0.3, em: 0xe2e8f0, emi: 0.5 });
+    // Round 22 (brief 2): the legs are THICKER still (0.26) and
+    // BRIGHTER (emissive 1.0) — evaluation #22 read the dark gantry
+    // posts, not the white legs, as the crate's legs. The white legs
+    // must be the visually dominant supports.
+    const legMat = std(0xe2e8f0, { metal: 0.6, rough: 0.3, em: 0xe2e8f0, emi: 1.0 });
     for (const [lx, lz] of [[-0.95, -0.55], [0.95, -0.55], [-0.95, 0.55], [0.95, 0.55]]) {
-      const leg = bx(0.18, 1.85, 0.18, legMat); leg.position.set(lx, -0.425, lz); m.group.add(leg);
+      const leg = bx(0.26, 1.85, 0.26, legMat); leg.position.set(lx, -0.425, lz); m.group.add(leg);
     }
     // Warm uplight under the crate (round 8): the gap under the crate
     // read as dark shadow in Dive — the ground plate is dark and
@@ -2279,12 +2262,16 @@ export function createStoryScene(container, callbacks = {}) {
     // chapter and Dive cameras (both in front) the gap shows a bright
     // surface through it — daylight, not a void. The uplight is
     // stronger too (10, was 7).
+    // Round 22 (brief 2): the BACKDROP is GONE. Probe22-pale proved
+    // it is the pedestal's back wall: from the Dive it fills 15/20
+    // gap rays, and stacked with the pale belt + pale floor it reads
+    // as a solid white cylinder, not open floor. The gap's bright
+    // surface is its FLOOR (gapFloor, pale, emi 1.2) — a horizontal
+    // disc the high chapter camera sees clearly — and the space above
+    // it is genuinely open (dark void behind, not a white wall). The
+    // round-15 "black-on-black" worry no longer applies: the floor
+    // disc exists now (round 16) and IS the bright surface.
     const underLight = new THREE.PointLight(0xfff3c4, 10, 4); underLight.position.set(0, -0.9, 0); m.group.add(underLight);
-    const gapBackdropMat = std(0xf7ecd2, { metal: 0.1, rough: 0.6, em: 0xf7ecd2, emi: 2.0 }); // round 18: 0.9 -> 2.0 (gap brightness)
-    const gapBackdrop = bx(2.8, 2.4, 0.06, gapBackdropMat);
-    gapBackdrop.position.set(0, -0.4, -0.9);
-    gapBackdrop.name = "gapBackdrop";
-    m.group.add(gapBackdrop);
     // TALL frame (4.0): the stamp head rests at y=2.4 and presses a full
     // 1.02 units down onto the top disc — the old 3.2 frame capped the
     // stroke at 0.3, so the press was never seen.
@@ -2299,22 +2286,24 @@ export function createStoryScene(container, callbacks = {}) {
     // edge −0.141) and from the 3/4 Dive; the top beams widen to
     // match (3.2, was 2.5). The posts stand just past the belt end
     // (13.6) on the floor — a dock gantry frame, not a pedestal.
-    // Round 21: the posts move out to ±1.9 (beams to 4.0) — the side
-    // dispatch chute (right edge x 1.75) crossed the front-right post
-    // at ±1.5; at ±1.9 it clears by 0.09. The posts clear the crate
-    // even further from the front and Dive.
+    // Round 22: the posts move out to ±2.3 (beams to 4.8) — evaluation
+    // #22 read the dark posts at ±1.9 as the crate's legs (they frame
+    // the crate and are taller than the white legs). At ±2.3 they read
+    // as a dock frame around the crate, and the thick bright white legs
+    // (0.26, emi 1.0) read as the crate's supports. The side chute
+    // (right edge 1.75) still clears the front-right post.
     // Round 19: the posts are collected so the whole frame can hide at
     // the Recommendations chapter (probe19d: the back posts peek 22-24px
     // above rec card #3).
     const gantryPosts = [];
-    for (const [px, pz] of [[-1.9, -1.15], [1.9, -1.15], [-1.9, 1.15], [1.9, 1.15]]) {
+    for (const [px, pz] of [[-2.3, -1.15], [2.3, -1.15], [-2.3, 1.15], [2.3, 1.15]]) {
       const post = bx(0.12, 4.0, 0.12, darkMat); post.position.set(px, 1.0, pz); m.group.add(post); gantryPosts.push(post);
     }
     // Open frame top: two cross-beams + a thin spine, NOT a solid slab —
     // the old 2.4-deep slab read as a flat lid over the crate. The stamp
     // piston hangs from the spine (underside 2.72, unchanged).
-    const topBeamBack = bx(4.0, 0.16, 0.3, darkMat); topBeamBack.position.set(0, 2.8, -1.05); m.group.add(topBeamBack);
-    const topBeamFront = bx(4.0, 0.16, 0.3, darkMat); topBeamFront.position.set(0, 2.8, 1.05); m.group.add(topBeamFront);
+    const topBeamBack = bx(4.8, 0.16, 0.3, darkMat); topBeamBack.position.set(0, 2.8, -1.05); m.group.add(topBeamBack);
+    const topBeamFront = bx(4.8, 0.16, 0.3, darkMat); topBeamFront.position.set(0, 2.8, 1.05); m.group.add(topBeamFront);
     const topSpine = bx(0.16, 0.16, 2.4, darkMat); topSpine.position.set(0, 2.8, 0); m.group.add(topSpine);
     // No separate timer dial: the latency already lives in the stage pill
     // ("10 → 10 · X ms · measured") — a second chip below the pill reads as
@@ -2564,23 +2553,19 @@ export function createStoryScene(container, callbacks = {}) {
       frontWallWidth: frontWall.geometry.parameters.width,
       chuteWidth: chute.geometry.parameters.width,
       baseScaleX: m.base.scale.x, baseScaleY: m.base.scale.y, crateLegs: true,
-      legX: 0.95, legZ: 0.55, legThickness: 0.18, legBottomY: -1.35, legTopY: 0.5,
+      legX: 0.95, legZ: 0.55, legThickness: 0.26, legBottomY: -1.35, legTopY: 0.5,
       floorPadRemoved: true, // round 14: the pale pad read as a solid white base (a column, not legs)
       underLight: true, underLightIntensity: underLight.intensity,
       // Round 15: the bright backdrop behind the under-crate gap —
       // module-local rect (x ±1.4, y −1.6…+0.8, z −0.9) and material,
       // so the harness can prove the gap's screen rect is backed by a
-      // bright surface in chapter AND Dive. The backdrop is WIDER and
-      // TALLER than the gap (2.8×2.4 vs the gap's 1.9×1.85) — from a
-      // diagonal camera, parallax + perspective shrink a same-size
-      // backdrop to ~48% overlap; the oversize panel covers the gap
-      // from both cameras. The extra width/height is hidden behind the
-      // crate (above y 0.5) and below the ground (below y −1.35).
-      gapBackdrop: { x0: -1.4, x1: 1.4, y0: -1.6, y1: 0.8, z: -0.9, color: gapBackdropMat.color.getHex(), emissive: gapBackdropMat.emissiveIntensity },
+      // Round 22: the backdrop is GONE (it read as a solid white
+      // pedestal) — the gap's bright surface is the FLOOR below.
+      gapBackdrop: null,
       // Round 16: the bright gap floor (pale disc on the base top) —
       // the surface a high camera actually sees through the gap.
       gapFloor: { y: -1.34, r: 1.15, color: gapFloorMat.color.getHex(), emissive: gapFloorMat.emissiveIntensity },
-      gantryPostX: 1.9, gantryPostZ: 1.15, gantryPostTopY: 3.0, gantryPostBottomY: -1.0, // round 21: posts ±1.5 -> ±1.9 (side dispatch chute clears the front-right post)
+      gantryPostX: 2.3, gantryPostZ: 1.15, gantryPostTopY: 3.0, gantryPostBottomY: -1.0, // round 22: posts ±1.9 -> ±2.3 (read as a frame, not the crate's legs)
       // Module-local corners for the harness's screen-space daylight-gap
       // check: the drawbridge panel (hinge edge + tip edge — round 21:
       // the drawbridge is on the RIGHT wall now, pivot (0.96, 0.55, 0),
@@ -2941,27 +2926,23 @@ export function createStoryScene(container, callbacks = {}) {
     // Target x 5.8 (right of the lane centre) shifts the tab field
     // left, clear of the open detail panel (right 360 px) — verified
     // by probe over a full lap (max tab screen-x, zero panel hits).
-    // Round 17: the round-16 Dive was NOT a real zoom — probe17a
-    // measured its track span at 0.38 of the frame width (the code
-    // still read [5.2, 4.0, 10.5], dist 11.0, not the ~7.3 the
-    // comment claimed) and the pill already out of frame at screen
-    // y −0.07, so the "keep the pill in frame" bound was never the
-    // constraint it was treated as. The Dive is now a REAL close-up
-    // (dist 7.8: [5.2, 3.6, 7.5] → [5.4, 0.8, 0]) — probe17b/f: the
-    // tracks span 0.54 of the frame width (was 0.38) and 0.41 of its
-    // height, the terminus lands at screen-x 0.79 (clear of the
-    // 360 px detail panel, which starts at 0.81), and the farthest
-    // tab reaches 0.64. The target x 5.4 (not 5.8) is load-bearing:
-    // at 5.8 the slow lane projected at -2.3° (the close camera's
-    // perspective converges the parallel tracks); at 5.4 all three
-    // project within ±1° (probe17f: -0.3/-0.6/-0.9). The camera y
-    // 3.6 (not 3.0) steepens the entry gate to -62° (the close
-    // perspective shallows it vs the chapter's -67° — the Dive's
-    // entry is a small left-edge detail, and -62° still reads as a
-    // steep gate). The pill is out of frame in the Dive; the
-    // detail panel names the stage, so the pill is redundant there —
-    // the Dive's subject is the tracks, not the label.
-    if (key === "ranking") return { pos: [5.2, 3.6, 7.5], tgt: [5.4, 0.8, 0] };
+    // Round 22 (brief 5/6): the Dive is reframed on the SHORTER lanes
+    // (x 2.0–5.6, centre 3.8) — [3.8, 4.5, 5.0] → [3.8, 0.0, 0].
+    // Evaluation #22: "Wide shot with large dark areas top and bottom,
+    // and the front green deck is cut off behind the caption." Probe22e
+    // tuned the camera over 10 candidates: the old Dive ([5.2, 3.6,
+    // 7.5] → [5.4, 0.8, 0]) framed the 6.5-unit lanes; on the 3.6-unit
+    // lanes it leaves the tracks at ~0.30 of the frame width. This
+    // Dive (dist ~6.8) puts the tracks at 34% width / 76% height with
+    // the slow (front) deck's bottom edge at screen y 0.82 — above the
+    // caption band (top ~0.85) with a 0.03 margin. The width span is
+    // capped by the lanes' short length (a straight-on camera cannot
+    // make 3.6 units span "most" of the frame width without cutting
+    // off the slow deck — closer candidates push the slow bottom to
+    // 0.91–1.06); the height span (76%, was ~41%) is the real gain —
+    // no more large dark areas top and bottom. The terminus (x 5.6)
+    // lands at screen x 0.66, clear of the detail panel (0.81).
+    if (key === "ranking") return { pos: [3.8, 4.5, 5.0], tgt: [3.8, 0.0, 0] };
     // Serving Dive (round 8): a 3/4 view from the RIGHT SIDE, high enough
     // that the raised pill stays in frame. The leg-post vector is mostly
     // -z, and a front camera looks mostly -z, so from the front the legs
@@ -3013,6 +2994,74 @@ export function createStoryScene(container, callbacks = {}) {
     // not take effect".
     flyTween = { fromPos: camPos.clone(), toPos: new THREE.Vector3(...pos), fromTgt: camTgt.clone(), toTgt: new THREE.Vector3(...tgt), t0: performance.now(), dur, done };
   }
+
+  // Round 22 (brief 1): SERVER-RATE-CALIBRATED trace clock. The
+  // round-21 min(perf, date) fix is IN the live file (SHA-verified) and
+  // both anchors are captured at trace start — yet evaluation #22 still
+  // measured ~7 s, stages ~1.17 s. The negative control (probe22a)
+  // reproduces it exactly: with BOTH local clocks 3x fast the v34
+  // trace takes 7.03 s of real time while BOTH clocks "measure" 21.10 s
+  // — min() of two 3x-fast clocks is still 3x fast. No in-page clock
+  // can measure the tester's real time when both local clocks are fast.
+  // The only real-time reference a page has is the SERVER's clock, via
+  // a fetch response's Date header (GitHub Pages / Fastly, NTP-synced).
+  // A background sampler (from page load, so a span exists by the time
+  // Trace is clicked) fetches js/data.js with {cache:'no-store'} every
+  // 2 s and records (server seconds, performance.now, Date.now). The
+  // local clocks' RATE against server time is (localDelta/serverDelta)
+  // over the oldest+newest samples spanning >= 2 s of server time —
+  // the 1 s Date-header resolution makes short spans noisy, long spans
+  // accurate. The trace's elapsed is then the INTEGRAL of
+  // min(perfElapsed, dateElapsed) / rate, accumulated per step: the
+  // rate is the rate of the min() clock (min of the two clock rates,
+  // so all four skew combinations are correct), and the integral form
+  // means an early noisy rate only affects the early seconds — the
+  // total converges to 21 s as the rate converges, with no start delay
+  // and no retroactive jump. Fallback rate 1 (no samples / fetch
+  // failed / no Date header) is the old behaviour. The sampler never
+  // blocks the trace and never throws: a failed fetch just skips a
+  // sample and retries on the next tick.
+  const clockCal = (() => {
+    const samples = []; // {serverSec, perfMs, dateMs}
+    let timer = null;
+    function rate() {
+      if (samples.length < 2) return 1;
+      const a = samples[0], b = samples[samples.length - 1];
+      const span = b.serverSec - a.serverSec;
+      if (span < 2) return 1; // 1 s header resolution: short spans are noise
+      const rPerf = (b.perfMs - a.perfMs) / (span * 1000);
+      const rDate = (b.dateMs - a.dateMs) / (span * 1000);
+      const clamp = (r) => Math.min(5, Math.max(0.5, r));
+      // The min() clock's rate is the min of the two clock rates.
+      return Math.min(clamp(rPerf), clamp(rDate));
+    }
+    async function sample() {
+      try {
+        if (typeof fetch !== "function") return;
+        const res = await fetch(new URL("./data.js", import.meta.url).href, { cache: "no-store" });
+        const dateHdr = res?.headers?.get?.("Date");
+        if (!dateHdr) return;
+        const serverSec = new Date(dateHdr).getTime() / 1000;
+        if (!Number.isFinite(serverSec)) return;
+        samples.push({ serverSec, perfMs: performance.now(), dateMs: Date.now() });
+        // Keep the oldest (the rate's anchor) and the recent tail.
+        if (samples.length > 40) samples.splice(1, samples.length - 40);
+      } catch { /* no sample this tick; retry next tick */ }
+    }
+    function tick() {
+      sample();
+      timer = setTimeout(tick, 2000);
+    }
+    function start() {
+      if (timer !== null) return;
+      sample();
+      timer = setTimeout(tick, 2000);
+    }
+    return { rate, start, samples: () => samples.map((s) => ({ ...s })) };
+  })();
+  // Start the background calibration at scene creation (page load), so
+  // a rate span exists by the time Trace is clicked.
+  clockCal.start();
 
   // 21 s with a 2.5 s dwell at every module: the batch must be seen
   // changing (tag at the rack, stamp at Ranking, crate at Serving), not
@@ -3111,36 +3160,34 @@ export function createStoryScene(container, callbacks = {}) {
     // performance.now() and the rAF timestamp share the same
     // monotonic clock per spec, so a fast monotonic clock speeds
     // both equally — the round-15 "wall-clock" fix was still on the
-    // monotonic clock. The wall clock (Date.now()) is the only clock
-    // that is 21 s by definition. elapsed = min(perf, wall), so the
-    // trace runs 21 s of wall time even when the monotonic clock
-    // runs fast, and still 21 s when both clocks agree (min is a
-    // no-op then). A monotonic guard (elapsed never decreases)
-    // protects against a Date.now() step backward (clock adjust).
+    // monotonic clock.
+    // Round 22: the round-21 assumption (Date.now() is real) was
+    // WRONG. Probe22a reproduces evaluation #22 exactly: with BOTH
+    // clocks 3x fast the v34 trace takes 7.03 s of real time while
+    // BOTH clocks "measure" 21.10 s — min() of two fast clocks is
+    // still fast. elapsed is now the server-rate-calibrated integral
+    // (see clockCal): min(perf, date) elapsed accumulated per step,
+    // divided by the calibrated rate, so the trace runs ~21 s of
+    // REAL wall time even when both local clocks run fast.
     const t0Date = Date.now();
-    let prevElapsedWall = 0;
     const completed = await new Promise((resolve) => {
       let k = -1, idx = -1, prevK = -1, prevElapsed = 0, prevDwellIdx = -1;
+      // Calibrated elapsed: the integral of min-clock elapsed / rate.
+      // Only ever increases (max(0, ...) clamps a backward clock
+      // step, replacing the round-21 monotonic guard).
+      let elapsed = 0, prevMinElapsed = 0;
       function step() {
         try {
-          // Round 15: the trace is driven by performance.now(), NOT by
-          // the rAF timestamp. The rAF timestamp is a separate clock in
-          // some browsers/environments and can advance faster than
-          // performance.now() — the trace then completes in ~8 s
-          // instead of 21 s (probe15: a 2.6x-fast rAF clock gives
-          // exactly 8.10 s, the tester's "8 s"). The wall clock is the
-          // only clock that is 21 s by definition.
-          // Round 21: performance.now() is NOT the wall clock. Probe21a
-          // proved the round-15 fix changed nothing live — the cloud
-          // browser's monotonic clock itself runs ~3x fast, so
-          // performance.now() advances 3x faster than Date.now() and
-          // the perf-anchored trace completes in 7.03 s of wall time
-          // (eval #21: ~6-7 s, Ranking dwell ~1.17 s) while measuring
-          // 21.10 s in perf time. elapsed is now min(perf, wall) with
-          // a monotonic guard, so the trace is genuinely 21 s of wall
-          // time in the live browser.
-          const elapsed = Math.max(prevElapsedWall, Math.min((performance.now() - t0) / 1000, (Date.now() - t0Date) / 1000));
-          prevElapsedWall = elapsed;
+          // Round 22: elapsed advances at REAL time. minElapsed is
+          // the slower local clock's elapsed since trace start; each
+          // step adds its increment divided by the server-calibrated
+          // rate (1 until the calibration has a >= 2 s span, then
+          // the measured rate, ~3 in the cloud browser). An early
+          // noisy rate only affects the early seconds — the total
+          // converges to 21 s as the rate converges.
+          const minElapsed = Math.min((performance.now() - t0) / 1000, (Date.now() - t0Date) / 1000);
+          elapsed += Math.max(0, minElapsed - prevMinElapsed) / clockCal.rate();
+          prevMinElapsed = minElapsed;
           k = traceKAtTime(elapsed);
           // Round 18: the DWELL CAMERA. The step sets traceDwellIdx from
           // the wall clock (a dwell segment has k1 === k0); animate()
@@ -3670,6 +3717,10 @@ export function createStoryScene(container, callbacks = {}) {
       moduleOpenTarget: (key) => modules[key]?.openTarget ?? 0,
       moduleState: (key) => modules[key]?.debugState?.() ?? null,
       traceInfo: () => ({ dur: TRACE_DUR, waypoints: TRACE_WAYPOINTS }),
+      // Round 22: server-rate calibration state — the harness asserts
+      // the sampler is running (samples accumulate) and the rate
+      // converges to the true local-clock rate (~3 under skew).
+      clockCal: () => ({ rate: clockCal.rate(), samples: clockCal.samples() }),
       // Rest-state facts the clarity evaluation depends on: the mechanism
       // must be visible AT REST, not only during a brief event.
       restState: () => ({
