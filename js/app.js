@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=38";
-import { traceUser } from "./recsys.js?v=38";
-import { createStoryScene, STAGES } from "./scene.js?v=38";
+import { USERS } from "./data.js?v=39";
+import { traceUser } from "./recsys.js?v=39";
+import { createStoryScene, STAGES } from "./scene.js?v=39";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -127,7 +127,7 @@ $("#brand").title = "Back to overview";
 // The red error banner on every chapter change was this same throw,
 // re-fired by the scroll listener. One misplaced declaration broke the
 // whole guided experience.
-let lastChapter = -1, lastTargetChapter = -1;
+let lastChapter = -1, lastTargetChapter = -1, lastDotChapter = -1;
 // Round 17: the scroll TARGET (px), set by any programmatic smooth
 // scroll (dot, End/Home, trace-end) and cleared on arrival or on a
 // manual scroll (wheel/touch). updateDiveButton follows the TARGET,
@@ -139,6 +139,13 @@ function onScroll() {
   // Round 15: the Dive button updates synchronously here, not only on
   // the next rAF (at ~1 fps the rAF loop lagged the label 1–2 s).
   updateDiveButton();
+  // Round 26 (brief 5): the DOTS update synchronously here too. They
+  // used to update only in syncChrome (rAF), so after End/Home the dot
+  // stayed on the departure chapter until the next frame — evaluation
+  // #26 read "End shows Recommendations but the dot does not track it".
+  // onScroll fires synchronously from scrollTo, so the dot now jumps
+  // to the destination the moment the jump is pressed.
+  updateDots();
   // Round 17: arrived at the recorded target — the target is spent.
   // (After updateDiveButton: within 2 px the target and the live
   // position give the same chapter, so the order does not matter.)
@@ -153,8 +160,9 @@ window.addEventListener("touchmove", () => { scrollTargetY = null; }, { passive:
 window.addEventListener("resize", onScroll);
 onScroll();
 
-// Captions + dots follow the (damped) camera chapter; the Dive button follows
-// the scroll position itself, so it never trails a chapter behind after a jump.
+// Captions follow the (damped) camera chapter; the Dive button and the
+// dots follow the scroll TARGET, so they never trail a chapter behind
+// after a jump.
 const caps = [...document.querySelectorAll(".cap")];
 function syncChrome() {
   if (!scene) return;
@@ -166,15 +174,39 @@ function syncChrome() {
     // chapter does not move during a trace, so the scroll-driven caption
     // lagged a stop behind the pill and the button.
     if (!scene.isTracing()) caps.forEach((c) => c.classList.toggle("on", +c.dataset.ch === ch));
-    // Round 15: the dots follow the TRACE stage while tracing
-    // (setTraceStage sets them) — the scroll chapter does not move
-    // during a trace, so a scroll-driven dot goes stale for the whole
-    // trace (it showed the scroll chapter, e.g. Serving, while the
-    // trace was at Re-ranking).
-    if (!scene.isTracing()) [...dotsWrap.children].forEach((d, i) => d.classList.toggle("on", i === ch));
   }
+  // Round 26 (brief 5): the DOTS follow the scroll TARGET (like the
+  // Dive button, round 17), not the damped camera chapter. End/Home
+  // and dot clicks set a target and smooth-scroll to it; the old
+  // damped rule left the dot on the departure chapter through the
+  // whole scroll and the damping lag, so evaluation #26 read "End
+  // shows Recommendations but the dot does not track it". The dot now
+  // jumps to the destination the moment the jump is pressed. During a
+  // manual scroll (no target) the dot follows the live scroll position.
+  // Round 15: the dots follow the TRACE stage while tracing
+  // (setTraceStage sets them) — the scroll chapter does not move
+  // during a trace, so a scroll-driven dot goes stale for the whole
+  // trace (it showed the scroll chapter, e.g. Serving, while the
+  // trace was at Re-ranking). The dot write lives in updateDots() so
+  // both onScroll (synchronous) and syncChrome (rAF fallback) use it.
+  updateDots();
   updateDiveButton();
   requestAnimationFrame(syncChrome);
+}
+
+// Round 26 (brief 5): the dot write, shared by onScroll (synchronous
+// — the dot jumps the moment End/Home/a dot is pressed) and syncChrome
+// (rAF fallback). During a trace setTraceStage owns the dots, so a
+// scroll-driven write is suppressed there.
+function updateDots() {
+  if (!scene) return;
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  const y = scrollTargetY !== null ? scrollTargetY : window.scrollY;
+  const chT = Math.max(0, Math.min(7, Math.round(max > 0 ? (y / max) * 7 : 0)));
+  if (chT !== lastDotChapter) {
+    lastDotChapter = chT;
+    if (!scene.isTracing()) [...dotsWrap.children].forEach((d, i) => d.classList.toggle("on", i === chT));
+  }
 }
 requestAnimationFrame(syncChrome);
 

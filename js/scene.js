@@ -299,7 +299,7 @@ export function createStoryScene(container, callbacks = {}) {
   // only one lane with discs on it. Stratified dealing (a standard way
   // to show a distribution) keeps all three bands populated at once,
   // so the sort reads in any single frame. The scores are the real
-  // engine scores and the lane assignment (scoreTier, by range
+  // engine scores and the lane assignment (scoreTier, by rank
   // tercile) is unchanged — the queues are built BY scoreTier, so a
   // score dealt from a queue is always in that queue's lane. Only
   // which disc gets which score — the presentation order around the
@@ -623,7 +623,12 @@ export function createStoryScene(container, callbacks = {}) {
     // — shown only while the disc is unscored, in the Ranking approach
     // zone (x −2 to 2.0), while the camera is at Ranking. It is a
     // sphere, not a framed plane, so it cannot read as an empty tab.
-    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), std(0x64748b, { rough: 0.5, metal: 0.2, em: 0x64748b, emi: 0.35 }));
+    // Round 26 (brief 8): the bead is DIMMER — a pending marker, not a
+    // score. The old bead (0x64748b, emissive 0.35) read as "small
+    // cubes, fairly saturated rather than dim" (evaluation #26). Now a
+    // dark, desaturated slate (0x3d4756, emissive 0.12) at r 0.05 —
+    // clearly dimmer than the white score tabs, clearly not a tab.
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), std(0x3d4756, { rough: 0.6, metal: 0.1, em: 0x3d4756, emi: 0.12 }));
     bead.position.set(0, i % 2 === 0 ? 0.55 : 1.05, 0); bead.visible = false; g.add(bead);
     const tabTex = dynTex(100, 48, (gg) => { tabFrame(gg); });
     const tab = new THREE.Mesh(new THREE.PlaneGeometry(TAB_W, 0.36), new THREE.MeshBasicMaterial({ map: tabTex.tex, transparent: true, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
@@ -658,14 +663,42 @@ export function createStoryScene(container, callbacks = {}) {
   const discParts = new Set();
   for (const d of discs) { discParts.add(d.mesh); discParts.add(d.tag); discParts.add(d.tab); discParts.add(d.bead); }
 
-  // Score terciles from the real score distribution: the stream re-sorts
-  // itself after the arch — the best discs speed ahead in the far lane.
+  // Score terciles by RANK (count), not by score range — round 26.
+  // The old range terciles (min + range/3) are unbalanced for real
+  // distributions: Maya's 33 ranked scores split 4/9/20, so the top
+  // queue (4 scores) wraps twice per lap and the top tabs duplicate
+  // (evaluation #26: two 0.955, two 0.949, two 0.899 tabs at once).
+  // Rank terciles split the sorted list into equal thirds (11/11/11),
+  // so a lap (~26 deals, ~9 per tier) never wraps a queue and no score
+  // is dealt twice while its disc is still on the belt. The lanes are
+  // the top / middle / bottom third by rank — the fast lane holds the
+  // best candidates, which is the honest reading of the sort.
+  // Round 26 (brief 2): the top tier is the top EIGHT, not the top
+  // third. A 33-deal cycle (11/11/11) deals the top pair once per ~38 s,
+  // so they are in the lanes together only ~7% of the time (probe26b:
+  // 0 in-lane samples in a 30 s window) — a regression from the
+  // round-25 baseline (32% of Dive frames). The deal cycle for a tier
+  // with Q scores is 3Q deals (the pattern deals each tier twice per
+  // 6), and a disc's scored lifetime is ~11 deals (x 2.0 → 13.6), so
+  // Q = 5 looks enough — but probe26scores caught 0.955x2 at t=5 s:
+  // the init re-deal batches 11 deals at t=0, so the next 0.955 deal
+  // lands at t≈3.4 s while the batch disc still holds it until
+  // t≈12.9 s. The cycle must exceed the batch (11 deals) PLUS a
+  // lifetime (11 deals): 3Q > 22, so Q >= 8. With Q = 8 the top pair
+  // recurs every 24 deals (~28 s) and a score is never re-dealt
+  // before its disc is reset (margin ~3 s even for the batch). The
+  // remaining scores split equally between the mid and slow tiers.
+  // (One genuine tie remains: two of Maya's 33 share 0.472, so two
+  // discs can show 0.472 — two different movies with the same rounded
+  // score, not a dealing bug.)
   function scoreTier(score) {
-    const s = [...S.scores].sort((a, b) => a - b);
+    const s = [...S.scores].sort((a, b) => b - a);
     if (s.length < 2) return 1;
-    const lo = s[0] + (s[s.length - 1] - s[0]) / 3;
-    const hi = s[0] + 2 * (s[s.length - 1] - s[0]) / 3;
-    return score >= hi ? 0 : score >= lo ? 1 : 2;
+    const i = s.indexOf(score);
+    if (i < 0) return 1;
+    const t0 = Math.min(8, s.length);
+    const t1 = t0 + Math.ceil((s.length - t0) / 2);
+    return i < t0 ? 0 : i < t1 ? 1 : 2;
   }
   function drawScoreTab(d) {
     d.tabTex.redraw((gg) => { tabFrame(gg); tabScoreText(gg, d.score.toFixed(3)); });
@@ -942,7 +975,18 @@ export function createStoryScene(container, callbacks = {}) {
       // band, and the Serving dwell's tabs are already hidden, so the
       // rule never touches a dwell's subject. The band is the
       // harness's CAP_RECT (x 0.3125-0.6875, y 0.714-0.840).
-      const captionClip = tracing && traceDwellIdx >= 0 && tabRect &&
+      // Round 26 (brief 4): the rule ALSO applies in the Ranking DIVE.
+      // Evaluation #26 caught the slow lane's 0.861 tab partly hidden
+      // behind the caption text ("0.8…" behind "score.") in the Dive —
+      // the Dive is not a trace dwell, so the rule was off there, and
+      // the slow deck's front edge sits in the caption band from the
+      // Dive camera (probe26b: 61 overlaps over a lap, all slow-lane
+      // tabs). The top tabs (fast lane, screen y ~0.3-0.5) are nowhere
+      // near the band, so the rule never touches the Dive's subject.
+      // rankingDive is defined here (above the clip) because the clip
+      // needs it and the panel-clip below needs it too.
+      const rankingDive = modules.ranking && modules.ranking.openK > 0.5;
+      const captionClip = ((tracing && traceDwellIdx >= 0) || rankingDive) && tabRect &&
         tabRect[0] < 0.6875 && tabRect[1] > 0.3125 && tabRect[2] < 0.840 && tabRect[3] > 0.714;
       // Round 24 (brief 6b): belt tabs between the carousel and the
       // crate (x 8.5-10.3) hide at the Re-ranking chapter (cf >= 4.5)
@@ -997,7 +1041,6 @@ export function createStoryScene(container, callbacks = {}) {
       // check (hide when tabX1 > 0.80, a hair inside the panel edge)
       // catches them. In the chapter view (openK 0) the return tabs
       // stay — there is no panel there.
-      const rankingDive = modules.ranking && modules.ranking.openK > 0.5;
       const bleedToCrate = !tracing && chapterFloat() >= 4.5 && d.x > 8.5 && d.x < 10.3;
       d.tab.visible = d.scored && !underCarousel && d.x < 10.3 && chapterFloat() < 6.5 && !fanAtServing && !nearServing && !aheadOfTrace && !behindOfTrace && !offFrame && !captionClip && !bleedToCrate && chapterOk && !(rankingDive && tabX1 > 0.80);
       // Round 25 (brief 6): the pending bead — an unscored disc in the
@@ -1734,7 +1777,8 @@ export function createStoryScene(container, callbacks = {}) {
     // 1.2-wide decks' edges touched in screen space (no daylight); a
     // 1.0 deck leaves real daylight between the surfaces while still
     // reading as a track, not a line. The thin edge accents are gone
-    // (they were the dashed line); the slats span the full deck width.
+    // (they were the dashed line); the decks are smooth surfaces
+    // (round 26: no slats — they read as bars).
     // DECK_W is the single source of truth (used by the posts' offset
     // and the debug state).
     const DECK_W = 1.0;
@@ -1755,9 +1799,7 @@ export function createStoryScene(container, callbacks = {}) {
     // gap between the lanes". The belt stays dark (its material is
     // separate) so the mid lane reads as its own track.
     const fastDeckMat = std(0xa97a24, { metal: 0.55, rough: 0.45, em: 0xa97a24, emi: 0.6 });
-    const fastDeckSlatMat = std(0x8a5f1a, { metal: 0.55, rough: 0.5 });
     const slowDeckMat = std(0x2e6b66, { metal: 0.3, rough: 0.5, em: 0x2e6b66, emi: 0.6 });
-    const slowDeckSlatMat = std(0x235454, { metal: 0.3, rough: 0.55 });
     // Round 24 (brief 1): the mid lane gets a deck too — a bright PALE
     // strip, not the dark belt. The round-23 brightening (emissive 0.6)
     // made the fast/slow decks read as bright bands from the chapter
@@ -1770,16 +1812,12 @@ export function createStoryScene(container, callbacks = {}) {
     // all three lanes read as bright bands from every camera. The
     // belt's own slats are hidden under the strip in x 2.0-5.6 (the
     // strip is opaque) and the belt finish bars are raised to 0.55 so
-    // they stay proud of the strip's slats (top 0.53) — the round-22
-    // failure mode, where a stripe buried under the slats read as
-    // nothing.
+    // they stay proud of the strip (top 0.50) — the round-22 failure
+    // mode, where a stripe buried under the slats read as nothing.
+    // Round 26 (brief 1): the strip has NO slats (see fanStrip) — the
+    // round-25 dark slats (0x64748b) on the pale deck read as piano
+    // keys (evaluation #26), so the slats are gone from all three decks.
     const midDeckMat = std(0xd7dee8, { metal: 0.2, rough: 0.5, em: 0xd7dee8, emi: 0.6 });
-    // Round 25 (brief 1): the mid slats are DARK (was 0x9fb0c8 light
-    // grey-blue on the pale deck). The light slats read as piano keys
-    // across the whole mid deck ("~10 wide white/grey piano-key bars",
-    // evaluation #25) — the fast/slow slats are dark ties on their
-    // decks, and the mid lane must match that treatment.
-    const midDeckSlatMat = std(0x64748b, { metal: 0.2, rough: 0.55 });
     // Round 25 (brief 1): the posts are DARK slate (was 0xe2e8f0 near-
     // white, emissive 0.8). The bright posts at the fast deck's front
     // edge projected as tall white vertical bars interleaved with the
@@ -1798,7 +1836,7 @@ export function createStoryScene(container, callbacks = {}) {
     // toward the viewer), from the deck underside down to the belt level,
     // so the deck reads as a bridge over open dark space; the slow deck's
     // legs drop to the floor.
-    function fanStrip(tier, segs, mat, slatMat) {
+    function fanStrip(tier, segs, mat) {
       const x1 = LANES.x1[tier];
       for (let j = 0; j < segs; j++) {
         const k0 = j / segs, k1 = (j + 1) / segs;
@@ -1825,18 +1863,19 @@ export function createStoryScene(container, callbacks = {}) {
         seg.position.set((xA + xB) / 2, (yA + yB) / 2 - 0.06, (zA + zB) / 2);
         seg.quaternion.setFromRotationMatrix(basis);
         scene.add(seg);
-        // Round 25 (brief 1): NO slats in the finish zone (segment
-        // centre x >= 4.5). The slats at 4.55/4.85/5.15/5.45 interleave
-        // with the three finish bars in screen space and read as extra
-        // stripes — probe25a2: the deck end reads as a 5-bar / piano-
-        // key strip. The deck surface continues to 5.6; only the slat
-        // pattern stops, leaving a clean dark-pad run for the bars.
-        if ((xA + xB) / 2 < 4.5) {
-          const slat = bx(0.12, 0.03, DECK_W - 0.06, slatMat);
-          slat.position.set((xA + xB) / 2, (yA + yB) / 2 + 0.015, (zA + zB) / 2);
-          slat.quaternion.setFromRotationMatrix(basis);
-          scene.add(slat);
-        }
+        // Round 26 (brief 1): NO slats on the lane decks at all — the
+        // deck is a SMOOTH surface. Probe26a proved the slats ARE the
+        // bars: 8 dark slats per deck divide the bright deck into 9
+        // bright intervals, and with the 3 finish bars the mid deck
+        // reads as a 12-bar piano-key strip at normal viewing distance
+        // (evaluation #26). Removing the slats from the finish zone
+        // (round 25) was not enough — the slats along the whole deck
+        // still read as bars. Now the ONLY bars on a deck are the
+        // three finish bars on the dark pad at the deck end. The
+        // segments themselves are coplanar (same material, 0.06
+        // overlap, no gaps), so they read as one continuous surface,
+        // not as bars. The belt's own scrolling slats are separate
+        // (line ~550) and are hidden under the mid strip in x 2.0-5.6.
       }
     }
     // Fast lane: a solid brass deck on a STRAIGHT track fanning back
@@ -1858,7 +1897,7 @@ export function createStoryScene(container, callbacks = {}) {
     // piercing the belt and the belt discs' path. The deck's low end
     // (x 2.0–6.9) needs no posts: it rises from the belt itself, a ramp
     // emerging from the stamp, and the three posts hold the high end.)
-    fanStrip(0, 12, fastDeckMat, fastDeckSlatMat);
+    fanStrip(0, 12, fastDeckMat);
     for (const laneK of [0.5, 0.62, 0.74]) {
       const px = LANES.x0 + (LANES.x1[0] - LANES.x0) * laneK;
       const deckY = laneYAt(px, 0) - 0.06;
@@ -1883,12 +1922,12 @@ export function createStoryScene(container, callbacks = {}) {
     // The old 0.3/0.7 sat the legs at z 0.66/1.54 on the sin fan; on
     // the straight track the early leg would stand at z 0.66 — over
     // the belt, piercing its edge.
-    fanStrip(2, 12, slowDeckMat, slowDeckSlatMat);
+    fanStrip(2, 12, slowDeckMat);
     // Round 24 (brief 1): the mid lane's bright pale deck — see the
     // midDeckMat comment above. The strip follows the mid lane (tier
     // 1, y 0.5 constant, z 0) from the gate (x 2.0) to the terminus
     // (x 5.6); it needs no posts or legs (it sits on the belt).
-    fanStrip(1, 12, midDeckMat, midDeckSlatMat);
+    fanStrip(1, 12, midDeckMat);
     for (const laneK of [0.75, 0.9]) {
       const px = LANES.x0 + (LANES.x1[2] - LANES.x0) * laneK;
       const deckY = laneYAt(px, 2) - 0.06;
@@ -1994,9 +2033,9 @@ export function createStoryScene(container, callbacks = {}) {
     // slats' tops at 0.495, which buried the old stripe).
     // Round 23: three thin bars, same as the deck stripes.
     // Round 24: the bars are raised to 0.55 (top 0.57) — the mid-lane
-    // deck strip (brief 1) puts the mid lane's surface at 0.50 with
-    // slat tops at 0.53, so the old 0.50 centre (top 0.52) would sit
-    // BELOW the strip's slats and read as nothing from a shallow angle.
+    // deck strip (brief 1) puts the mid lane's surface at 0.50, so the
+    // old 0.50 centre (top 0.52) would sit only 0.02 proud of the strip
+    // and read as nothing from a shallow angle.
     for (const bx0 of [4.9, 5.2, 5.5]) {
       const beltBar = bx(0.2, 0.04, 1.5, finishMat);
       beltBar.name = "beltFinishBar";
@@ -3450,6 +3489,26 @@ export function createStoryScene(container, callbacks = {}) {
       traceStage = idx;
       snapTracePills();
       onStage?.(STAGES[idx].key, k);
+      // Round 26 (brief 6): snap the new stage's module to EXPANDED
+      // here. animate() sets the group scale/lift from traceStage, but
+      // it runs BEFORE step() in the rAF queue — so the stage-change
+      // frame's renderFrame() (called by step() below) renders the new
+      // module at REST (arc low, in the caption band) for one frame,
+      // ~1 s at the cloud browser's frame rate. Evaluation #26 caught
+      // the Re-ranking caption crossing the pink arc during the trace
+      // for exactly this reason (probe26d2: 45 arc points in the
+      // caption rect during the travel, 0 in the dwell — the arc sweeps
+      // up through the caption as the module expands). Snapping the
+      // group + label here makes the stage-change frame already
+      // expanded; animate() re-applies the same values on the next
+      // frame, so this is idempotent.
+      const sm = modules[STAGES[idx].key];
+      if (sm) {
+        sm.group.scale.setScalar(1.3);
+        sm.group.position.y = 0.45;
+        if (sm.label) sm.label.position.y = STAGES[idx].labelY + 0.45;
+        sm.ring.material.emissiveIntensity = 1.55;
+      }
       // Round 23 (brief 1): snap the camera to the DESTINATION dwell
       // camera at the stage change — which fires at the TRAVEL start
       // (destination semantics, round 7), not at the dwell start. The
@@ -3874,10 +3933,29 @@ export function createStoryScene(container, callbacks = {}) {
       }
       if (byKey.ranking) {
         const s = byKey.ranking.sample || [];
-        if (s.length) {
-          S.scores = s.map((r) => (r.finalScore != null ? r.finalScore : r.score)).filter((v) => v != null);
+        // Round 26 (brief 7): S.scores is the FULL ranked list (33),
+        // not the top-4 sample. The sample is the Dive panel's table
+        // (top 3); the deal needs every candidate's score, or the
+        // tercile queues hold 4 values and every tab duplicates
+        // (evaluation #26: two 0.955, two 0.949, two 0.899 at once).
+        const full = byKey.ranking.scores || [];
+        const list = full.length ? full : s.map((r) => (r.finalScore != null ? r.finalScore : r.score)).filter((v) => v != null);
+        if (list.length) {
+          S.scores = list;
           rebuildTerciles(); // the real scores replace the defaults
-          if (s[0].breakdown) S.breakdown = s[0].breakdown;
+          if (s[0] && s[0].breakdown) S.breakdown = s[0].breakdown;
+          // Re-deal the discs scored at spawn from the defaults: they
+          // carry duplicate top-4 values, and without a re-deal they
+          // keep them for a whole lap (~30 s). The re-deal glides them
+          // to their new lanes on the next updateDiscs — a one-time
+          // init shuffle, settled before the user reaches Ranking.
+          for (const d of discs) {
+            if (d.scored) {
+              d.score = nextScore();
+              drawScoreTab(d);
+              d.tab.position.y = TAB_ROWS[scoreTier(d.score)];
+            }
+          }
         }
       }
       S.totalMs = traceData.totalMs;
@@ -4008,7 +4086,7 @@ export function createStoryScene(container, callbacks = {}) {
         });
         return out;
       },
-      discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible, bead: d.bead.visible, beadX: d.g.position.x, beadY: d.g.position.y + d.bead.position.y, beadZ: d.g.position.z, tabOccluded: d.tabOccluded ?? false, tabX: d.g.position.x, tabY: d.g.position.y + d.tab.position.y, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabDepthTest: d.tab.material.depthTest, tabRenderOrder: d.tab.renderOrder, loading: d.loading, visible: d.g.visible })),
+      discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible, bead: d.bead.visible, beadX: d.g.position.x, beadY: d.g.position.y + d.bead.position.y, beadZ: d.g.position.z, beadColor: d.bead.material.color.getHex(), beadEmissive: d.bead.material.emissiveIntensity, tabOccluded: d.tabOccluded ?? false, tabX: d.g.position.x, tabY: d.g.position.y + d.tab.position.y, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabDepthTest: d.tab.material.depthTest, tabRenderOrder: d.tab.renderOrder, loading: d.loading, visible: d.g.visible })),
       labelInfo: () => STAGES.map((s) => {
         const lab = modules[s.key].label;
         const sc = s.labelScale ?? 0.73, w = 5.75 * sc, h = w * (252 / 640);

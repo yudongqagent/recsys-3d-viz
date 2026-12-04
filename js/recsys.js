@@ -132,7 +132,7 @@ export function traceUser(user, allUsers, opts = {}) {
     { key: "ingest", name: "Ingestion", inCount: s1.inCount, outCount: s1.outCount, ms: s1.ms, sample: s1.events.slice(0, 4) },
     { key: "features", name: "Feature Store", inCount: s2.inCount, outCount: s2.outCount, ms: s2.ms, sample: s2.topGenres, userVec: s2.userVec },
     { key: "candidates", name: "Candidate Generation", inCount: s3.inCount, outCount: s3.outCount, ms: s3.ms, sample: s3.candidates.slice(0, 4) },
-    { key: "ranking", name: "Ranking", inCount: s4.inCount, outCount: s4.outCount, ms: s4.ms, sample: s4.ranked.slice(0, 4) },
+    { key: "ranking", name: "Ranking", inCount: s4.inCount, outCount: s4.outCount, ms: s4.ms, sample: s4.ranked.slice(0, 4), scores: s4.ranked.map((r) => r.score) },
     { key: "rerank", name: "Re-ranking & Rules", inCount: s5.inCount, outCount: s5.outCount, ms: s5.ms, sample: s5.final.slice(0, 4), dropped: s5.dropped.slice(0, 3) },
     { key: "serving", name: "Serving & Logging", inCount: s5.outCount, outCount: finalList.length, ms: 0.4 + Math.random() * 0.8, sample: finalList.slice(0, 3) },
   ], finalList, totalMs, fallback };
