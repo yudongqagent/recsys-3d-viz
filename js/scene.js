@@ -3853,10 +3853,30 @@ export function createStoryScene(container, callbacks = {}) {
       }
     });
 
-    // Modules: panels swing/lift open (~0.8 s, time-based), mechanisms keep running.
+    // Modules: panels swing/lift open (~0.8 s, time-based). Round 43
+    // (brief 1): a collapsed neighbour's mechanism winds down with it.
+    // In a Dive the non-focused modules collapse to rest (diveK -> 1) but
+    // their mechanisms kept running — the Re-ranking carousel kept
+    // trading its pink/gold exchange discs and rotating its slot discs
+    // at the frame's right edge, where the opaque Dive panel overlaps
+    // the scene, so moving discs slid behind the panel and (being a
+    // loop) reappeared — evaluation #42's single biggest clarity flaw,
+    // "a moving object visibly disappears behind the UI". Scaling the
+    // mechanism dt by (1 - diveK) winds each neighbour down smoothly
+    // over the 0.8 s collapse and resumes it on exit, so in a foreign
+    // Dive the carousel is a still life: its discs sit (possibly
+    // partly) behind the panel like the static arc, and nothing
+    // visibly disappears. The belt keeps full speed (round 31's lesson:
+    // slowing the belt breaks tab visibility) — and the belt discs are
+    // through-flow, exiting the frame behind the panel like the belt
+    // itself, so their disappearance is the flow exiting, not a glitch.
+    // The focused module (diveK 0) runs at full speed; the trace never
+    // sets focusMode, so it is unaffected. One t-based detail survives:
+    // the Re-ranking spring still pulses (it reads the global clock),
+    // a tiny coil, not a moving disc.
     for (const m of moduleList) {
       m.openK += THREE.MathUtils.clamp(m.openTarget - m.openK, -dt / 0.8, dt / 0.8);
-      m.update(mechDt, t);
+      m.update(mechDt * (1 - m.diveK), t);
     }
 
     // Belt: slats scroll, rollers spin, discs ride. A slat is pale
