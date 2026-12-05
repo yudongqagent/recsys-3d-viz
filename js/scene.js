@@ -690,6 +690,26 @@ export function createStoryScene(container, callbacks = {}) {
   // all neighbour tags. The debug hook excludes the same set.
   const discParts = new Set();
   for (const d of discs) { discParts.add(d.mesh); discParts.add(d.tag); discParts.add(d.tab); discParts.add(d.bead); }
+  // Round 38: THIN parts that must never hide a tab (probe38c names
+  // them): the balance beam's moving parts (beam bar, support post,
+  // weight rods/weights, steel pan, pan disc) and the Ranking arch's
+  // two posts. They are SMALL and the centre-ray filter is too
+  // sensitive to them: probe38c names the steel pan (CylinderGeometry
+  // 0x8fa3c7 at (3.08, 2.34, 0.28)) occluding fast discs at x 2.93-2.96
+  // and the support post (2.37, 2.29, 0.07) at x 2.10 — the "black
+  // gauge box" of evaluation #38, which read the pair at 5/8 (62.5%)
+  // with the 0.955 tab hidden in 2/8 — and, once the pan is excluded,
+  // the right arch post (dark navy box, world x 3.31-3.39) occluding
+  // fast discs at x 3.16-3.20 (probe38a: 2/48 arrivals). In every case
+  // the disc is not genuinely hidden (its rim rays clear the thin
+  // part — the pan is 0.57 wide, the post 0.078, the disc 0.60 — and
+  // the ray to the TAB clears them entirely), so the tab draws over a
+  // thin rod and reads as attached, not floating. The genuine
+  // occluders (carousel platform, deck segments, drop bin, gauge,
+  // cover, arch back) stay in the filter. Excluded from BOTH live
+  // occlusion sites below (belt tabs, batch tabs); the debug hooks keep
+  // the unfiltered ray so probes can still name the geometry.
+  const thinParts = new Set();
 
   // Score terciles by RANK (count), not by score range — round 26.
   // The old range terciles (min + range/3) are unbalanced for real
@@ -772,6 +792,12 @@ export function createStoryScene(container, callbacks = {}) {
   // not jump between discs. Not run during a trace (the Dive cannot
   // be opened mid-trace).
   let topPairTimer = 0;
+  // Round 38: record the last swap decision for the harness autopsy
+  // (did it run, with what pool, and did it re-pin or fail for want
+  // of a candidate) — evaluation #38 read the pair at 5/8 (62.5%)
+  // with the 0.955 tab hidden behind the carousel platform in 2/8,
+  // while probe37d measures 22/24 (92%) at-top.
+  let lastSwapInfo = null;
   function ensureTopPairVisible() {
     if (!S.scores?.length) return;
     const sorted = [...S.scores].sort((a, b) => b - a);
@@ -810,14 +836,14 @@ export function createStoryScene(container, callbacks = {}) {
     // off an in-view disc; the displaced scores are rank 5+.
     const safe = (d) => inLanes(d) && d.tab.visible && d.x <= 5.0;
     const needy = holders.map((h, i) => ({ h, score: top2[i] })).filter(({ h }) => !h || !safe(h));
-    if (!needy.length) return;
+    if (!needy.length) { lastSwapInfo = { frame: framesRendered, needy: [], cands: [], take: 0, reason: "none-needy" }; return; }
     const top4 = new Set(sorted.slice(0, 4));
     const holderSet = new Set(holders.filter(Boolean));
     const pool = (maxX, excludeTop4) => discs.filter((d) => inLanes(d) && d.x <= maxX && d.tab.visible && !holderSet.has(d) && (!excludeTop4 || !top4.has(d.score))).sort((a, b) => Math.abs(a.x - 3.8) - Math.abs(b.x - 3.8));
     let cands = pool(5.0, true);
     if (cands.length < needy.length) cands = [...cands, ...pool(LANES.x1[0] + LANE_RETURN, true).filter((d) => !cands.includes(d))];
     const take = Math.min(needy.length, cands.length);
-    if (!take) return;
+    if (!take) { lastSwapInfo = { frame: framesRendered, needy: needy.map((n) => n.score), needyX: needy.map((n) => (n.h ? n.h.x : null)), cands: [], take: 0, reason: "no-candidate" }; return; }
     // Round 29 (brief 4): the reassignment is a PERMUTATION of the
     // involved discs' scores, not a pairwise swap. The involved set
     // is the chosen candidates plus the NEEDY holders only (a safe
@@ -839,9 +865,20 @@ export function createStoryScene(container, callbacks = {}) {
     for (const { score } of needy.slice(0, take)) { const i = rest.indexOf(score); if (i >= 0) rest.splice(i, 1); }
     const others = involved.filter((d) => !chosen.includes(d));
     others.forEach((d, i) => { if (i < rest.length) d.score = rest[i]; });
+    // Round 38: the redraw + row update run for every involved disc
+    // (each one's score changed), but the force-visible runs ONLY for
+    // the CHOSEN candidates. The old holder keeps the visibility the
+    // per-disc loop computed for it: forcing it visible here showed
+    // its tab for one frame over the carousel platform (probe38d:
+    // 12/167 under-platform samples shown) — a depthTest-off tab
+    // drawing over the platform rim. A chosen candidate is in the
+    // lanes with a visible tab by construction (the pool requires
+    // both), so forcing it visible is a no-op for it.
     for (const d of involved) {
-      drawScoreTab(d); d.tab.position.y = TAB_ROWS[scoreTier(d.score)]; d.tab.visible = true;
+      drawScoreTab(d); d.tab.position.y = TAB_ROWS[scoreTier(d.score)];
+      if (chosen.includes(d)) d.tab.visible = true;
     }
+    lastSwapInfo = { frame: framesRendered, needy: needy.map((n) => n.score), needyX: needy.map((n) => (n.h ? n.h.x : null)), cands: chosen.map((d) => d.score), candX: chosen.map((d) => d.x), take, poolN: cands.length, reason: "re-pinned" };
     // Round 34 (brief 2): snap each involved disc onto its new lane.
     // The swap runs AFTER the per-disc loop (round 31 — it must read
     // the current frame's tab visibility and post-move x), so a disc
@@ -1328,6 +1365,7 @@ export function createStoryScene(container, callbacks = {}) {
         _tabRay.near = 0.01; _tabRay.far = dist - 0.05;
         const hits = _tabRay.intersectObjects(scene.children, true).filter((h) =>
           !discParts.has(h.object) &&
+          !thinParts.has(h.object) &&
           (h.object.geometry?.type === "BoxGeometry" || h.object.geometry?.type === "CylinderGeometry"));
         if (hits.length) { d.tab.visible = false; d.tabOccluded = true; }
       }
@@ -1938,6 +1976,7 @@ export function createStoryScene(container, callbacks = {}) {
     // the 0.70 tab instead of ~19%.
     for (const px of [-0.95, 0.95]) {
       const post = bx(0.06, 2.0, 0.06, darkMat); post.position.set(px, 1.45, 0); m.group.add(post);
+      thinParts.add(post); // Round 38: thin rod, never hides a tab (see thinParts).
     }
     const beam = bx(2.4, 0.28, 0.5, darkMat); beam.position.set(0, 2.55, 0); m.group.add(beam);
     const scanBar = bx(1.9, 0.08, 0.3, std(0x38bdf8, { em: 0x38bdf8, emi: 0.6 }));
@@ -2022,6 +2061,8 @@ export function createStoryScene(container, callbacks = {}) {
     const pan = cy(0.22, 0.22, 0.04, steelMat, 18); pan.position.set(0.62, -0.15, 0); beamPivot.add(pan);
     const panDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.05, 18), std(0x38bdf8, { rough: 0.3 }));
     panDisc.position.set(0.62, -0.1, 0); beamPivot.add(panDisc);
+    // Round 38: the beam's parts never hide a tab (see thinParts above).
+    beamPivot.traverse((o) => { if (o.isMesh) thinParts.add(o); });
     // Stamp: presses down on each disc as it passes. The piston is a
     // telescoping rod: it always spans from the bar down to the stamp head,
     // so the head never reads as a cube floating in mid-air.
@@ -4547,6 +4588,7 @@ export function createStoryScene(container, callbacks = {}) {
               _tabRay.near = 0.01; _tabRay.far = bdist - 0.05;
               const bhits = _tabRay.intersectObjects(scene.children, true).filter((h) =>
                 !discParts.has(h.object) &&
+                !thinParts.has(h.object) &&
                 (h.object.geometry?.type === "BoxGeometry" || h.object.geometry?.type === "CylinderGeometry"));
               if (bhits.length) b.tab.visible = false;
             }
@@ -4783,6 +4825,29 @@ export function createStoryScene(container, callbacks = {}) {
         const hp = origin.clone().addScaledVector(dir.clone().normalize(), h.distance).toArray().map((v) => +v.toFixed(2));
         return { geo: h.object.geometry.type, name: h.object.name || "", dist: +h.distance.toFixed(2), pos: hp, color: h.object.material?.color?.getHex(), emissive: h.object.material?.emissiveIntensity ?? 0, opacity: h.object.material?.opacity ?? 1 };
       },
+      // Round 38: raycastTo with the LIVE occlusion filter — the same
+      // discParts + thinParts exclusion the belt/batch tab checks use.
+      // raycastTo above is the unfiltered diagnostic (it still names
+      // the pan/post as blockers); the Phase 3b tab-occlusion check
+      // must mirror the live rule, or it flags the tabs the fix
+      // correctly shows over the thin pan/posts as "floating".
+      raycastToFiltered: (from, to) => {
+        scene.updateMatrixWorld(true);
+        const discParts = new Set();
+        for (const d of discs) { discParts.add(d.mesh); discParts.add(d.tag); discParts.add(d.tab); }
+        if (transferDiscMesh) discParts.add(transferDiscMesh);
+        const origin = new THREE.Vector3(...from);
+        const target = new THREE.Vector3(...to);
+        const dir = target.clone().sub(origin);
+        const dist = dir.length();
+        const rc = new THREE.Raycaster(origin, dir.normalize(), 0.01, dist - 0.05);
+        rc.camera = camera;
+        const hits = rc.intersectObjects(scene.children, true).filter((h) => !discParts.has(h.object) && !thinParts.has(h.object) && (h.object.geometry?.type === "BoxGeometry" || h.object.geometry?.type === "CylinderGeometry"));
+        if (!hits.length) return null;
+        const h = hits[0];
+        const hp = origin.clone().addScaledVector(dir.clone().normalize(), h.distance).toArray().map((v) => +v.toFixed(2));
+        return { geo: h.object.geometry.type, name: h.object.name || "", dist: +h.distance.toFixed(2), pos: hp, color: h.object.material?.color?.getHex(), emissive: h.object.material?.emissiveIntensity ?? 0, opacity: h.object.material?.opacity ?? 1 };
+      },
       // Round 16: ray THROUGH a point — like raycastTo, but the ray
       // continues `beyond` units past `to` instead of stopping at it.
       // Used for the Serving gap: the gap's lower-middle point is empty
@@ -4998,6 +5063,8 @@ export function createStoryScene(container, callbacks = {}) {
       moduleOpenTarget: (key) => modules[key]?.openTarget ?? 0,
       moduleState: (key) => modules[key]?.debugState?.() ?? null,
       traceInfo: () => ({ dur: TRACE_DUR, waypoints: TRACE_WAYPOINTS }),
+      // Round 38: the last top-pair swap decision (autopsy hook).
+      lastSwap: () => lastSwapInfo,
       // Round 22: server-rate calibration state — the harness asserts
       // the sampler is running (samples accumulate) and the rate
       // converges to the true local-clock rate (~3 under skew).
