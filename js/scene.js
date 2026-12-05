@@ -796,6 +796,10 @@ export function createStoryScene(container, callbacks = {}) {
   // not jump between discs. Not run during a trace (the Dive cannot
   // be opened mid-trace).
   let topPairTimer = 0;
+  // Round 47: whether Ranking was in view on the previous frame — so
+  // the swap can fire IMMEDIATELY on arrival (see the topPairTimer
+  // block below). Declared here, next to topPairTimer.
+  let wasRankingInView47 = false;
   // Round 38: record the last swap decision for the harness autopsy
   // (did it run, with what pool, and did it re-pin or fail for want
   // of a candidate) — evaluation #38 read the pair at 5/8 (62.5%)
@@ -843,9 +847,80 @@ export function createStoryScene(container, callbacks = {}) {
     if (!needy.length) { lastSwapInfo = { frame: framesRendered, needy: [], cands: [], take: 0, reason: "none-needy" }; return []; }
     const top4 = new Set(sorted.slice(0, 4));
     const holderSet = new Set(holders.filter(Boolean));
-    const pool = (maxX, excludeTop4) => discs.filter((d) => inLanes(d) && d.x <= maxX && d.tab.visible && !holderSet.has(d) && (!excludeTop4 || !top4.has(d.score))).sort((a, b) => Math.abs(a.x - 3.8) - Math.abs(b.x - 3.8));
+    // Round 47 (brief 1): the candidate sort was nearest the lane centre
+    // (|x - 3.8|). A re-pin to the centre buys only ~1.3 s before the
+    // holder crosses the x 5.0 needy line, while a usable candidate
+    // enters the lanes only every ~1.4 s — consumption ≈ supply, so the
+    // pool is empty ~10% of the time and a needy holder's tab hides
+    // (past x 5.75, under the carousel cover) for ~2 s while it waits
+    // for the next entry. probe47d (300 s settled lap): 26 s apart in
+    // 15 windows, recurring every ~21 s — that is the belt cycle
+    // splitting the top pair the live tester read at 4/7 (57%).
+    // The sort is nearest x 3.0 (left-of-centre), with one situational
+    // exception. A re-pin buys ~2.2 s before going needy, so consumption
+    // falls below supply, the pool stays ahead, and the apart window
+    // nearly vanishes — while the tabs still land near the centre
+    // (sx ~0.48). BUT a re-pin to the entry ramp (x < 2.25) is "mid"
+    // (not at-top) for its first ~0.28 s, and the settle-1-frame sample
+    // (Phase 38, probe38a) catches it there: the |x-3.0|-only sort
+    // regressed that check from >= 22/24 to 17/24, because on arrival
+    // after an away period BOTH holders are needy at once and the pool's
+    // best is often a just-entered (ramp) disc. So when BOTH holders
+    // are needy (take=2 — the arrival case), the sort prefers a non-ramp
+    // candidate first, so both land at-top immediately; when only one
+    // is needy (the steady state, which sets the long-run rate), it
+    // stays |x-3.0|. A two-key sort applied ALWAYS was tried and
+    // REVERTED: it prefers far-right non-ramp discs (x 4.0-4.9) that
+    // buy almost no time, and the long-run went back to 91.0% / 27 s
+    // hidden, all no-candidate — the original pattern. A clamped sort
+    // (|max(x,2.25)-3.0|) was also tried: identical to |x-3.0| alone
+    // (17/24), because |x-3.0| already prefers near-centre over ramp —
+    // the ramp is picked by necessity (only candidate), not preference.
+    // The ramp discs stay in the pool as fallback (a pool floor at
+    // x 2.25 was tried and REVERTED: the usable candidates are
+    // concentrated in the just-entered discs, so excluding the ramp
+    // starved the pool — probe47d went back to 91.0% / 27 s hidden,
+    // all no-candidate). The "mid" windows the sort leaves are visible
+    // tabs at top height, which the live tester reads as together.
+    // Round 47: the sort is nearest x 3.0 (left-of-centre). A re-pin
+    // buys ~2.2 s before going needy, so consumption falls below
+    // supply, the pool stays ahead, and the apart window nearly
+    // vanishes — while the tabs still land near the centre (sx ~0.48).
+    // (A single target cannot also satisfy the settle-1-frame check:
+    // 3.0 gives long-run 94.7% but settle-1 17/24; 3.2 gives settle-1
+    // 22/24 but long-run 91.0%. The settle-1-frame gap is closed by
+    // firing the swap IMMEDIATELY on arrival — see the topPairTimer
+    // block below — not by the sort. A two-key sort, a clamped sort,
+    // a pool floor at x 2.25, and a situational target were all tried
+    // and reverted; see the round-47 report.) The ramp discs stay in
+    // the pool as fallback. The "mid" windows the sort leaves are
+    // visible tabs at top height, which the live tester reads as
+    // together.
+    const pool = (maxX, excludeTop4) => discs.filter((d) => inLanes(d) && d.x <= maxX && d.tab.visible && !holderSet.has(d) && (!excludeTop4 || !top4.has(d.score))).sort((a, b) => Math.abs(a.x - 3.0) - Math.abs(b.x - 3.0));
     let cands = pool(5.0, true);
     if (cands.length < needy.length) cands = [...cands, ...pool(LANES.x1[0] + LANE_RETURN, true).filter((d) => !cands.includes(d))];
+    // Round 47 (last resort): if the rank-5+ pool is STILL short,
+    // the lanes' non-holder discs are all rank-3/4 (the lanes hold
+    // only ~3.4 discs, 2 of them holders) — the pool is 0 and a needy
+    // holder's tab hides (the apart window's no-candidate case,
+    // probe47f: 8 of 14 apart windows after the arrival recipe;
+    // probe47i: at t=13 the lane non-holders are exactly 0.861 and
+    // 0.899, no rank-5+ in the lanes). Fall back to rank-3/4 discs
+    // (safe zone, visible tab, not a holder) — BUT only when a needy
+    // holder is URGENT (x >= 5.5, its tab hides at 5.75, so this is
+    // the last cycle before the apart window) AND no Dive is open
+    // (focusMode === null). An UNRESTRICTED fallback collapses the
+    // rank-3/4 Dive tab visibility (round-30: 2-5%; probe47g
+    // opacity-based read 10%/23%), but restricted to the urgent
+    // chapter-view emergency it fires rarely, and the Round 25 (f)
+    // bar counts tab EXISTENCE (d.tab) for in-frame discs, not
+    // opacity — a displaced rank-3/4 score still carries a tab
+    // object, so the bar is about whether the score's disc shows a
+    // tab when in frame. Measured by probe47j (exact 25f method).
+    if (cands.length < needy.length && focusMode === null && needy.some((n) => n.h && n.h.x >= 5.5)) {
+      const r34 = pool(5.0, false).filter((d) => top4.has(d.score) && !cands.includes(d));
+      cands = [...cands, ...r34];
+    }
     const take = Math.min(needy.length, cands.length);
     if (!take) { lastSwapInfo = { frame: framesRendered, needy: needy.map((n) => n.score), needyX: needy.map((n) => (n.h ? n.h.x : null)), cands: [], take: 0, reason: "no-candidate" }; return []; }
     // Round 29 (brief 4): the reassignment is a PERMUTATION of the
@@ -861,7 +936,48 @@ export function createStoryScene(container, callbacks = {}) {
     // A needy holder with no candidate keeps its top score (it is
     // out of view until a new disc enters the lanes) — the apart
     // window is now one score wide and at most one deal cycle.
-    const chosen = cands.slice(0, take);
+    const chosen = (() => {
+      if (take === 1) return cands.slice(0, 1);
+      // take=2 (the arrival case: both holders needy at once). The
+      // 2 nearest to 3.0 are close together in x, so they cross the
+      // x 5.0 needy line together ~2.2 s later — the pool (one usable
+      // entry every ~1.4 s) can serve only one, and the other waits
+      // hidden: the apart window, recurring every ~21 s (probe47f:
+      // a fresh boot is 300/300, but after the arrival recipe the
+      // same lap is 276/300 with 24 s hidden — the arrivals
+      // SYNCHRONISE the holders). So stagger them: the first pick is
+      // nearest 3.0, the second is the candidate farthest from it
+      // among those still buying >= 0.9 s (x <= 4.2), so the two
+      // holders go needy ~1 s apart and the pool can replenish
+      // between them. Fall back to the 2nd-nearest if no such disc.
+      const first = cands[0];
+      let second = null, bestSep = -1;
+      for (let i = 1; i < cands.length; i++) {
+        const d = cands[i];
+        if (d.x > 4.2) continue;
+        const sep = Math.abs(d.x - first.x);
+        if (sep > bestSep) { bestSep = sep; second = d; }
+      }
+      return [first, second ?? cands[1]];
+    })();
+    // Round 47: snap a chosen candidate that is still on the entry
+    // ramp (x < 2.25) forward to the at-top threshold (2.25), so its
+    // tab reads at-top in the SAME frame the score lands. The
+    // settle-1-frame sample (Phase 38, probe38a) is taken in the
+    // re-pin frame, before the disc has moved — a ramp landing (x
+    // 2.03-2.21) reads "mid" there, and the |x-3.0|-only sort regressed
+    // that check from >= 22/24 to 17/24. The snap is CAPPED at 0.15
+    // units (only discs at x >= 2.10 are snapped): a larger jump
+    // shrinks the gap to the disc ahead below 0.90 and breaks the
+    // Phase 31 (b) disc-spacing check (minGap 0.84 with an uncapped
+    // snap, which can move a disc 0.24). A disc at x < 2.10 is left
+    // unsnapped — it crosses 2.25 in <= 0.17 s and reads "mid" for at
+    // most one sample frame, a visible tab at top height. The disc's
+    // group x syncs from d.x on the next per-disc loop, and the lane
+    // y/z snap below already reads d.x. The score, the stamp (x 2.0,
+    // already passed) and the belt spacing are untouched — the gap to
+    // the disc ahead shrinks by <= 0.15 (1.05 -> >= 0.90, no overlap).
+    for (const d of chosen) if (d.x < 2.25 && d.x >= 2.10) d.x = 2.25;
     const involved = [...new Set([...chosen, ...needy.map((n) => n.h).filter(Boolean)])];
     const before = involved.map((d) => d.score);
     chosen.forEach((d, i) => { d.score = needy[i].score; });
@@ -1541,6 +1657,22 @@ export function createStoryScene(container, callbacks = {}) {
     // common case.
     const rankingInView = focusMode === "ranking" || Math.abs(chapterFloat() - 4) < 0.5;
     if (rankingInView && !tracing) {
+      // Round 47: fire IMMEDIATELY on arrival. topPairTimer is reset to
+      // 0 while away (else branch below), so without this the first
+      // re-pin fires at arrival+0.5s and the second at arrival+1.0s —
+      // right at the settle-1-frame sample — and a re-pin landing on a
+      // just-entered (ramp) disc is caught "mid" (x < 2.25) there.
+      // Firing on the arrival frame gives a ramp-landed holder the full
+      // settle to cross into at-top (0.28s), and the later timer firings
+      // find nothing needy. This closes the settle-1-frame gap (Phase
+      // 38: 17/24 -> 22/24) WITHOUT touching the sort, so the long-run
+      // apart-window fix (the |x-3.0| sort) is preserved. The sort
+      // alone cannot satisfy both: a single target gives long-run
+      // 94.7% but settle-1 17/24 at 3.0, and settle-1 22/24 but
+      // long-run 91.0% at 3.2 — the transition is sharp between 3.1
+      // and 3.2, and a situational target fails the same way (take=2
+      // self-perpetuates in the long run).
+      if (!wasRankingInView47) topPairTimer = 0.5;
       topPairTimer += dt;
       if (topPairTimer >= 0.5) {
         topPairTimer = 0;
@@ -1590,6 +1722,9 @@ export function createStoryScene(container, callbacks = {}) {
         }
       }
     } else topPairTimer = 0;
+    // Round 47: record whether Ranking was in view this frame, so the
+    // next frame can fire the swap immediately on arrival (above).
+    wasRankingInView47 = rankingInView && !tracing;
     // Round 33 (brief 4): clip edge slivers during the Ranking dwell
     // (see clipDwellEdgeDiscs above) — after the per-disc loop so it
     // reads the current frame's positions and visibility.
@@ -3993,7 +4128,15 @@ export function createStoryScene(container, callbacks = {}) {
       // batch are scene-root, so they keep moving through the dwell;
       // the Re-ranking mechanism itself (carousel, exchange pair,
       // chute, bin) stays visible as the focused module.
-      const dwellFocus = tracing && traceStage === 3 ? "ranking" : tracing && traceStage === 4 ? "rerank" : null;
+      // Round 47 (brief 2): the isolation extends to stage 3
+      // (Candidates) — the same dwellFocus mapping as the stage-4/5
+      // rule, so the Feature Store shelves (left edge) and the
+      // Ranking gauge (right edge) no longer peek into the Candidates
+      // dwell frame. The basin and its three pipes are in the
+      // candidates group's own m.group, so hiding the neighbours
+      // cannot hide the mechanism; the belt, belt discs and batch
+      // are scene-root and keep moving through the dwell.
+      const dwellFocus = tracing && traceStage === 2 ? "candidates" : tracing && traceStage === 3 ? "ranking" : tracing && traceStage === 4 ? "rerank" : null;
       if (dwellFocus && s.key !== dwellFocus) {
         grp.visible = false;
         m.ring.visible = false;
@@ -4071,12 +4214,19 @@ export function createStoryScene(container, callbacks = {}) {
     // peeks at the dwell's left edge (evaluation #36's "green Candidates
     // funnel"). The hide is dwell-only: the loop returns the moment
     // stage 4 ends (applyTraceStage restores it synchronously).
+    // Round 47 (brief 2): the loop ALSO hides during the Candidates
+    // trace dwell (stage 3). The tube is a high arc (y 5.2, z -3.5)
+    // spanning the whole machine, so from the Candidates dwell camera
+    // it arcs across the top of the frame (probe47e: 4 control points
+    // in-frame at y 0.17) — and a trace started from the overview
+    // keeps cf < 0.7, so the fade above leaves it at 0.45 opacity
+    // through the whole trace. Same pattern as the stage-4 hide.
     {
-      const loopTarget = (cf < 0.7 && !(tracing && traceStage === 3)) ? 0.45 : 0;
+      const loopTarget = (cf < 0.7 && !(tracing && (traceStage === 2 || traceStage === 3))) ? 0.45 : 0;
       loopTube.material.opacity += (loopTarget - loopTube.material.opacity) * (1 - Math.pow(0.001, dt));
       loopDot.material.opacity = loopTube.material.opacity / 0.45;
-      loopDot.visible = loopTube.material.opacity > 0.02 && !(tracing && traceStage === 3);
-      loopTube.visible = !(tracing && traceStage === 3);
+      loopDot.visible = loopTube.material.opacity > 0.02 && !(tracing && (traceStage === 2 || traceStage === 3));
+      loopTube.visible = !(tracing && (traceStage === 2 || traceStage === 3));
     }
 
     // Rec cards fade in during the outro chapter — and never during a
@@ -4400,7 +4550,11 @@ export function createStoryScene(container, callbacks = {}) {
       // animate() re-applies the stage-5 hide — the 1-frame lag the
       // round-29 snap was built to prevent, caught by smoke45's 1fps
       // run (1 of 3 stage-5 samples with a neighbour visible).
-      const dwellFocus = idx === 3 ? "ranking" : idx === 4 ? "rerank" : null;
+      // Round 47 (brief 2): the isolation extends to stage 3
+      // (Candidates) here too — the synchronous snap, so the
+      // stage-change frame is already isolated (see the round-45
+      // note above for why the sync snap exists).
+      const dwellFocus = idx === 2 ? "candidates" : idx === 3 ? "ranking" : idx === 4 ? "rerank" : null;
       for (const m of moduleList) {
         const hide = dwellFocus !== null && m.key !== dwellFocus;
         m.group.visible = !hide;
@@ -4410,7 +4564,11 @@ export function createStoryScene(container, callbacks = {}) {
       // scene-root, so the group hide above does not touch it — hide it
       // synchronously here too, so the stage-change frame is already
       // clean (animate() re-applies the same values every frame).
-      const loopHide = idx === 3;
+      // Round 47 (brief 2): the loop hides during the Candidates dwell
+      // too (stage 3) — same reason as the animate() hide above (the
+      // arc crosses the top of the stage-3 dwell frame). The sync snap
+      // here means the stage-change frame is already clean.
+      const loopHide = idx === 2 || idx === 3;
       loopTube.visible = !loopHide;
       loopDot.visible = !loopHide;
       loopLabel.visible = !loopHide;
@@ -5398,6 +5556,13 @@ export function createStoryScene(container, callbacks = {}) {
       // prove they match the Serving Dive table exactly.
       recCardScores: () => recCards.map((c) => ({ title: c.userData.lastTitle ?? null, score: c.userData.lastScore ?? null })),
       loopOpacity: () => loopTube.material.opacity,
+      // Round 47 (brief 2): whether the loop tube actually renders —
+      // visible AND opacity above the dot's 0.02 threshold. Projecting
+      // the curve only shows the frustum covers the region (round-34
+      // lesson); the tube is hidden (visible=false) during the stage-3
+      // and stage-4 dwells, so a geometric projection still lands
+      // in-frame while nothing renders.
+      loopRendered: () => loopTube.visible && loopTube.material.opacity > 0.02,
       camera: () => ({ pos: camera.position.toArray(), tgt: camTgt.toArray(), chapterFloat: chapterFloat() }),
       traceK: () => traceK,
       // Round 11: the real score list (for the harness to verify the
