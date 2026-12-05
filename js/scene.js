@@ -604,6 +604,10 @@ export function createStoryScene(container, callbacks = {}) {
   const DISC_COLORS = [0x38bdf8, 0xa78bfa, 0x34d399, 0xfbbf24, 0xf472b6, 0xfb7185, 0x7dd3fc, 0xfda4af];
   const TAG_COLORS = [0x34d399, 0xfbbf24, 0x38bdf8];
   const discs = [];
+  // Round 44: the finish-line bar meshes, cached at build so updateDiscs
+  // can project their screen rects once per frame (the tab hides only
+  // when its screen rect actually overlaps a bar's — see updateDiscs).
+  const finishBarMeshes = [];
   // Round 28: the Re-ranking transferDisc (a moving disc like the belt
   // discs) is registered here so the raycast debug hooks exclude it
   // from occlusion/stripes the same way they exclude belt discs. It
@@ -799,7 +803,7 @@ export function createStoryScene(container, callbacks = {}) {
   // while probe37d measures 22/24 (92%) at-top.
   let lastSwapInfo = null;
   function ensureTopPairVisible() {
-    if (!S.scores?.length) return;
+    if (!S.scores?.length) return [];
     const sorted = [...S.scores].sort((a, b) => b - a);
     const top2 = [sorted[0], sorted[1]];
     const inLanes = (d) => d.scored && !d.loading && d.hiddenT <= 0 && d.x > LANES.x0 && d.x < LANES.x1[0] + LANE_RETURN;
@@ -836,14 +840,14 @@ export function createStoryScene(container, callbacks = {}) {
     // off an in-view disc; the displaced scores are rank 5+.
     const safe = (d) => inLanes(d) && d.tab.visible && d.x <= 5.0;
     const needy = holders.map((h, i) => ({ h, score: top2[i] })).filter(({ h }) => !h || !safe(h));
-    if (!needy.length) { lastSwapInfo = { frame: framesRendered, needy: [], cands: [], take: 0, reason: "none-needy" }; return; }
+    if (!needy.length) { lastSwapInfo = { frame: framesRendered, needy: [], cands: [], take: 0, reason: "none-needy" }; return []; }
     const top4 = new Set(sorted.slice(0, 4));
     const holderSet = new Set(holders.filter(Boolean));
     const pool = (maxX, excludeTop4) => discs.filter((d) => inLanes(d) && d.x <= maxX && d.tab.visible && !holderSet.has(d) && (!excludeTop4 || !top4.has(d.score))).sort((a, b) => Math.abs(a.x - 3.8) - Math.abs(b.x - 3.8));
     let cands = pool(5.0, true);
     if (cands.length < needy.length) cands = [...cands, ...pool(LANES.x1[0] + LANE_RETURN, true).filter((d) => !cands.includes(d))];
     const take = Math.min(needy.length, cands.length);
-    if (!take) { lastSwapInfo = { frame: framesRendered, needy: needy.map((n) => n.score), needyX: needy.map((n) => (n.h ? n.h.x : null)), cands: [], take: 0, reason: "no-candidate" }; return; }
+    if (!take) { lastSwapInfo = { frame: framesRendered, needy: needy.map((n) => n.score), needyX: needy.map((n) => (n.h ? n.h.x : null)), cands: [], take: 0, reason: "no-candidate" }; return []; }
     // Round 29 (brief 4): the reassignment is a PERMUTATION of the
     // involved discs' scores, not a pairwise swap. The involved set
     // is the chosen candidates plus the NEEDY holders only (a safe
@@ -898,6 +902,9 @@ export function createStoryScene(container, callbacks = {}) {
       d.g.position.y = inLanes(d) ? laneYAt(d.x, tier) + DISC_LIFT : 0.5;
       d.g.position.z = inLanes(d) ? laneZAt(d.x, tier) : 0;
     }
+    // Round 44 (fix 2): the caller (updateDiscs) re-applies the finish-
+    // bar hide to these discs at their NEW positions — see there.
+    return involved;
   }
   // Round 33 (brief 4): hide belt discs whose centre projects to the
   // extreme left/right frame edge during the Ranking dwell — they read
@@ -932,6 +939,38 @@ export function createStoryScene(container, callbacks = {}) {
       if (sx < 0.05 || sx > 0.95) d.g.visible = false;
     }
   }
+  // Round 44 (debug): the last frame's live bar screen rects, so a probe
+  // can compare the live tabOverFinishBar verdict against its own
+  // recomputation on the same sample.
+  let lastFinishBarRects = [];
+  // Round 44 (fix 2): a disc's score-tab screen rect at its CURRENT
+  // position — the same four corners the per-disc loop uses (the 0.70 x
+  // 0.36 plane, tilted -0.5 about x). The per-disc loop keeps its own
+  // inline computation (it also sets offFrame/tabX1); this helper is
+  // for the post-swap re-check below, which needs the rect AFTER the
+  // round-34 snap moved the disc. Returns null if any corner is behind
+  // the camera.
+  function tabScreenRect(d) {
+    camera.getWorldDirection(_camDir);
+    const cx = d.g.position.x, cy = d.g.position.y + d.tab.position.y, cz = d.g.position.z;
+    let r = null;
+    for (const [ox, oy, oz] of [[0.35, 0.158, -0.086], [-0.35, 0.158, -0.086], [0.35, -0.158, 0.086], [-0.35, -0.158, 0.086]]) {
+      _tabV.set(cx + ox, cy + oy, cz + oz);
+      const inFront = (_tabV.x - camera.position.x) * _camDir.x + (_tabV.y - camera.position.y) * _camDir.y + (_tabV.z - camera.position.z) * _camDir.z > 0;
+      if (!inFront) return null;
+      _tabV.project(camera);
+      const sx = (_tabV.x + 1) / 2, sy = (1 - _tabV.y) / 2;
+      if (!r) r = [sx, sx, sy, sy];
+      else { r[0] = Math.min(r[0], sx); r[1] = Math.max(r[1], sx); r[2] = Math.min(r[2], sy); r[3] = Math.max(r[3], sy); }
+    }
+    return r;
+  }
+  // Round 44 (fix 2): does a tab screen rect overlap any finish bar's
+  // screen rect? Reads lastFinishBarRects (set at the top of
+  // updateDiscs, so it is the current frame's rects inside updateDiscs).
+  function tabRectOverFinishBar(r) {
+    return !!r && lastFinishBarRects.some((b) => r[0] < b[1] && r[1] > b[0] && r[2] < b[3] && r[3] > b[2]);
+  }
   function updateDiscs(dt) {
     // Round 17: refresh the world matrices BEFORE the occlusion
     // raycasts below. The renderer's render() (which recomputes them)
@@ -947,6 +986,37 @@ export function createStoryScene(container, callbacks = {}) {
     // a 0.015-unit lag that does not affect the raycast (the target
     // is read directly from d.g.position, and disc parts are excluded).
     scene.updateMatrixWorld(true);
+    // Round 44: the finish bars' screen rects, once per frame. The bars
+    // are static; only the camera moves. A tab hides only when its own
+    // screen rect actually overlaps a bar's rect (see tabOverFinishBar
+    // below) — the first version of this fix used a world-x zone
+    // (display x 4.3-6.0) and it REGRESSED the top pair: the zone hid
+    // the tab for the whole 1.9 s crossing, which starved the re-pin
+    // pool and left holders needy (smoke44 first run: top pair 11/16,
+    // apart 26/60 s, and 0 visible tabs in the settled Dive at 1 fps).
+    // The screen-space check hides a tab only in the ~1 in 8 frames
+    // where it would actually draw over a bar (probe44a), so the pool
+    // is untouched and the top pair is unaffected. A bar with any
+    // corner behind the camera is skipped (conservative — no hide for
+    // it); that cannot happen in practice, the camera is always in
+    // front of the machine.
+    const finishBarRects = [];
+    camera.getWorldDirection(_camDir);
+    for (const m of finishBarMeshes) {
+      const p = m.geometry.parameters;
+      let r = null, behind = false;
+      for (const [ox, oy, oz] of [[-1, -1, -1], [1, -1, -1], [-1, 1, -1], [1, 1, -1], [-1, -1, 1], [1, -1, 1], [-1, 1, 1], [1, 1, 1]]) {
+        _tabV.set(m.position.x + ox * p.width / 2, m.position.y + oy * p.height / 2, m.position.z + oz * p.depth / 2);
+        const inFront = (_tabV.x - camera.position.x) * _camDir.x + (_tabV.y - camera.position.y) * _camDir.y + (_tabV.z - camera.position.z) * _camDir.z > 0;
+        if (!inFront) { behind = true; break; }
+        _tabV.project(camera);
+        const sx = (_tabV.x + 1) / 2, sy = (1 - _tabV.y) / 2;
+        if (!r) r = [sx, sx, sy, sy];
+        else { r[0] = Math.min(r[0], sx); r[1] = Math.max(r[1], sx); r[2] = Math.min(r[2], sy); r[3] = Math.max(r[3], sy); }
+      }
+      if (!behind && r) finishBarRects.push(r);
+    }
+    lastFinishBarRects = finishBarRects;
     // Round 31 (brief 1): the top-pair swap runs AFTER the per-disc
     // loop now (see the bottom of this function) — it must read the
     // current frame's tab visibility and the holders' post-move x,
@@ -1310,7 +1380,40 @@ export function createStoryScene(container, callbacks = {}) {
       // catches them. In the chapter view (openK 0) the return tabs
       // stay — there is no panel there.
       const bleedToCrate = !tracing && chapterFloat() >= 4.5 && d.x > 8.5 && d.x < 10.3;
-      d.tab.visible = d.scored && !underCarousel && d.x < 10.3 && chapterFloat() < 6.5 && !fanAtServing && !nearServing && !aheadOfTrace && !behindOfTrace && !offFrame && !captionClip && !bleedToCrate && chapterOk && !(rankingDive && tabX1 > 0.80);
+      // Round 44: the finish-line bars are the count the eye checks —
+      // a depthTest-off tab drawn over them (plus the disc body) breaks
+      // a bar into stubs, so the third bar reads as missing in the
+      // frames a disc crosses the deck end (evaluation #43: a 0.472
+      // disc + tab hid the slow third bar; probe44a proves the disc
+      // is a <= 1 s transient, NOT parked, and probe44c proves the tab
+      // is the differentiator: disc-only leaves the bar at the fast
+      // bars' proven-countable level, min visible 0.43, while disc+tab
+      // drops it to 0.24). The tab hides ONLY when its screen rect
+      // actually overlaps a bar's screen rect — the world-x version of
+      // this rule hid the tab for the whole crossing and starved the
+      // re-pin pool. The disc body still crosses the line — that is the
+      // machine working, and the fast bars prove a crossing disc does
+      // not prevent counting.
+      const tabOverFinishBar = tabRectOverFinishBar(tabRect);
+      // Round 44 (fix 2): split the tab rule into the NON-position terms
+      // (unchanged by a snap — scored, x, chapter, trace state) and the
+      // POSITION terms (underCarousel, offFrame, captionClip, panel clip,
+      // bar hide — all depend on y/z via the projection). The split is a
+      // pure regrouping of the same conjunction; it lets the post-swap
+      // re-check below re-evaluate ONLY the position terms at the
+      // snapped position and combine them with the stored non-position
+      // verdict. Without it the snap leaves a 1-frame staleness in BOTH
+      // directions: a tab that lands over a bar stays visible (the
+      // original round-44 bug, probe44f), and a tab that lands clear
+      // stays hidden (probe44k: 3-4 tabless discs per 40-sample watch
+      // in the Dive, all at x 5.18-5.51 just after a re-pin snap).
+      const tabNonPosOK = d.scored && d.x < 10.3 && chapterFloat() < 6.5 && !fanAtServing && !nearServing && !aheadOfTrace && !behindOfTrace && !bleedToCrate && chapterOk;
+      d.tab.visible = tabNonPosOK && !underCarousel && !offFrame && !captionClip && !(rankingDive && tabX1 > 0.80) && !tabOverFinishBar;
+      d._tabNonPosOK = tabNonPosOK;
+      // Round 44 (debug): keep the live rect + verdict the harness can
+      // read back, so a probe can tell a genuine live miss from a
+      // probe-vs-live rect mismatch (the 1 fps tab-overlap frames).
+      d._tabRectLive = tabRect; d._tabOverFinishBar = !!tabOverFinishBar;
       // Round 25 (brief 6): the pending bead — an unscored disc in the
       // Ranking approach zone (x −2 to 2.0, riding toward the arch)
       // shows its bead while the camera is at Ranking (chapter 4, the
@@ -1439,7 +1542,53 @@ export function createStoryScene(container, callbacks = {}) {
     const rankingInView = focusMode === "ranking" || Math.abs(chapterFloat() - 4) < 0.5;
     if (rankingInView && !tracing) {
       topPairTimer += dt;
-      if (topPairTimer >= 0.5) { topPairTimer = 0; ensureTopPairVisible(); }
+      if (topPairTimer >= 0.5) {
+        topPairTimer = 0;
+        const involved = ensureTopPairVisible();
+        // Round 44 (fix 2): the snap inside ensureTopPairVisible moves
+        // a re-pinned disc's y/z AFTER the per-disc loop computed its
+        // tab visibility, so the rendered frame shows the disc at its
+        // NEW lane position with a tab verdict computed at the OLD one.
+        // That leaves a 1-frame staleness in BOTH directions: a tab
+        // that lands over a finish bar stays visible (probe44f: 16
+        // disagreeing samples in 60 frames at 1 fps — the live tabRect
+        // was computed at the fast lane height, sy 0.024-0.078, while
+        // the disc renders at the slow lane height, sy 0.691-0.774; all
+        // on re-pin frames, all needy holders that had just crossed the
+        // 5.0 exit line and received a rest score), and a tab that lands
+        // clear stays hidden (probe44k: 3-4 tabless discs per 40-sample
+        // watch in the Dive, all at x 5.18-5.51 just after a snap).
+        // At 60 fps the swap runs every 30 frames and the probe samples
+        // every 15, so it (almost) never catches one — 0 in 160 samples
+        // — but the live browser at ~1 fps catches each one. So the
+        // position terms of the tab rule are re-evaluated here at the
+        // snapped position and combined with the stored non-position
+        // verdict (which the snap cannot change — x, chapter and trace
+        // state are untouched by it). This subsumes the hide-only
+        // re-check: a tab that lands over a bar hides, and a tab that
+        // lands clear shows, in the same frame the score lands. The
+        // debug rects are updated too, so probes read the post-snap
+        // verdict, not the loop's stale one.
+        for (const d of involved || []) {
+          const newUnderCarousel = d.x > CAROUSEL_X0 && d.x < CAROUSEL_X1 && Math.abs(d.g.position.z) < 1.3;
+          const newRect = tabScreenRect(d);
+          let newOffFrame = !newRect, newTabX1 = 0;
+          if (newRect) {
+            newTabX1 = newRect[1];
+            if (newRect[0] < 0 || newRect[1] > 1 || newRect[2] < 0 || newRect[3] > 0.90) newOffFrame = true;
+          }
+          const newInTraceDwell = tracing && traceDwellIdx >= 0;
+          const newInDive = !!focusMode && !newInTraceDwell;
+          const newClipX0 = newInDive ? 0.02 : 0.3125, newClipX1 = newInDive ? 0.395 : 0.6875;
+          const newClipY0 = newInDive ? 0.655 : 0.68;
+          const newCaptionClip = (newInTraceDwell || newInDive) && newRect && newRect[0] < newClipX1 && newRect[1] > newClipX0 && newRect[2] < 0.840 && newRect[3] > newClipY0;
+          const newRankingDive = modules.ranking && modules.ranking.openK > 0.5;
+          const newPanelClip = newRankingDive && newTabX1 > 0.80;
+          const newBarHide = tabRectOverFinishBar(newRect);
+          d.tab.visible = d._tabNonPosOK && !newUnderCarousel && !newOffFrame && !newCaptionClip && !newPanelClip && !newBarHide;
+          d._tabRectLive = newRect; d._tabOverFinishBar = newBarHide;
+        }
+      }
     } else topPairTimer = 0;
     // Round 33 (brief 4): clip edge slivers during the Ranking dwell
     // (see clipDwellEdgeDiscs above) — after the per-disc loop so it
@@ -2483,6 +2632,7 @@ export function createStoryScene(container, callbacks = {}) {
         bar.name = "finishBar";
         bar.position.set(bx0, laneYAt(bx0, tier) + 0.05, laneZAt(bx0, tier));
         scene.add(bar);
+        finishBarMeshes.push(bar); // Round 44: cached for the per-frame screen-rect projection.
       }
     }
     // Round 19: the belt stripe is 1.5 wide in z (was 1.9). Probe19b:
@@ -2504,6 +2654,7 @@ export function createStoryScene(container, callbacks = {}) {
       beltBar.name = "beltFinishBar";
       beltBar.position.set(bx0, 0.55, 0);
       scene.add(beltBar);
+      finishBarMeshes.push(beltBar); // Round 44: cached for the per-frame screen-rect projection.
     }
     // Round 16: TERMINUS — the merge deck slab is GONE, and the gate
     // that replaced it is gone too. Probe16 proved a flat slab at
@@ -5144,7 +5295,8 @@ export function createStoryScene(container, callbacks = {}) {
         });
         return out;
       },
-      discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible, bead: d.bead.visible, beadX: d.g.position.x, beadY: d.g.position.y + d.bead.position.y, beadZ: d.g.position.z, beadColor: d.bead.material.color.getHex(), beadEmissive: d.bead.material.emissiveIntensity, tabOccluded: d.tabOccluded ?? false, tabX: d.g.position.x, tabY: d.g.position.y + d.tab.position.y, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabScale: d.tab.scale.x, tabDepthTest: d.tab.material.depthTest, tabRenderOrder: d.tab.renderOrder, loading: d.loading, visible: d.g.visible })),
+      discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible, bead: d.bead.visible, beadX: d.g.position.x, beadY: d.g.position.y + d.bead.position.y, beadZ: d.g.position.z, beadColor: d.bead.material.color.getHex(), beadEmissive: d.bead.material.emissiveIntensity, tabOccluded: d.tabOccluded ?? false, tabX: d.g.position.x, tabY: d.g.position.y + d.tab.position.y, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabScale: d.tab.scale.x, tabDepthTest: d.tab.material.depthTest, tabRenderOrder: d.tab.renderOrder, loading: d.loading, visible: d.g.visible, tabRectLive: d._tabRectLive ?? null, tabOverFinishBarLive: d._tabOverFinishBar ?? null })),
+      finishBarRectsLive: () => lastFinishBarRects.map((r) => [...r]),
       labelInfo: () => STAGES.map((s) => {
         const lab = modules[s.key].label;
         const sc = s.labelScale ?? 0.73, w = 5.75 * sc, h = w * (252 / 640);

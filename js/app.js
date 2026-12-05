@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=55";
-import { traceUser } from "./recsys.js?v=55";
-import { createStoryScene, STAGES } from "./scene.js?v=55";
+import { USERS } from "./data.js?v=56";
+import { traceUser } from "./recsys.js?v=56";
+import { createStoryScene, STAGES } from "./scene.js?v=56";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
