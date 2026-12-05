@@ -1876,11 +1876,22 @@ export function createStoryScene(container, callbacks = {}) {
       m.group.add(mesh);
       tokens.push({ mesh, idx: i, kind, off: (i / 18) * 3.4, sx: (rnd(i * 3 + 1) - 0.5) * 1.8, sz: (rnd(i * 3 + 2) - 0.5) * 1.8 });
     }
+    // Round 48 (brief 1): mechanism time. The tokens cycled on the
+    // GLOBAL clock `t`, so the round-43 freeze (mechDt * (1 - diveK),
+    // see animate()) never reached them: in a foreign Dive the hopper
+    // kept dropping chips. mechT accumulates the (already
+    // diveK-scaled) dt, so it freezes exactly when the rest of the
+    // mechanism does, and runs at real-time rate otherwise — the old
+    // perf-clock drive ran ~3x fast live, against the documented
+    // 3.4 s loop. Same pattern in every module whose update read `t`.
+    let mechT = 0;
     m.update = (dt, t) => {
+      void t;
+      mechT += dt;
       panelPivot.rotation.y = -m.openK * 1.85;
       const T = 3.4;
       for (const tk of tokens) {
-        const ph = (((t + tk.off) % T) / T);
+        const ph = (((mechT + tk.off) % T) / T);
         const live = tk.idx < S.ingestIn;
         if (ph < 0.45) {
           const k = ph / 0.45;
@@ -1900,6 +1911,10 @@ export function createStoryScene(container, callbacks = {}) {
       // Parked: no real duplicate ever appears, so the arm never flicks.
       dedupArm.rotation.y += (0.2 - dedupArm.rotation.y) * (1 - Math.pow(0.001, dt));
     };
+    // Round 48: motion hooks for the foreign-Dive freeze check — the
+    // tokens ran on the global clock `t` (now mechT) and must freeze
+    // exactly in a foreign Dive while still falling in chapter view.
+    m.debugState = () => ({ tokenY: tokens[0].mesh.position.y, tokenX: tokens[0].mesh.position.x, tokenVisible: tokens[0].mesh.visible });
     finishModule(m);
   }
 
@@ -1990,7 +2005,14 @@ export function createStoryScene(container, callbacks = {}) {
     const door = bx(0.06, 3.5, 1.0, std(0x1a2242, { metal: 0.5, rough: 0.4 })); door.position.z = 0.5; doorPivot.add(door);
     const doorStripe = bx(0.07, 3.5, 0.08, accent); doorStripe.position.set(0, 0, 0.96); doorPivot.add(doorStripe);
     m.group.add(doorPivot);
+    // Round 48: mechanism time (see the Ingestion note) — the clock
+    // needle read the global clock `t`, so it kept spinning in a
+    // foreign Dive. A clock advancing at real-time rate is the
+    // correct behaviour; the old perf-clock drive ran ~3x fast live.
+    let mechT = 0;
     m.update = (dt, t) => {
+      void t;
+      mechT += dt;
       doorPivot.rotation.y = -m.openK * 1.9;
       // Reactive crane: pick a tag from a bin, then dip to tag the next
       // untagged disc as it reaches the rack.
@@ -2027,9 +2049,15 @@ export function createStoryScene(container, callbacks = {}) {
       craneCarriage.position.x = crane.x;
       craneArmGroup.scale.y = 0.25 + crane.arm * 0.75;
       craneGripperTag.visible = crane.tagHeld;
-      clockNeedlePivot.rotation.z = -t * 0.12;
+      clockNeedlePivot.rotation.z = -mechT * 0.12;
       gear.rotation.z += dt * 0.4;
     };
+    // Round 48: motion hooks for the foreign-Dive freeze check — the
+    // clock needle ran on the global clock `t` (now mechT) and must
+    // freeze exactly in a foreign Dive while still turning in chapter
+    // view. The gear is dt-driven (already frozen by the round-43
+    // freeze); it is the control that the freeze covers dt motion too.
+    m.debugState = () => ({ clockAngle: clockNeedlePivot.rotation.z, gearAngle: gear.rotation.z });
     finishModule(m);
   }
 
@@ -2164,14 +2192,20 @@ export function createStoryScene(container, callbacks = {}) {
     // overflow trough into the drain box, every ~3 s.
     const demoOverflow = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.07, 18), std(0xfbbf24, { rough: 0.3, metal: 0.2, em: 0xfbbf24, emi: 0.6 }));
     demoOverflow.castShadow = true; m.group.add(demoOverflow);
+    // Round 48: mechanism time (see the Ingestion note) — the gate
+    // discs, demo overflow and pipe discs read the global clock `t`,
+    // so they kept cycling in a foreign Dive.
+    let mechT = 0;
     m.update = (dt, t) => {
+      void t;
+      mechT += dt;
       for (const gd of gateDiscs) {
-        const ph = (t * 0.45 + gd.off) % 1;
+        const ph = (mechT * 0.45 + gd.off) % 1;
         gd.mesh.position.set(0, 0.95 - ph * 0.45, 0.45 + ph * 0.8);
         gd.mesh.scale.setScalar(1 - ph * 0.25);
       }
       {
-        const ph = (t % 3) / 3;
+        const ph = (mechT % 3) / 3;
         if (ph < 0.12) { demoOverflow.position.copy(ovA); demoOverflow.visible = true; }
         else if (ph < 0.7) { demoOverflow.position.lerpVectors(ovA, ovB, (ph - 0.12) / 0.58); demoOverflow.visible = true; }
         else if (ph < 0.85) { demoOverflow.position.copy(ovB); demoOverflow.visible = true; }
@@ -2182,7 +2216,7 @@ export function createStoryScene(container, callbacks = {}) {
       basinNeedlePivot.rotation.z += (target - basinNeedlePivot.rotation.z) * (1 - Math.pow(0.001, dt));
       const Tc = 4.2;
       for (const pd of pipeDiscs) {
-        const ph = (((t + pd.off) % Tc) / Tc);
+        const ph = (((mechT + pd.off) % Tc) / Tc);
         if (ph < 0.3) {
           const k = ph / 0.3;
           pd.mesh.position.lerpVectors(pd.top, pd.mouth, k);
@@ -2211,6 +2245,11 @@ export function createStoryScene(container, callbacks = {}) {
       demoOverflowVisible: demoOverflow.visible,
       gateDiscsVisible: gateDiscs.filter((gd) => gd.mesh.visible).length,
       gateDiscRadius: gateDiscs[0].mesh.geometry.parameters.radiusTop,
+      // Round 48: motion hooks for the foreign-Dive freeze check — the
+      // gate discs, pipe discs and demo overflow ran on the global
+      // clock `t` (now mechT) and must freeze exactly in a foreign
+      // Dive while still cycling in chapter view.
+      gateDiscY: gateDiscs[0].mesh.position.y, pipeDiscY: pipeDiscs[0].mesh.position.y, demoY: demoOverflow.position.y,
       // Pipe endpoints in world space (at the current expansion) for the
       // harness's pill-clearance check: the pill must not intersect the
       // pipes' screen rect. Tube radius 0.2 (local) widens to 0.26 world.
@@ -2878,6 +2917,19 @@ export function createStoryScene(container, callbacks = {}) {
       // 2.05) — the harness's Dive top-edge check must read the real
       // pivot, not assume it, or the check is vacuous on the old code.
       beamPivotY: beamPivot.position.y,
+      // Round 48 (brief 1): the Dive-camera drift watch — the live
+      // reading is that the settled Ranking Dive frame oscillates
+      // wide<->close (decks/posts/ring/gauge moving across the frame)
+      // for minutes after the snap, although the camera is exactly the
+      // focusCam by construction (follow = 1, probe41b). The probe
+      // needs the live angles/positions of the mechanism parts that DO
+      // move (beam tilt, needle sweep, stamp press, pan disc, needle
+      // tip) to tell a moving part from a moving camera/frame.
+      beamTilt: () => beamPivot.rotation.z,
+      needleAngle: () => rankNeedlePivot.rotation.z,
+      stampHeadY: () => stampHead.position.y,
+      panDiscWorld: () => { scene.updateMatrixWorld(true); return panDisc.getWorldPosition(new THREE.Vector3()).toArray(); },
+      needleTipWorld: () => { scene.updateMatrixWorld(true); return rankNeedlePivot.localToWorld(new THREE.Vector3(0, 0.425, 0)).toArray(); },
     });
     finishModule(m);
   }
@@ -3100,10 +3152,12 @@ export function createStoryScene(container, callbacks = {}) {
     // shows the machine working. (The old 3 s rotate / 3 s swap split with
     // a paused rotation was never caught on camera.)
     const EXCHANGE_PERIOD = 4.0, KICK_DUR = 0.8, FALL_DUR = 2.0;
-    let exT = 0, drops = 0;
+    let exT = 0, drops = 0, mechT = 0; // Round 48: mechanism time (see the Ingestion note) — the spring and the loop-drop discs read the global clock `t`, so they kept pulsing/cycling in a foreign Dive.
     let fallT = 0, kickT = 99, barPulse = 0;
     for (const sd of slotDiscs) if (sd.low) { sd.prevW = 0; sd.dropCd = 0; sd.hiddenT = 0; }
     m.update = (dt, t) => {
+      void t;
+      mechT += dt;
       ringGroup.position.y = 1.90 + m.openK * 1.5; // Round 32: base 2.0 -> 1.90, lowered with the exchange arc (2.55 -> 2.40) so the exchange clearance stays >= 0.5 (the discs' centres sit 0.56 above the ring at rest).
       ringGroup.rotation.z = m.openK * 0.2;
       // Continuous exchange: the bridge pair trades places on the raised
@@ -3125,7 +3179,7 @@ export function createStoryScene(container, callbacks = {}) {
         sd.mesh.position.x = Math.cos(sd.angle) * 0.95;
         sd.mesh.position.z = Math.sin(sd.angle) * 0.95;
       }
-      springGroup.scale.y = 0.65 + 0.35 * (0.5 + 0.5 * Math.sin(t * 2.5));
+      springGroup.scale.y = 0.65 + 0.35 * (0.5 + 0.5 * Math.sin(mechT * 2.5));
       // Policy floor: when a short disc passes the bar at the front, the
       // kicker flicks it off down the discard chute.
       for (const sd of slotDiscs) {
@@ -3168,7 +3222,7 @@ export function createStoryScene(container, callbacks = {}) {
       // (3 s loop, half a cycle apart) — hop on, slide the open trough,
       // tip into the bin, fade out. The chute is never empty.
       for (const ld of loopDropDiscs) {
-        const ph = ((t + ld.off * LOOP_DROP_DUR) % LOOP_DROP_DUR) / LOOP_DROP_DUR;
+        const ph = ((mechT + ld.off * LOOP_DROP_DUR) % LOOP_DROP_DUR) / LOOP_DROP_DUR;
         const k = ph;
         if (k < 0.1) { ld.mesh.position.copy(chuteTopL); ld.mat.opacity = k / 0.1; ld.mesh.visible = true; }
         else if (k < 0.75) { ld.mesh.position.lerpVectors(chuteTopL, chuteEndL, (k - 0.1) / 0.65); ld.mat.opacity = 1; ld.mesh.visible = true; }
@@ -3244,6 +3298,16 @@ export function createStoryScene(container, callbacks = {}) {
         stagedDiscVisible: stagedDisc.visible,
         loopDropVisible: loopDropDiscs.filter((ld) => ld.mesh.visible).length,
         chuteDiscsOnChute: onChute,
+        // Round 48 (brief 1): the Dive still-life watch — the loop-drop
+        // discs and the spring are driven by the GLOBAL clock `t`, not
+        // by the mechanism dt, so the round-43 freeze (mechDt * (1 -
+        // diveK)) does NOT stop them in a foreign Dive: two gold discs
+        // keep cycling the chute on a 3 s loop and the spring keeps
+        // pulsing. The probe needs their world positions to tell a
+        // moving neighbour part from a moving camera/frame.
+        loopDropWorld: () => { scene.updateMatrixWorld(true); return loopDropDiscs.map((ld) => ld.mesh.getWorldPosition(new THREE.Vector3()).toArray()); },
+        springScaleY: () => springGroup.scale.y,
+        exchangeDiscWorld: () => { scene.updateMatrixWorld(true); return exchangeDiscs.map((ed) => ed.mesh.getWorldPosition(new THREE.Vector3()).toArray()); },
         // World-space facts for the harness: the fall must track the chute's
         // TRUE world line, and the exchange must clear the ring in world units.
         fallWorld: fallDisc.visible ? fallDisc.getWorldPosition(_dbgV).toArray() : null,
@@ -3503,7 +3567,13 @@ export function createStoryScene(container, callbacks = {}) {
     const returnTokenMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 1 });
     const returnToken = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), returnTokenMat);
     m.group.add(returnToken);
+    // Round 48: mechanism time (see the Ingestion note) — the chute
+    // discs and the return token read the global clock `t`, so they
+    // kept sliding/rising in a foreign Dive.
+    let mechT = 0;
     m.update = (dt, t) => {
+      void t;
+      mechT += dt;
       // The settled trace batch occupies the front-row crate slots, so
       // the crate's own front-row discs hide while it is settled (round 8).
       crateDiscs.forEach((cd, i) => { cd.visible = i < serving.fill && !(settledBatch && i < 5); });
@@ -3519,7 +3589,7 @@ export function createStoryScene(container, callbacks = {}) {
       // every sample.
       for (let i = 0; i < 3; i++) {
         const cd = chuteDiscs[i];
-        const ph = ((t + i) % 3) / 3;
+        const ph = ((mechT + i) % 3) / 3;
         const k = ph < 0.98 ? ph / 0.98 : 1;
         const op = ph < 0.98 ? 1 : 1 - (ph - 0.98) / 0.02;
         const extra = ph < 0.98 ? 0 : (ph - 0.98) / 0.02;
@@ -3534,7 +3604,7 @@ export function createStoryScene(container, callbacks = {}) {
       }
       // Looping return token: a green click rises up the return-pipe stub every ~6 s.
       {
-        const ph = (t % 6) / 6;
+        const ph = (mechT % 6) / 6;
         returnToken.position.set(0, 0.6 + ph * 2.4, -0.5 - ph * 1.7);
         returnToken.material.opacity = ph < 0.8 ? 1 : 1 - (ph - 0.8) / 0.2;
         returnToken.visible = ph > 0.05;
@@ -3593,7 +3663,7 @@ export function createStoryScene(container, callbacks = {}) {
         }
       } else {
         if (m.openK > 0.5 || serving.fill > 0) {
-          const ph = (t % 1.5) / 1.5;
+          const ph = (mechT % 1.5) / 1.5;
           stampHead.position.y = STAMP_REST - (STAMP_REST - STAMP_PRESS) * (0.5 - 0.5 * Math.cos(2 * Math.PI * ph));
         } else stampHead.position.y = STAMP_REST;
         stampPlaneMat.opacity = serving.stamped ? 1 : 0;
@@ -3622,6 +3692,12 @@ export function createStoryScene(container, callbacks = {}) {
       chuteDiscs: chuteDiscs.map((d) => ({ x: d.position.x, z: d.position.z, y: d.position.y, op: d.material.opacity, vis: d.visible })),
       shelfSlats: shelfSlats.length, shelfSlatGap: 0.12, riserIsShelf: true, riserWidth: 1.2,
       chuteDiscZ: chuteDiscs[0].position.z,
+      // Round 48: motion hook for the foreign-Dive freeze check — the
+      // return token ran on the global clock `t` (now mechT) and must
+      // freeze exactly in a foreign Dive while still rising in chapter
+      // view. chuteDiscZ above already covers the chute discs; stampY
+      // covers the stamp idle bob.
+      returnY: returnToken.position.y,
       crateDiscsVisible: crateDiscs.filter((d) => d.visible).length,
       frontWallAngle: Math.hypot(frontWallPivot.rotation.x, frontWallPivot.rotation.z), // round 21: the fold magnitude — the drawbridge is on the right wall now (rotation.z), not the front (rotation.x)
       frontWallOpaque: frontWall.material.opacity >= 1, frontWallLength: frontWall.geometry.parameters.height,
@@ -4187,9 +4263,25 @@ export function createStoryScene(container, callbacks = {}) {
     // through-flow, exiting the frame behind the panel like the belt
     // itself, so their disappearance is the flow exiting, not a glitch.
     // The focused module (diveK 0) runs at full speed; the trace never
-    // sets focusMode, so it is unaffected. One t-based detail survives:
-    // the Re-ranking spring still pulses (it reads the global clock),
-    // a tiny coil, not a moving disc.
+    // sets focusMode, so it is unaffected. Round 48 (brief 1): the
+    // freeze used to LEAK — the loop-drop discs and the spring read
+    // the GLOBAL clock `t`, not the mechanism dt, so in a foreign Dive
+    // two gold discs kept cycling the chute on a 3 s loop and the
+    // spring kept pulsing while everything else in the module stood
+    // still (probe48b: each loop-drop disc sweeps 397 px down the
+    // chute in a foreign Dive; the exchange discs are frozen at 0 px).
+    // The round-43 comment claimed the spring was the only t-based
+    // survivor ("a tiny coil, not a moving disc") — wrong: the
+    // loop-drops are moving discs, and they appear/disappear at the
+    // Dive panel's left edge, the eval-#42 flaw all over again. The
+    // same leak existed in every other module (Ingestion tokens,
+    // Features clock needle, Candidates gate/demo-overflow/pipe
+    // discs, Serving chute discs and return token — nine sites in
+    // all). Every one now runs on a per-module `mechT` that
+    // accumulates the (already diveK-scaled) dt, so the freeze covers
+    // the whole mechanism; in normal operation the loops run at their
+    // documented real-time rates (the old perf-clock drive ran ~3x
+    // fast live). The Ranking module never read `t` (void t).
     for (const m of moduleList) {
       m.openK += THREE.MathUtils.clamp(m.openTarget - m.openK, -dt / 0.8, dt / 0.8);
       m.update(mechDt * (1 - m.diveK), t);
