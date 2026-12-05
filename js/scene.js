@@ -1179,9 +1179,26 @@ export function createStoryScene(container, callbacks = {}) {
       // near the band, so the rule never touches the Dive's subject.
       // rankingDive is defined here (above the clip) because the clip
       // needs it and the panel-clip below needs it too.
+      // Round 36 (brief 3): the clip band's top is 0.68, not 0.714.
+      // CAP_RECT's top (0.714) is the ONE-line dwell-card box — but the
+      // Ranking caption wraps to TWO lines ("Every candidate gets a
+      // score."), so its box is y 0.683-0.840 in the chapter/Dive view
+      // (bottom 16vh, padding 20px, two lines at 54px/1.08) and its
+      // first-line glyphs start at y ~0.703. A tab overlapping the
+      // first line's upper portion (y 0.683-0.714) missed the clip
+      // entirely — evaluation #36 caught the 0.472 tab sitting on the
+      // first line, covering the final "a". Probe36d shows belt tabs
+      // graze within 0.01 of the two-line box top, so the gap is real
+      // and reachable. The band top 0.68 covers the full two-line box
+      // (0.683) with a 0.003 margin; it does not touch the Dive's
+      // subject (top tabs at y 0.3-0.5, lead tab ~0.47) or the
+      // near-miss tabs (bottom <= 0.68 stay visible). The dwell card's
+      // two-line box (padding 34px, top 0.655) is covered by the card
+      // itself — the opaque card paints over any tab behind it — so
+      // the clip's band only needs the chapter/Dive box.
       const rankingDive = modules.ranking && modules.ranking.openK > 0.5;
       const captionClip = ((tracing && traceDwellIdx >= 0) || rankingDive) && tabRect &&
-        tabRect[0] < 0.6875 && tabRect[1] > 0.3125 && tabRect[2] < 0.840 && tabRect[3] > 0.714;
+        tabRect[0] < 0.6875 && tabRect[1] > 0.3125 && tabRect[2] < 0.840 && tabRect[3] > 0.68;
       // Round 24 (brief 6b): belt tabs between the carousel and the
       // crate (x 8.5-10.3) hide at the Re-ranking chapter (cf >= 4.5)
       // — evaluation #24 caught a 0.955 tab on a blue disc at the
@@ -3488,7 +3505,23 @@ export function createStoryScene(container, callbacks = {}) {
       if (span < 2) return 1; // 1 s header resolution: short spans are noise
       const rPerf = (b.perfMs - a.perfMs) / (span * 1000);
       const rDate = (b.dateMs - a.dateMs) / (span * 1000);
-      const clamp = (r) => Math.min(5, Math.max(0.5, r));
+      // Round 36 (brief 1): the clamp is 50, not 5. Probe36a proved
+      // the 5-cap is the trace's failure mode live: the cloud
+      // browser's clock skew is NOT ~3 — it reaches ~19 and RISES
+      // across the session (evaluation #36's runs A/B/C fit skews
+      // ~8-10 / ~15 / ~19), and duration = TRACE_DUR * rate / skew,
+      // so a clamped rate of 5 gives 21*5/19 = 5.5 s at skew 19,
+      // 7.0 s at skew 15, 10.5-13 s at skew 8-10 — exactly the
+      // observed runs. The clamp exists only as a backstop against a
+      // garbage sample (a wild Date header); the real garbage
+      // protection is the monotonic-sample guard (a non-increasing
+      // serverSec is rejected by the sampler's ordering) and the
+      // windowed regression over >= 2 s of samples, not the clamp —
+      // so the clamp is raised to 50 (2.6x headroom over the largest
+      // observed skew) and the rate is allowed to equal the true
+      // skew. If the skew ever exceeds 50 the trace will run fast
+      // again and the clamp will need raising, not the window.
+      const clamp = (r) => Math.min(50, Math.max(0.5, r));
       // The min() clock's rate is the min of the two clock rates.
       return Math.min(clamp(rPerf), clamp(rDate));
     }
@@ -3519,6 +3552,16 @@ export function createStoryScene(container, callbacks = {}) {
         if (!dateHdr) return;
         const serverSec = new Date(dateHdr).getTime() / 1000;
         if (!Number.isFinite(serverSec)) return;
+        // Round 36 (brief 1): MONOTONIC guard — a sample whose server
+        // time does not advance past the previous sample is stale
+        // (a cached Date header, or a clock step) and would corrupt
+        // the rate (a too-small span inflates it). Fetches are 2 s
+        // apart, so two legitimate samples differ by >= 1 s of server
+        // time; a non-increasing serverSec is dropped and retried next
+        // tick. This is the garbage protection that lets the rate
+        // clamp sit at 50 instead of 5 (the clamp is only a backstop).
+        const last = samples[samples.length - 1];
+        if (last && serverSec <= last.serverSec) return;
         samples.push({ serverSec, perfMs: performance.now(), dateMs: Date.now() });
         // Keep the oldest (the rate's anchor) and the recent tail.
         if (samples.length > 40) samples.splice(1, samples.length - 40);
@@ -3767,11 +3810,19 @@ export function createStoryScene(container, callbacks = {}) {
     // the green arc crossed the stage pills in screen space (it cut
     // through the Feature Store pill). Fade the tube and dot out whenever
     // the camera leaves the overview; the label already did this.
+    // Round 36 (brief 7): the loop ALSO hides during the Ranking trace
+    // dwell (stage 4). The tube/dot/label are scene-root, so the
+    // round-29 group hide does not touch them — and at overview scroll
+    // (cf < 0.7) the fade above leaves them visible, so the green arc
+    // peeks at the dwell's left edge (evaluation #36's "green Candidates
+    // funnel"). The hide is dwell-only: the loop returns the moment
+    // stage 4 ends (applyTraceStage restores it synchronously).
     {
-      const loopTarget = cf < 0.7 ? 0.45 : 0;
+      const loopTarget = (cf < 0.7 && !(tracing && traceStage === 3)) ? 0.45 : 0;
       loopTube.material.opacity += (loopTarget - loopTube.material.opacity) * (1 - Math.pow(0.001, dt));
       loopDot.material.opacity = loopTube.material.opacity / 0.45;
-      loopDot.visible = loopTube.material.opacity > 0.02;
+      loopDot.visible = loopTube.material.opacity > 0.02 && !(tracing && traceStage === 3);
+      loopTube.visible = !(tracing && traceStage === 3);
     }
 
     // Rec cards fade in during the outro chapter — and never during a
@@ -3785,7 +3836,10 @@ export function createStoryScene(container, callbacks = {}) {
     const cardK = tracing ? 0 : Math.max(0, Math.min(1, (cf - 6.85) / 0.15));
     recCards.forEach((card, i) => { card.material.opacity = cardK; card.position.y = 2.6 + Math.sin(t * 0.9 + i * 1.4) * 0.08; });
     // The feedback-loop label only reads from the overview.
-    loopLabel.material.opacity += ((cf < 0.7 ? 0.85 : 0) - loopLabel.material.opacity) * (1 - Math.pow(0.001, dt));
+    // Round 36 (brief 7): it also hides during the Ranking trace dwell
+    // (stage 4) — same scene-root peeker as the tube/dot above.
+    loopLabel.material.opacity += (((cf < 0.7 && !(tracing && traceStage === 3)) ? 0.85 : 0) - loopLabel.material.opacity) * (1 - Math.pow(0.001, dt));
+    loopLabel.visible = !(tracing && traceStage === 3);
 
     renderFrame();
   }
@@ -4088,6 +4142,14 @@ export function createStoryScene(container, callbacks = {}) {
         m.group.visible = !hide;
         m.ring.visible = hide ? false : chapterFloat() < 6.5;
       }
+      // Round 36 (brief 7): the feedback loop (tube/dot/label) is
+      // scene-root, so the group hide above does not touch it — hide it
+      // synchronously here too, so the stage-change frame is already
+      // clean (animate() re-applies the same values every frame).
+      const loopHide = idx === 3;
+      loopTube.visible = !loopHide;
+      loopDot.visible = !loopHide;
+      loopLabel.visible = !loopHide;
       // Round 33 (brief 4): the same synchronous snap for the belt
       // discs — clip the edge slivers on the stage-change frame (the
       // camera has just been snapped to the dwell cam above, so the
@@ -4758,6 +4820,43 @@ export function createStoryScene(container, callbacks = {}) {
       // Round 12: name every mesh whose world bounding box contains the
       // point (used to identify an unnamed raycast blocker). Returns
       // [{geo, name, pos}] with the mesh's world position.
+      // Round 36 (brief 7): name every VISIBLE mesh whose projected
+      // screen rect touches the left/right frame edges (sx < 0.05 or
+      // sx > 0.95) — the "neighbouring modules peek" check. The
+      // round-29 group hide covers module groups + floor rings, but
+      // scene-root objects (loop tube, labels, batch discs) are not in
+      // any group, so the harness needs to see them by projection, not
+      // by group. Returns [{name, geo, color, stageKey, sx0, sx1, sy0, sy1}].
+      edgePeekers: () => {
+        scene.updateMatrixWorld(true);
+        const out = [];
+        const bb = new THREE.Box3();
+        const v = new THREE.Vector3();
+        const corners = [];
+        scene.traverse((o) => {
+          if (!o.isMesh || !o.geometry) return;
+          // Visible means the mesh AND every ancestor is visible.
+          let vis = o.visible, p = o.parent;
+          while (vis && p) { vis = p.visible; p = p.parent; }
+          if (!vis) return;
+          bb.setFromObject(o);
+          corners.length = 0;
+          for (const cx of [bb.min.x, bb.max.x]) for (const cy of [bb.min.y, bb.max.y]) for (const cz of [bb.min.z, bb.max.z]) {
+            v.set(cx, cy, cz).project(camera);
+            if (v.z > 1) continue; // behind the camera
+            corners.push({ x: (v.x + 1) / 2, y: (1 - v.y) / 2 });
+          }
+          if (!corners.length) return;
+          const sx0 = Math.min(...corners.map((c) => c.x)), sx1 = Math.max(...corners.map((c) => c.x));
+          const sy0 = Math.min(...corners.map((c) => c.y)), sy1 = Math.max(...corners.map((c) => c.y));
+          if (sx0 > 0.95 || sx1 < 0.05) return; // not at an edge
+          if (sx0 < 0.05 && sx1 > 0.95) return; // spans the full width (floor/belt/backdrop, not a peeker)
+          if (sx0 < 0.05 || sx1 > 0.95) {
+            out.push({ name: o.name || "", geo: o.geometry.type, color: o.material?.color?.getHex(), stageKey: o.userData.stageKey || null, sx0: +sx0.toFixed(3), sx1: +sx1.toFixed(3), sy0: +sy0.toFixed(3), sy1: +sy1.toFixed(3) });
+          }
+        });
+        return out;
+      },
       boxAt: (x, y, z) => {
         scene.updateMatrixWorld(true);
         const p = new THREE.Vector3(x, y, z);
