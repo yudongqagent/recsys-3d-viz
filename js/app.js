@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=57";
-import { traceUser } from "./recsys.js?v=57";
-import { createStoryScene, STAGES } from "./scene.js?v=57";
+import { USERS } from "./data.js?v=58";
+import { traceUser } from "./recsys.js?v=58";
+import { createStoryScene, STAGES } from "./scene.js?v=58";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -207,6 +207,34 @@ function syncChrome() {
   // both onScroll (synchronous) and syncChrome (rAF fallback) use it.
   updateDots();
   updateDiveButton();
+  // Round 46: re-sync the camera target from the LIVE scroll position
+  // every frame, not only on scroll events. The dots and the Dive
+  // button are already re-derived from live scrollY on every frame
+  // (updateDots/updateDiveButton), but targetP was written ONLY by
+  // onScroll (its single call site, line 144) — so a scroll-position
+  // change that fires no scroll event left the camera stale. The
+  // browser's scroll restoration on a hard reload is exactly such a
+  // change: the page reopens at scrollY 4001 (Ranking) with targetP
+  // still 0 (overview), the camera settles at the overview framing
+  // while the dot/Dive button say Ranking, and it persists until a
+  // real scroll event fires. (probe46c reproduces this exactly:
+  // import at scrollY=0, then set scrollY=4001 with no event —
+  // camera at overview [0, 9.5, 21], cf=0, dot=5, Dive button "Dive
+  // into Ranking", caption Overview.) A Dive exit shows the same
+  // shape: exitFocus returns to the chapter camera when targetP is in
+  // sync (probe46a), so a Dive exit that lands on the overview means
+  // targetP was stale. Re-syncing from live scrollY every frame makes
+  // the camera target a pure function of the current scroll position,
+  // so a reload, a Dive exit, and an already-active dot click (whose
+  // only lever is scrollTo, a no-op at the anchor — which is why the
+  // click looked like a no-op when the camera was stale) all land on
+  // the chapter close-up. This is behaviour-preserving: targetP is
+  // DEFINED as scrollY/max (its only writer, onScroll, always passes
+  // exactly that), so re-syncing with the same value is a no-op;
+  // during a trace scrollY does not change, and the trace camera is
+  // driven by the tracing branch, not targetP.
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  scene.setScrollProgress(max > 0 ? window.scrollY / max : 0);
   requestAnimationFrame(syncChrome);
 }
 
