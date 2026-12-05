@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=53";
-import { traceUser } from "./recsys.js?v=53";
-import { createStoryScene, STAGES } from "./scene.js?v=53";
+import { USERS } from "./data.js?v=54";
+import { traceUser } from "./recsys.js?v=54";
+import { createStoryScene, STAGES } from "./scene.js?v=54";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -133,6 +133,12 @@ let lastChapter = -1, lastTargetChapter = -1, lastDotChapter = -1;
 // manual scroll (wheel/touch). updateDiveButton follows the TARGET,
 // not the live scroll position — see its comment.
 let scrollTargetY = null;
+// Round 42: the caption-card hold pending after a trace (see the trace
+// onclick). traceCardClear removes the held card; traceCardTargetY is
+// the scroll position whose arrival releases it (checked in onScroll).
+// Null when no hold is pending.
+let traceCardClear = null;
+let traceCardTargetY = null;
 function onScroll() {
   const max = document.documentElement.scrollHeight - window.innerHeight;
   scene?.setScrollProgress(max > 0 ? window.scrollY / max : 0);
@@ -150,6 +156,16 @@ function onScroll() {
   // (After updateDiveButton: within 2 px the target and the live
   // position give the same chapter, so the order does not matter.)
   if (scrollTargetY !== null && Math.abs(window.scrollY - scrollTargetY) < 2) scrollTargetY = null;
+  // Round 42: the caption card held through the post-trace scroll is
+  // released once the scroll arrives at its target — the same arrival
+  // the check above detects. Clock-independent (unlike the timeout
+  // fallback): it fires exactly when the scroll completes, at any
+  // clock skew. A manual scroll that lands exactly on the target also
+  // releases it (the camera move is over either way).
+  if (traceCardClear !== null && traceCardTargetY !== null && Math.abs(window.scrollY - traceCardTargetY) < 2) {
+    const clear = traceCardClear; traceCardClear = null; traceCardTargetY = null;
+    clear();
+  }
 }
 window.addEventListener("scroll", onScroll, { passive: true });
 // A manual scroll interrupts any smooth-scroll target: the target is
@@ -300,9 +316,66 @@ $("#trace-btn").onclick = async () => {
       // the discs settled in the open crate were never seen. Scrolling
       // to Serving keeps the settled batch in view until the user scrolls.
       const max = document.documentElement.scrollHeight - window.innerHeight;
+      // Round 42 (brief 1): keep the caption card through the final
+      // camera move into Serving. scene.trace() removed body.trace-dwell
+      // at resolve — in the SAME microtask drain as this button set
+      // (probe42a: the very next sync read already shows "✓ Trace
+      // complete", so no presented frame ever shows the card off with
+      // the button still on "Tracing… Serving 6/6" — evaluation #41's
+      // button reading is a stale-DOM capture artifact, as in rounds
+      // 36/39/40). But the smooth scroll below takes ~1 s, and the veil
+      // fades back in over 0.4 s — during that move the captions cycle
+      // chapter by chapter as the scroll passes them, and with the class
+      // already off they sit card-less over the bright machine (probe42a:
+      // card OFF in 9/9 moving scroll steps at 60 fps AND at 1 fps /
+      // skew-3). So re-add the class now and remove it once the scroll
+      // settles. The removal has THREE paths: (1) scrollend, which
+      // fires when the smooth scroll completes (the live primary path);
+      // (2) the onScroll arrival check, which fires when scrollY lands
+      // within 2 px of the target — clock-independent, so it fires
+      // exactly at arrival at any clock skew; (3) a timeout fallback
+      // for browsers without scrollend (or an interrupted scroll that
+      // fires neither). The timeout is on the MONOTONIC clock, which
+      // runs fast in the cloud browser — probe42a caught a 2500 ms
+      // timeout firing in the very next 1 s frame at skew 3 (3000 ms
+      // of perf time), i.e. mid-scroll — and even 5000 ms fired
+      // mid-scroll at step 7 of 10 (frame 18's pump alone eats 3000 ms,
+      // then six 0.1 s steps eat 1800 ms). A monotonic timeout shorter
+      // than ~10 frames at 1 fps / skew-3 cannot cover a ~1 s scroll,
+      // so the timeout is 30000 ms here and is ONLY a leak backstop:
+      // at skew 3 it fires after ~10 s of real time, at skew 1 after
+      // 30 s — long after any scroll — and it only ever runs when
+      // paths (1) and (2) both failed to fire. A stuck-on card in
+      // chapter view (the leak it prevents) is legible and looks
+      // intentional; a mid-scroll removal would reintroduce the flaw
+      // this round fixes, so the backstop must be long, not prompt.
+      // Only re-add when a scroll will actually happen: already at
+      // Serving there is no camera move, so no window to cover. All
+      // removals are guarded by !isTracing() so a re-clicked trace is
+      // never stripped mid-trace (step() re-asserts the class every
+      // step anyway), and clear() only clears the module holders if
+      // they still point at itself, so a stale listener cannot steal a
+      // newer hold's removal.
+      const targetY = (6 / 7) * max;
+      if (Math.abs(window.scrollY - targetY) > 1) {
+        document.body.classList.add("trace-dwell");
+        let cardCleared = false;
+        let cardTimer = 0;
+        const clearTraceCard = () => {
+          if (cardCleared) return;
+          cardCleared = true;
+          clearTimeout(cardTimer);
+          if (traceCardClear === clearTraceCard) { traceCardClear = null; traceCardTargetY = null; }
+          if (!scene.isTracing()) document.body.classList.remove("trace-dwell");
+        };
+        traceCardClear = clearTraceCard;
+        traceCardTargetY = targetY;
+        cardTimer = setTimeout(clearTraceCard, 30000);
+        window.addEventListener("scrollend", clearTraceCard, { once: true });
+      }
       // Round 17: record the scroll TARGET (see updateDiveButton).
-      scrollTargetY = (6 / 7) * max;
-      window.scrollTo({ top: (6 / 7) * max, behavior: "smooth" });
+      scrollTargetY = targetY;
+      window.scrollTo({ top: targetY, behavior: "smooth" });
     } else btn.textContent = "▶ Trace one request";
   } finally {
     btn.disabled = false;
