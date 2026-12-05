@@ -15,9 +15,12 @@ html, body { margin:0; padding:0; background:var(--bg); color:var(--text); font:
    projects at screen y 843-948 where the veil is 0.90 opaque (probe20a).
    During a trace dwell the veil fades out so the dwell's subject (the
    lead tab, the crate, the tags) reads at full brightness; the caption
-   text stays and reads via its text-shadow. The class is toggled by the
-   scene's trace step (traceDwellIdx >= 0) and removed when the trace
-   ends; the 0.4 s fade keeps it from popping at dwell boundaries. */
+   text stays and reads via its text-shadow. Round 41 (brief 2): the
+   class is now WHOLE-TRACE, not dwell-only (see scene.js) — a travel
+   frame is indistinguishable from a dwell frame, so the veil stays off
+   for the whole trace instead of pulsing on/off every stage. The class
+   is added at trace start, re-asserted every step, and removed when
+   the trace ends; the 0.4 s fade keeps it from popping at boundaries. */
 body.trace-dwell #captions::after { opacity:0; }
 .cap { position:absolute; left:50%; bottom:16vh; transform:translateX(-50%); width:min(92vw,720px); text-align:center; opacity:0; transition:opacity .35s ease; text-shadow:0 2px 18px rgba(0,0,0,.85); padding:20px 28px; z-index:1; }
 .cap.on { opacity:1; }
@@ -76,8 +79,14 @@ body.tracing .cap { transition:opacity 0s, background-color .4s ease, border-col
    caption band (CAP_RECT). The vertical padding (34px) is what makes
    the one-line box cover the band exactly: box height 58.3 (one line
    at 54px) + 68 = 126.3px = 0.126H at 998-1000px, so the box spans y
-   0.714-0.840. Two-line captions are taller and cover more. The card
-   is dwell-only: chapter views keep the veil (which already gives
+   0.714-0.840. Two-line captions are taller and cover more.
+   Round 41 (brief 2): the card is now WHOLE-TRACE, not dwell-only —
+   a travel frame is indistinguishable from a dwell frame (the
+   pill/button/caption already switched at the travel start and the
+   camera is already on the dwell close-up), so a card-less travel
+   reads as a MISSING card (evaluation #40 caught stages 3 and 5
+   exactly there). The class is added at trace start and stays on for
+   the whole trace; chapter views keep the veil (which already gives
    them clean dark space), and the card never touches a dwell subject
    — it only darkens the caption's own rect. */
 /* Round 35 (brief 4): soften the card's rectangle edges — evaluation

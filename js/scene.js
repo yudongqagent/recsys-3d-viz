@@ -4241,6 +4241,13 @@ export function createStoryScene(container, callbacks = {}) {
     // first step runs on the next rAF, up to ~1 s later at the cloud
     // browser's frame rate, and until then the indicators were stale.
     applyTraceStage(0, 0);
+    // Round 41 (brief 2): the caption card + veil-off are whole-trace
+    // now (see the step() toggle below) — set the class here,
+    // synchronously, so the FIRST frame already has the card. The
+    // first step runs up to ~1 s later at the cloud browser's frame
+    // rate, and without this the first frame's caption would sit
+    // card-less over the machine.
+    document.body.classList.add("trace-dwell");
     const t0 = performance.now();
     // Round 21 (brief 1): the trace is anchored to the WALL CLOCK
     // (Date.now()), not to performance.now() alone. Probe21a proved
@@ -4372,9 +4379,26 @@ export function createStoryScene(container, callbacks = {}) {
           // low in the frame — and returns during travels. The caption
           // text stays and reads via its text-shadow. The CSS fades
           // the veil over 0.4 s so it does not pop at dwell boundaries.
-          // The toggle runs every step (set, not only on change) so a
-          // dwell that starts between steps is still caught.
-          document.body.classList.toggle("trace-dwell", traceDwellIdx >= 0);
+          // Round 41 (brief 2): the class is now WHOLE-TRACE, not
+          // dwell-only. The card (round 34) was dwell-only, but a
+          // travel frame is indistinguishable from a dwell frame: the
+          // pill/button/caption already switched at the travel start
+          // (destination semantics) and the camera is already on the
+          // dwell close-up (round 23) — so a frame captured in the 1 s
+          // travel shows the caption card-less over bright machine
+          // with the veil fading back in, and reads as a MISSING card.
+          // Probe41a proves it at 60 fps: the class is OFF for the
+          // first ~1 s of EVERY stage (~29% of stage time) and ON for
+          // the dwell — evaluation #40 caught stages 3 and 5 exactly
+          // there (their dwell frames had cards in #35-#39; the #40
+          // frames were travel frames). The card now covers the whole
+          // stage and the veil stays off for the whole trace (it no
+          // longer pulses on/off every 3.5 s); the class is still set
+          // every step (not only on change) so it cannot be lost
+          // mid-trace, and it is removed when the trace ends (below).
+          // traceDwellIdx is still computed above — it drives the
+          // dwell-camera snap, not the class anymore.
+          document.body.classList.add("trace-dwell");
           // Round 23: the round-18 travel-start snap to the wide follow
           // is RETIRED — applyTraceStage now snaps to the destination
           // dwell camera at the same moment (the stage change fires at
@@ -4830,7 +4854,35 @@ export function createStoryScene(container, callbacks = {}) {
       focusMode = key;
       for (const m of moduleList) m.openTarget = m.key === key ? 1 : 0;
       const fc = focusCam(key);
-      flyTo(fc.pos, fc.tgt, 1.0);
+      // Round 41 (brief 1): SNAP to the focusCam — no flight. The
+      // settled Dive camera is provably exactly the focusCam
+      // (probe41b: deviation 0.000000 over a 30 s watch at 1 fps /
+      // skew 3, and unchanged by scrolling during the Dive, by
+      // reopening, or by opening from a different chapter), yet
+      // evaluation #40 read the Dive as orbiting through 5 different
+      // viewpoints over 3 minutes. The only window in which the
+      // camera can be off the focusCam is the ~1 s entry flight
+      // (flyTo, 1.0 perf-s = ~0.33 real-s at skew 3, up to 1.0 s at
+      // skew 1): a frame caught in it — e.g. a screenshot issued
+      // right after the Dive click, or a reopen from a different
+      // chapter — shows a genuinely different viewpoint (probe41b(e):
+      // +0.1 s into a reopen the camera is at (0.56, 8.80, 19.02),
+      // high and far — the Overview camera — vs the settled
+      // (4.40, 4.00, 5.50)). Snapping makes the Dive take effect on
+      // its FIRST frame, as the trace already does for dwell cameras
+      // (round 23/29); the module still opens progressively (openK /
+      // diveK animate over 0.8 s), so the Dive keeps its opening
+      // motion. If evaluation #41 still reports drift after the snap,
+      // the camera cannot be the cause (it is the focusCam from frame
+      // one) and the reading is the moving scene under it — discs at
+      // 0.9 u/s, the tilting beam, the rotating carousel — which round
+      // 31 already proved reads as camera motion. flyTo is left
+      // defined but no longer called (the animate() tween path stays
+      // inert with flyTween null).
+      camPos.set(fc.pos[0], fc.pos[1], fc.pos[2]);
+      camTgt.set(fc.tgt[0], fc.tgt[1], fc.tgt[2]);
+      camera.position.copy(camPos);
+      camera.lookAt(camTgt);
       // Round 28 (brief 2): put the top pair in view at Dive open.
       if (key === "ranking") ensureTopPairVisible();
     },
