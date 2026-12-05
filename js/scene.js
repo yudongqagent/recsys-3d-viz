@@ -1197,8 +1197,28 @@ export function createStoryScene(container, callbacks = {}) {
       // itself — the opaque card paints over any tab behind it — so
       // the clip's band only needs the chapter/Dive box.
       const rankingDive = modules.ranking && modules.ranking.openK > 0.5;
-      const captionClip = ((tracing && traceDwellIdx >= 0) || rankingDive) && tabRect &&
-        tabRect[0] < 0.6875 && tabRect[1] > 0.3125 && tabRect[2] < 0.840 && tabRect[3] > 0.68;
+      // Round 37 (brief 1): the clip band follows the caption. In a
+      // Dive the caption is LEFT (body.dive .cap: left 2%, opaque card)
+      // so the slow lane's striped end stays visible — the clip band is
+      // the left strip (x 0.02-0.395, y 0.655-0.840; the card's 34px
+      // padding makes the two-line Dive box reach y 0.655). In a trace
+      // dwell the caption stays CENTRED, so the band stays the centred
+      // rect (x 0.3125-0.6875, y 0.68-0.840). focusMode is set for ANY
+      // Dive (not just Ranking), so the left band applies to all six
+      // Dives — and it applies from the Dive's first frame (focusMode
+      // is set in diveInto, while rankingDive waits for openK > 0.5),
+      // matching the caption, which also moves on diveInto. Tabs in
+      // the centre strip are no longer behind a card in a Dive, so
+      // they stay visible — the slow bars' own tabs included, which is
+      // part of the striped-end read. The trace-dwell band takes
+      // precedence if both were ever set (they are mutually exclusive
+      // in app.js, but the scene does not rely on that).
+      const inTraceDwell = tracing && traceDwellIdx >= 0;
+      const inDive = !!focusMode && !inTraceDwell;
+      const clipX0 = inDive ? 0.02 : 0.3125, clipX1 = inDive ? 0.395 : 0.6875;
+      const clipY0 = inDive ? 0.655 : 0.68;
+      const captionClip = (inTraceDwell || inDive) && tabRect &&
+        tabRect[0] < clipX1 && tabRect[1] > clipX0 && tabRect[2] < 0.840 && tabRect[3] > clipY0;
       // Round 24 (brief 6b): belt tabs between the carousel and the
       // crate (x 8.5-10.3) hide at the Re-ranking chapter (cf >= 4.5)
       // — evaluation #24 caught a 0.955 tab on a blue disc at the
@@ -4856,6 +4876,52 @@ export function createStoryScene(container, callbacks = {}) {
           }
         });
         return out;
+      },
+      // Round 37: top-edge cutters — the sibling of edgePeekers for the
+      // TOP edge. Reports every visible mesh whose projected bounding
+      // box straddles the viewport's top edge (sy0 < 0.02 < sy1), i.e.
+      // a structure that is CUT by the top edge: part of it is on
+      // screen, part above it. (edgePeekers only checks the left/right
+      // edges; the round-32 top-edge ray sweep could not name
+      // TorusGeometry, and a sweep at one screen row misses structures
+      // whose cut point falls between sweep samples.) Fully-above
+      // meshes (sy1 <= 0) are invisible, not cut, and are not listed.
+      topEdgeCutters: () => {
+        scene.updateMatrixWorld(true);
+        const out = [];
+        const bb = new THREE.Box3();
+        const v = new THREE.Vector3();
+        const corners = [];
+        scene.traverse((o) => {
+          if (!o.isMesh || !o.geometry) return;
+          let vis = o.visible, p = o.parent;
+          while (vis && p) { vis = p.visible; p = p.parent; }
+          if (!vis) return;
+          // Round 37: skip fully-transparent materials — the three
+          // recommendation cards sit at (2.2/6.2/10.2, 2.6, 2.4) with
+          // opacity 0 outside the Recommendations chapter (cardK), so
+          // they are invisible in the Ranking Dive even though their
+          // (large, rotated) bboxes straddle the top edge. Same class
+          // as the round-30 raycast opacity weighting: a transparent
+          // mesh is not a visible cutter.
+          const mat = o.material;
+          if (mat && mat.transparent && (mat.opacity ?? 1) < 0.03) return;
+          bb.setFromObject(o);
+          corners.length = 0;
+          for (const cx of [bb.min.x, bb.max.x]) for (const cy of [bb.min.y, bb.max.y]) for (const cz of [bb.min.z, bb.max.z]) {
+            v.set(cx, cy, cz).project(camera);
+            if (v.z > 1) continue;
+            corners.push({ x: (v.x + 1) / 2, y: (1 - v.y) / 2 });
+          }
+          if (!corners.length) return;
+          const sx0 = Math.min(...corners.map((c) => c.x)), sx1 = Math.max(...corners.map((c) => c.x));
+          const sy0 = Math.min(...corners.map((c) => c.y)), sy1 = Math.max(...corners.map((c) => c.y));
+          if (sy0 < 0.02 && sy1 > 0.02) {
+            const wp = new THREE.Vector3(); o.getWorldPosition(wp);
+            out.push({ name: o.name || "", geo: o.geometry.type, color: o.material?.color?.getHex(), stageKey: o.userData.stageKey || null, sx0: +sx0.toFixed(3), sx1: +sx1.toFixed(3), sy0: +sy0.toFixed(3), sy1: +sy1.toFixed(3), world: wp.toArray().map((n) => +n.toFixed(2)) });
+          }
+        });
+        return out.sort((a, b) => a.sx0 - b.sx0);
       },
       boxAt: (x, y, z) => {
         scene.updateMatrixWorld(true);

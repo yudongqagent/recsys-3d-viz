@@ -21,6 +21,42 @@ html, body { margin:0; padding:0; background:var(--bg); color:var(--text); font:
 body.trace-dwell #captions::after { opacity:0; }
 .cap { position:absolute; left:50%; bottom:16vh; transform:translateX(-50%); width:min(92vw,720px); text-align:center; opacity:0; transition:opacity .35s ease; text-shadow:0 2px 18px rgba(0,0,0,.85); padding:20px 28px; z-index:1; }
 .cap.on { opacity:1; }
+/* Round 37 (brief 1): the SLOW LANE'S STRIPED END in the Ranking Dive.
+   The slow bars project to sy 0.804, inside the centred caption box
+   (y 0.683-0.840) and deep in the veil (~0.83 opaque there) — the
+   caption text + veil wash them out, so the viewer cannot count the
+   three bars that are there in the chapter view (evaluation #37's
+   single biggest remaining clarity flaw). The camera lever is
+   exhausted (probe37b: 1/168 cameras pass the standing Dive bars at
+   FOV 48; probe37c: 0 bar-passing cameras with slowBarSy <= 0.64 at
+   FOV 35/40/48/55/60) and the bars cannot move (probe37a: raising
+   them +1.0 floats them above the deck and occludes them in the
+   chapter view; moving them along the lane changes nothing, sy 0.804
+   for every x 4.0-5.6). So the fix is DOM, not camera or geometry:
+   in a Dive the veil goes OFF (it is a DOM overlay — no material
+   brightness can beat it) and the caption moves LEFT (left 2%, its
+   own opaque card, text left-aligned) so the card does not cover the
+   bars' row (sx 0.547-0.629, sy 0.804). probe37e compared the three
+   placements across all six Dives (medium grid, bright = lum*opacity
+   > 0.35): moving UP (y 0.52-0.68) puts the card over the modules'
+   central mechanisms in every Dive (27-44 bright cells) — out; the
+   left strip is 0 bright in 4/6 Dives (Ingestion, Feature Store,
+   Candidates, Serving) and in the Ranking Dive it covers only the
+   teal slow deck's left portion (background, 50 cells) plus a few
+   steel/blue bits — never the bars, the mid bars, or the top tabs
+   (probe37h); in the Re-ranking Dive it covers the same teal deck
+   (20 cells) and one bar cell at its right edge (sx 0.38), not the
+   carousel/chute/disc subject (probe37h2). The card's 34px padding
+   (same as the dwell card) makes the two-line Dive box reach y 0.655,
+   so the captionClip band in scene.js is x 0.02-0.395, y 0.655-0.840.
+   The caption snaps left instantly (left/transform are not
+   transitioned — the snap lands with the Dive's camera flight) while
+   the card fades in over 0.4 s like the dwell card. body.dive and
+   body.trace-dwell are mutually exclusive (app.js: the trace calls
+   closeDetail() first, and the Dive button is ignored mid-trace), so
+   the two caption placements never conflict. */
+body.dive #captions::after { opacity:0; }
+body.dive .cap { left:2%; transform:none; text-align:left; background-color:#080c1a; border:1px solid rgba(148,163,184,.28); border-radius:20px; box-shadow:0 0 0 1px rgba(8,12,26,.4), 0 24px 70px rgba(0,0,0,.6); padding:34px 28px; transition:opacity .35s ease, background-color .4s ease, border-color .4s ease, padding .4s ease, box-shadow .4s ease; }
 /* During a trace the caption must switch the instant the stage does —
    the 0.35 s crossfade left the old caption readable through the first
    third of every 1 s travel (round 11). The class is added/removed by

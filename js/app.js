@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=49";
-import { traceUser } from "./recsys.js?v=49";
-import { createStoryScene, STAGES } from "./scene.js?v=49";
+import { USERS } from "./data.js?v=50";
+import { traceUser } from "./recsys.js?v=50";
+import { createStoryScene, STAGES } from "./scene.js?v=50";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -315,6 +315,15 @@ function diveInto(key) {
   const t = state.trace; if (!t || !scene) return;
   state.focused = key;
   scene.focusStage(key);
+  // Round 37 (brief 1): the Dive caption moves LEFT and the veil goes
+  // off (see style.css body.dive) so the slow lane's striped end is
+  // countable in the Ranking Dive. The class is added here (the single
+  // Dive entry) and removed in closeDetail (the single Dive exit, also
+  // called before a trace and on user switch) — so it is never set
+  // while tracing (the trace calls closeDetail first, and the Dive
+  // button is ignored mid-trace), and it never conflicts with
+  // body.trace-dwell.
+  document.body.classList.add("dive");
   const st = t.stages.find((s) => s.key === key);
   const info = STAGE_INFO[key];
   const rows = (st.sample || []).slice(0, 3).map((r) => {
@@ -348,6 +357,7 @@ function diveInto(key) {
 }
 function closeDetail() {
   $("#detail").hidden = true;
+  document.body.classList.remove("dive");
   if (state.focused) { state.focused = null; scene?.exitFocus(); }
 }
 $("#detail-close").onclick = closeDetail;
