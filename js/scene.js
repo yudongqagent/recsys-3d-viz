@@ -3972,7 +3972,29 @@ export function createStoryScene(container, callbacks = {}) {
       // 23 snap) masks the pop; the hide lifts the moment stage 4 ends
       // (traceStage !== 3). traceStage is set at the stage change, so
       // the whole stage 4 — travel-in + dwell — is isolated.
-      if (tracing && traceStage === 3 && s.key !== "ranking") {
+      // Round 45 (brief 1): the SAME isolation for the Re-ranking
+      // dwell (stage 5). Probe45b proves the Candidates merge basin
+      // (light-green glass 0x86efac + bright-green liquid 0x4ade80,
+      // green rim/pipe 0x34d399) occupies sx -0.022..0.146, sy
+      // 0.402..0.55 in the stage-5 dwell frame — a green round
+      // platform-like cylinder at the left edge, mid-height, which
+      // evaluation #44 read as a "green carousel platform" (the
+      // Re-ranking platform itself is dark navy 0x2e3a6b and its parts
+      // never reach the frame edges in stage 5; the loop tube crosses
+      // only the top-left corner at sy 0.02..0.11, a thin line, not the
+      // mid-height sliver). The stage-5 camera [9.2,5.5,10]->[7.2,1.5,0]
+      // has the same problem probe29b proved for stage 4: the basin is
+      // 9.6 world units left of the target but inside the ~81-degree
+      // horizontal FOV, and closing in magnifies about the centre, so
+      // no camera pushes it out while keeping the staged disc, the
+      // chute and the pill in frame. The hide lifts the moment stage 5
+      // ends (traceStage !== 4); the camera cut at the stage change
+      // masks the pop, exactly as in stage 4. The belt, belt discs and
+      // batch are scene-root, so they keep moving through the dwell;
+      // the Re-ranking mechanism itself (carousel, exchange pair,
+      // chute, bin) stays visible as the focused module.
+      const dwellFocus = tracing && traceStage === 3 ? "ranking" : tracing && traceStage === 4 ? "rerank" : null;
+      if (dwellFocus && s.key !== dwellFocus) {
         grp.visible = false;
         m.ring.visible = false;
       } else {
@@ -4369,8 +4391,18 @@ export function createStoryScene(container, callbacks = {}) {
       // this is idempotent. When the stage moves on from Ranking the
       // neighbours are restored here too (rings to the chapter rule,
       // groups always visible outside stage 4).
+      // Round 45 (brief 1): the isolation extends to stage 5
+      // (Re-ranking) — the same dwellFocus mapping as animate()'s
+      // per-frame rule, applied synchronously here so the stage-change
+      // frame is already isolated. Without it the sync code above
+      // restores ALL groups at the stage-5 change (hide is false for
+      // idx !== 3) and the neighbours show for one frame until
+      // animate() re-applies the stage-5 hide — the 1-frame lag the
+      // round-29 snap was built to prevent, caught by smoke45's 1fps
+      // run (1 of 3 stage-5 samples with a neighbour visible).
+      const dwellFocus = idx === 3 ? "ranking" : idx === 4 ? "rerank" : null;
       for (const m of moduleList) {
-        const hide = idx === 3 && m.key !== "ranking";
+        const hide = dwellFocus !== null && m.key !== dwellFocus;
         m.group.visible = !hide;
         m.ring.visible = hide ? false : chapterFloat() < 6.5;
       }
@@ -4465,9 +4497,31 @@ export function createStoryScene(container, callbacks = {}) {
     // fractional correction in step() measures from here, so the
     // anchor's sub-second phase cancels.
     const anchorSample = clockCal.latest();
-    const useServerAnchor = anchorSample !== null && clockCal.calibrated() && clockCal.rate() >= 1.5;
-    const startServerSec = anchorSample ? anchorSample.serverSec : 0;
     const anchorMinAt = anchorSample ? Math.min((anchorSample.perfMs - t0) / 1000, (anchorSample.dateMs - t0Date) / 1000) : 0;
+    // Round 45 (brief 2): a STALE anchor freezes the trace. The anchor
+    // formula is exact for a fresh anchor (anchorMinAt ≈ −2, one
+    // sampler interval — probe45i), because the integer part
+    // (latest.serverSec − startServerSec) grows 1:1 and the
+    // anchorMinAt term cancels its staleness. But if the sampler has
+    // not pushed for a long time the anchor is stale (smoke45's 60fps
+    // watch: anchorMinAt −181.25, ~124 server-seconds stale after the
+    // long synchronous pumps of Phases 43–44) and serverElapsed =
+    // integer + (fraction + anchorMinAt)/rate stays far below
+    // prevServerElapsed, so max() freezes elapsed at ~6 s until the
+    // integer part climbs past |anchorMinAt| (~187 s pumped — the
+    // trace sat at stage 1 for 55 s, rate 1.0, samples arriving 1:1).
+    // A fresh anchor is always ≥ −2 min-clock seconds (the tick is
+    // 2 s of the perf clock, and min ≤ perf), so an anchor older
+    // than −10 s is stale for any legitimate fetch latency or skew,
+    // and the trace falls back to the integral (exact at rate ~1,
+    // the old behaviour) instead of freezing. Live this is the
+    // backgrounded-tab case (setTimeout throttles to 1/min, so the
+    // sampler can go minutes stale); in the foreground the sampler
+    // ticks every 2 s and the anchor is fresh, so the fallback never
+    // fires there.
+    const anchorStale = anchorMinAt < -10;
+    const useServerAnchor = anchorSample !== null && clockCal.calibrated() && clockCal.rate() >= 1.5 && !anchorStale;
+    const startServerSec = anchorSample ? anchorSample.serverSec : 0;
     let prevServerElapsed = 0;
     const completed = await new Promise((resolve) => {
       let k = -1, idx = -1, prevK = -1, prevElapsed = 0, prevDwellIdx = -1;
