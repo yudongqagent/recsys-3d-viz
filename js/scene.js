@@ -3637,7 +3637,7 @@ export function createStoryScene(container, callbacks = {}) {
       sample();
       timer = setTimeout(tick, 2000);
     }
-    return { rate, rateStable, start, samples: () => samples.map((s) => ({ ...s })) };
+    return { rate, rateStable, start, samples: () => samples.map((s) => ({ ...s })), latest: () => (samples.length ? samples[samples.length - 1] : null), calibrated: () => samples.length >= 2 && (samples[samples.length - 1].serverSec - samples[0].serverSec) >= 2 };
   })();
   // Start the background calibration at scene creation (page load), so
   // a rate span exists by the time Trace is clicked.
@@ -4262,6 +4262,35 @@ export function createStoryScene(container, callbacks = {}) {
     // divided by the calibrated rate, so the trace runs ~21 s of
     // REAL wall time even when both local clocks run fast.
     const t0Date = Date.now();
+    // Round 39 (brief 1): SERVER ANCHOR for the elapsed (see step()).
+    // The anchor is the latest calibration sample at trace start. The
+    // anchored elapsed is used only if the calibration is already
+    // meaningful (span >= 2 s) AND the clocks are actually fast
+    // (rate >= 1.5) — otherwise the integral below (the old behaviour)
+    // runs for the whole trace, so there is no mid-trace switch (which
+    // would jump the batch). The rate gate matters: the anchored
+    // elapsed's 1 s Date-header floor is pure noise when the clocks
+    // are ~real-time — the max() guard turns each sample's
+    // quantization dip into a freeze, and the freezes extend the
+    // trace (23.2 s at skew 1, 10 fps) and wobble the stage
+    // boundaries by ~1 s (Phase 5 veil + Phase 18(a) dwell samples
+    // land in travels) — while the integral is EXACT at rate ~1
+    // (there is no skew to correct). At rate >= 1.5 the clocks are
+    // fast and the integral's chord lag biases a rising skew, so the
+    // anchor is needed. The 1.5 threshold sits midway between
+    // real-time (1.0) and the live fast clocks (>= 3); rate() is
+    // accurate to ~+-12% once the span is >= 8 s, so a true skew-1
+    // rate reads 0.88-1.12 and a true skew-3 rate reads 2.6-3.4 —
+    // no misclassification at settled calibration. anchorMinAt is
+    // the min-clock elapsed at the anchor sample, relative to the
+    // trace start (<= 0 — the sample predates the trace); the
+    // fractional correction in step() measures from here, so the
+    // anchor's sub-second phase cancels.
+    const anchorSample = clockCal.latest();
+    const useServerAnchor = anchorSample !== null && clockCal.calibrated() && clockCal.rate() >= 1.5;
+    const startServerSec = anchorSample ? anchorSample.serverSec : 0;
+    const anchorMinAt = anchorSample ? Math.min((anchorSample.perfMs - t0) / 1000, (anchorSample.dateMs - t0Date) / 1000) : 0;
+    let prevServerElapsed = 0;
     const completed = await new Promise((resolve) => {
       let k = -1, idx = -1, prevK = -1, prevElapsed = 0, prevDwellIdx = -1;
       // Calibrated elapsed: the integral of min-clock elapsed / rate.
@@ -4278,7 +4307,45 @@ export function createStoryScene(container, callbacks = {}) {
           // noisy rate only affects the early seconds — the total
           // converges to 21 s as the rate converges.
           const minElapsed = Math.min((performance.now() - t0) / 1000, (Date.now() - t0Date) / 1000);
-          elapsed += Math.max(0, minElapsed - prevMinElapsed) / clockCal.rate();
+          if (useServerAnchor) {
+            // Round 39 (brief 1): SERVER-ANCHORED elapsed. Probe39a
+            // proved the integral above is biased by a RISING clock
+            // skew: the chord rate is the skew at the 8 s window's
+            // MIDPOINT, so it lags a rising skew by ~half the window —
+            // a step 3->6 at trace start gives 17.3 s, a ramp 3->12
+            // over 20 s gives 17.5 s with uniform ~2.5-2.8 s stages,
+            // exactly evaluation #39's 15-17 s (and a least-squares
+            // slope does NOT fix it — for a linearly rising skew the
+            // slope also equals the derivative at the window's
+            // midpoint). The server clock is REAL (GitHub Pages /
+            // Fastly Date header), so the elapsed is anchored to it:
+            // the integer part is (latest serverSec - start
+            // serverSec) — exact, no rate involved — and only the
+            // sub-second fraction since the latest sample comes from
+            // the local clock / rate (a <~1.5 s term, so a wrong rate
+            // costs <~0.5 s, not the whole trace). The 1 s Date-header
+            // floor bounds the total error to ~+-1 s (duration 20-22 s)
+            // REGARDLESS of the skew's trajectory; the chord rate's lag
+            // cannot bias it. The value is continuous across sample
+            // arrivals (serverSec +1 and the fraction -1 cancel) and
+            // smooth between them (the fraction advances on the min
+            // clock); the max() below only guards a <~0.2 s
+            // quantization dip, never letting elapsed go backward. If
+            // samples stop arriving the fraction keeps growing on the
+            // min clock / rate — the integral's behaviour — so it
+            // degrades gracefully instead of freezing.
+            const latest = clockCal.latest();
+            if (latest) {
+              const minAtSample = Math.min((latest.perfMs - t0) / 1000, (latest.dateMs - t0Date) / 1000);
+              const serverElapsed = (latest.serverSec - startServerSec) + (minElapsed - minAtSample + anchorMinAt) / clockCal.rate();
+              elapsed = Math.max(prevServerElapsed, serverElapsed);
+              prevServerElapsed = elapsed;
+            } else {
+              elapsed += Math.max(0, minElapsed - prevMinElapsed) / clockCal.rate();
+            }
+          } else {
+            elapsed += Math.max(0, minElapsed - prevMinElapsed) / clockCal.rate();
+          }
           prevMinElapsed = minElapsed;
           k = traceKAtTime(elapsed);
           // Round 18: the DWELL CAMERA. The step sets traceDwellIdx from
