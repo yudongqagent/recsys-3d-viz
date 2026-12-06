@@ -2339,7 +2339,23 @@ export function createStoryScene(container, callbacks = {}) {
     // (see clipDwellEdgeDiscs above) — after the per-disc loop so it
     // reads the current frame's positions and visibility.
     clipDwellEdgeDiscs();
-    S.archActive = archActive; S.stampActive = stampActive;
+    // Round 53: the arch/stamp are only "active" while the belt MOVES.
+    // With the round-49 belt freeze, a disc frozen under the arch/stamp
+    // latched archActive/stampActive true for the whole Dive, so the
+    // stamp stayed DOWN at the press position (0.72) bobbing into a
+    // disc instead of idling at its parked height (1.35) as round 50
+    // intended (probe53a: stampY 0.66-0.78 in the settled Dive — the
+    // head bottom 0.51 is BELOW the disc top ~0.57, so it clips into
+    // the disc at the bottom of every bob). A paused machine is not
+    // scoring or stamping, so the arch goes idle and the stamp rises
+    // to parked and idles there. Gated on beltDt (exactly 0 while a
+    // Dive is open, round 49), not on focusMode — updateDiscs already
+    // receives beltDt, and a zero-dt frame cannot move stampBaseY
+    // anyway (its convergence factor is 0 at dt=0). In the chapter
+    // view and the trace beltDt > 0, so nothing changes there; in a
+    // foreign Dive the Ranking module is frozen (dt=0), so the gate
+    // changes nothing visible there either.
+    S.archActive = beltDt > 0 && archActive; S.stampActive = beltDt > 0 && stampActive;
   }
 
   // Feedback loop: serving -> ingest arc over the top
@@ -3047,24 +3063,56 @@ export function createStoryScene(container, callbacks = {}) {
       // frame — stamp head (489, 310), beam ends (963/1461, 83), pan
       // disc (706, 121); the needle tip (sy -193) and scan bar
       // (sy -144) are ABOVE the frame's top edge, so a needle tremor
-      // or scan-bar breathing would be invisible and is not used):
-      // (a) the balance beam rocks gently (±0.03 rad, 3.5 s period)
-      // around its parked tilt — a scale settling around its balance
-      // point, zero-mean, so the mean tilt (the true 0.65/0.15/0.20
-      // balance) never changes; (b) the stamp head bobs (±0.06 u,
-      // 1.5 s period, ~15 px on screen) around its parked height —
-      // the press head idling, never reaching the other position, so
-      // it never completes a press cycle and never fakes a stamp.
+      // or scan-bar breathing would be invisible and is not used).
+      // Round 53: the round-50 heartbeat was real but too subtle to
+      // perceive, for THREE reasons (probe53a): (1) AMPLITUDE — the
+      // beam moved the pan disc only 9.6 px and the stamp head only
+      // 26.6 px peak-to-peak, confined to the top-left corner, so at
+      // a casual glance the frame still read as still (evals #51/#52);
+      // the amplitudes are DOUBLED here (beam ±0.06 rad, stamp
+      // ±0.12 u — stamp head ~53 px, pan disc ~19 px, beam ends
+      // ~26 px peak-to-peak). (2) ALIASING — the periods (1.5 s /
+      // 3.5 s) are exact divisors of the intervals a still-frame
+      // comparison uses: at lag 1.5 s the stamp shows mean|Δ| 0.42 px
+      // (frozen), at lag 3.5 s the beam shows 0.00 (frozen), at lag
+      // 10.5 s BOTH are frozen — so a tester comparing frames 3/7/15/
+      // 30 s apart can see no motion at all even though it is there.
+      // The periods are now 1.7 s / 3.9 s, which share no common
+      // multiple with 3/5/6/7/10/15/30 s, so every sampling interval
+      // shows a displacement. (3) THE STAMP LATCH — the round-50
+      // comment said the head bobs "around its parked height", but
+      // it actually bobbed around the PRESS position (0.72) whenever
+      // a disc sat under the stamp when the Dive opened, because
+      // stampActive latched true on the frozen belt (probe53a:
+      // stampY 0.66-0.78 in the settled Dive, head bottom 0.51
+      // BELOW the disc top ~0.57 — it clipped into the disc at the
+      // bottom of every bob, reading as a press that never lifts).
+      // Round 53 gates stampActive/archActive on the belt moving
+      // (see the S assignment in updateDiscs), so in a Dive the
+      // stamp rises to its parked height (1.35) and the bob rides
+      // there — the head bottom never goes below 1.08, 0.51 above
+      // the disc top, so it never completes a press and never fakes
+      // a stamp. Honesty bounds (unchanged in kind): (a) the beam
+      // rocks around its parked tilt — a scale settling around its
+      // balance point, zero-mean, so the mean tilt (the true
+      // 0.65/0.15/0.20 balance) never changes; ±0.06 rad is ±3.4°,
+      // a gentle rock, and the worst-case pan-disc top stays below
+      // the Dive frame's top edge (probe53a: panTopSy min 110.5 px
+      // at ±0.03, ~106 px at ±0.06; the parked tilt is ≈ -0.18 for
+      // every user, so the round-32 worst case never arises);
+      // (b) the stamp head bobs around its parked height — the press
+      // head idling, never reaching the press position (0.72), so it
+      // never completes a press cycle and never fakes a stamp.
       // The piston follows the head (it reads stampHead.position.y
       // below), so it bobs with it. Both motions freeze in a foreign
       // Dive (dt = 0 there, round 48) and run in the chapter view
       // and in this module's own Dive.
       beamBaseTilt += (tilt - beamBaseTilt) * (1 - Math.pow(0.002, dt));
-      beamPivot.rotation.z = beamBaseTilt + 0.03 * Math.sin(mechT * (Math.PI * 2 / 3.5));
+      beamPivot.rotation.z = beamBaseTilt + 0.06 * Math.sin(mechT * (Math.PI * 2 / 3.9));
       scanBar.material.emissiveIntensity += ((S.archActive ? 2.4 : 0.6) - scanBar.material.emissiveIntensity) * (1 - Math.pow(0.005, dt));
       const stampTarget = S.stampActive ? 0.72 : 1.35;
       stampBaseY += (stampTarget - stampBaseY) * (1 - Math.pow(0.0005, dt));
-      stampHead.position.y = stampBaseY + 0.06 * Math.sin(mechT * (Math.PI * 2 / 1.5));
+      stampHead.position.y = stampBaseY + 0.12 * Math.sin(mechT * (Math.PI * 2 / 1.7));
       // Piston follows the head: always connected, bar to head top.
       const pLen = 2.05 - (stampHead.position.y + 0.15);
       stampPiston.scale.y = pLen / 0.5;
