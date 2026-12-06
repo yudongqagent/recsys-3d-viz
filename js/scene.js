@@ -1087,7 +1087,16 @@ export function createStoryScene(container, callbacks = {}) {
   function tabRectOverFinishBar(r) {
     return !!r && lastFinishBarRects.some((b) => r[0] < b[1] && r[1] > b[0] && r[2] < b[3] && r[3] > b[2]);
   }
-  function updateDiscs(dt) {
+  // Round 49: the belt advance runs on beltDt, NOT dt — beltDt is 0
+  // while a Dive is open (see animate()), so the discs freeze in
+  // place while the lane glide (lk), the tab-visibility rules and
+  // the swap timer all keep running on the real dt. The lerp, the
+  // timers and the re-pin must NOT freeze: round 31 proved zeroing
+  // the whole dt empties the fast lane (lk = 0, no glide) and kills
+  // the swap's re-pin. Only the belt's own clocks freeze — the
+  // advance (d.x), the hidden-timer (hiddenT/offT) and the loading
+  // lift (loadT/offT) — so the belt resumes exactly where it stopped.
+  function updateDiscs(dt, beltDt) {
     // Round 17: refresh the world matrices BEFORE the occlusion
     // raycasts below. The renderer's render() (which recomputes them)
     // runs AFTER updateDiscs in animate(), so without this the live
@@ -1140,8 +1149,11 @@ export function createStoryScene(container, callbacks = {}) {
     let archActive = false, stampActive = false;
     for (const d of discs) {
       if (d.hiddenT > 0) {
-        d.hiddenT -= dt;
-        d.offT += dt;
+        // Round 49: the hidden timer runs on beltDt — a hidden disc's
+        // re-entry must not advance while the belt is frozen, or it
+        // would reappear at a phase the belt never reached.
+        d.hiddenT -= beltDt;
+        d.offT += beltDt;
         if (d.hiddenT <= 0) {
           // Round 31 (brief 1): PHASE-CORRECT re-entry. d.x is frozen
           // while the disc is off the belt, but the belt keeps moving —
@@ -1162,8 +1174,10 @@ export function createStoryScene(container, callbacks = {}) {
         continue;
       }
       if (d.loading) {
-        d.loadT += dt / 0.5;
-        d.offT += dt;
+        // Round 49: the loading lift runs on beltDt — a disc mid-lift
+        // freezes with the belt, and resumes the lift on Dive exit.
+        d.loadT += beltDt / 0.5;
+        d.offT += beltDt;
         const k = Math.min(1, d.loadT);
         d.g.position.set(11.8 + k * 0.2, 0.55 + Math.sin(k * Math.PI) * 0.85 + k * 0.4, 0);
         // The score tab goes away as the disc is packed: while it lifts,
@@ -1204,8 +1218,12 @@ export function createStoryScene(container, callbacks = {}) {
       // Round 14: the lane stretch runs to the terminus (x1) and the
       // return ramp past it (x1 + LANE_RETURN) — the disc stays on its
       // track while it glides back to the belt, it does not snap.
+      // Round 49: the belt advance runs on beltDt — 0 while a Dive
+      // is open, so the disc freezes at its x and the focal pair
+      // stops trading. laneK / laneOffset are pure functions of x,
+      // so they freeze with it (no per-frame recompute drift).
       const inLanes = d.scored && d.x > LANES.x0 && d.x < LANES.x1[tier] + LANE_RETURN;
-      d.x += BELT.speed * dt;
+      d.x += BELT.speed * beltDt;
       const laneK = Math.max(0, Math.min(1, (d.x - LANES.x0) / (LANES.x1[tier] - LANES.x0)));
       const laneOffset = LANES.amp[tier] * Math.sin(Math.PI * laneK);
       // Score + stamp at x 2.0, in one moment: the disc gets the next real
@@ -4056,6 +4074,29 @@ export function createStoryScene(container, callbacks = {}) {
     // focusCam every frame; the discs moving is the machine being
     // alive, not the camera drifting.
     const mechDt = dt;
+    // Round 49 (brief 1): the belt PAUSES while a Dive is open
+    // (focusMode !== null) — the discs, slats and rollers freeze, so
+    // the Dive's focal pair sits still enough to inspect. This is
+    // NOT the round-31 full freeze (mechDt = 0), which was tried and
+    // REJECTED: zeroing mechDt also killed the lane-glide lerp
+    // (lk = 1 - 1e-9^dt = 0, so discs could not glide onto their
+    // lanes and the fast lane emptied out), the swap timer (so it
+    // could not re-pin to a disc visible from the Dive camera) and
+    // the focused module's own mechanism. Here ONLY the belt advance
+    // is zeroed (beltDt): updateDiscs still runs on the real dt, so
+    // the lane glide, the tab-visibility rules and the swap timer
+    // all keep working — the swap fires once at Dive open (focusStage
+    // re-pins the pair into view) and then finds nothing needy,
+    // because the frozen holders never cross the x 5.0 needy line.
+    // The focused module's mechanism (stamp, beam, gauge) keeps
+    // running on mechDt, so the Dive still shows the machine
+    // working; the non-focused modules are frozen by diveK as before
+    // (rounds 43/48). The trace never sets focusMode, so it is
+    // unaffected. The belt resumes on Dive exit (exitFocus clears
+    // focusMode) with the disc spacing preserved — every disc froze
+    // together, and offT froze with it, so the phase-preserving
+    // re-entry (round 31) stays correct.
+    const beltDt = focusMode ? 0 : mechDt;
     // Time-based damping (not per-frame): at low frame rates a per-frame lerp
     // stretches every camera move and fade to several seconds.
     // Round 15: the camera follow and the scroll damping use rawDt (the
@@ -4290,9 +4331,9 @@ export function createStoryScene(container, callbacks = {}) {
     // Belt: slats scroll, rollers spin, discs ride. A slat is pale
     // while it is under the Serving crate (the pale loading mat,
     // x 10.2-13.6) and dark elsewhere (round 21, brief 6).
-    for (const s of slats) { s.position.x += BELT.speed * mechDt; if (s.position.x > BELT.x1) s.position.x -= (BELT.x1 - BELT.x0); s.material = (s.position.x >= 10.2 && s.position.x <= 13.6) ? slatPaleMat : slatDarkMat; }
-    for (const r of rollers) r.rotateY(mechDt * BELT.speed / 0.32);
-    updateDiscs(mechDt);
+    for (const s of slats) { s.position.x += BELT.speed * beltDt; if (s.position.x > BELT.x1) s.position.x -= (BELT.x1 - BELT.x0); s.material = (s.position.x >= 10.2 && s.position.x <= 13.6) ? slatPaleMat : slatDarkMat; }
+    for (const r of rollers) r.rotateY(beltDt * BELT.speed / 0.32);
+    updateDiscs(mechDt, beltDt);
 
     loopDot.position.copy(loopCurve.getPoint((t * 0.06) % 1));
     // The feedback loop only reads from the overview: at module chapters
@@ -5600,6 +5641,11 @@ export function createStoryScene(container, callbacks = {}) {
         return out;
       },
       discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible, bead: d.bead.visible, beadX: d.g.position.x, beadY: d.g.position.y + d.bead.position.y, beadZ: d.g.position.z, beadColor: d.bead.material.color.getHex(), beadEmissive: d.bead.material.emissiveIntensity, tabOccluded: d.tabOccluded ?? false, tabX: d.g.position.x, tabY: d.g.position.y + d.tab.position.y, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabScale: d.tab.scale.x, tabDepthTest: d.tab.material.depthTest, tabRenderOrder: d.tab.renderOrder, loading: d.loading, visible: d.g.visible, tabRectLive: d._tabRectLive ?? null, tabOverFinishBarLive: d._tabOverFinishBar ?? null })),
+      // Round 49: the belt's own state — the first slat's x and the
+      // first roller's rotation, so the harness can prove the slats
+      // and rollers freeze with the discs in a Dive (they share the
+      // same beltDt, but the check must measure them, not assume it).
+      beltState: () => ({ slatX: slats[0].position.x, rollerY: rollers[0].rotation.y }),
       finishBarRectsLive: () => lastFinishBarRects.map((r) => [...r]),
       labelInfo: () => STAGES.map((s) => {
         const lab = modules[s.key].label;
