@@ -6350,6 +6350,12 @@ export function createStoryScene(container, callbacks = {}) {
       // in-frame while nothing renders.
       loopRendered: () => loopTube.visible && loopTube.material.opacity > 0.02,
       camera: () => ({ pos: camera.position.toArray(), tgt: camTgt.toArray(), chapterFloat: chapterFloat() }),
+      // Round 52: expose the camera TARGET (targetP) so the harness can
+      // assert on it directly — chapterFloat is the damped currentP,
+      // and the dot-while-Dive-open wart is a STALE targetP (0) while
+      // scrollY sits at chapter 5, which chapterFloat alone cannot show
+      // until the camera has already moved.
+      targetP: () => targetP,
       traceK: () => traceK,
       // Round 11: the real score list (for the harness to verify the
       // sort's score bands per lane).

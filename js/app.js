@@ -1,9 +1,9 @@
 // App wiring for the scrollytelling page.
 // Scroll drives the camera. Text lives in the scene; this file only wires the
 // minimal chrome (user chips, trace, dive-in card) and keeps captions in sync.
-import { USERS } from "./data.js?v=63";
-import { traceUser } from "./recsys.js?v=63";
-import { createStoryScene, STAGES } from "./scene.js?v=63";
+import { USERS } from "./data.js?v=64";
+import { traceUser } from "./recsys.js?v=64";
+import { createStoryScene, STAGES } from "./scene.js?v=64";
 
 const $ = (s) => document.querySelector(s);
 const state = { user: USERS[0], trace: null, focused: null };
@@ -80,6 +80,24 @@ for (let i = 0; i < 8; i++) {
     // Round 17: record the scroll TARGET (see updateDiveButton).
     scrollTargetY = (i / 7) * max;
     window.scrollTo({ top: (i / 7) * max, behavior: "smooth" });
+    // Round 52: if this click is a NO-OP scroll — the user is already
+    // at this chapter's anchor (the already-active dot) — the smooth
+    // scrollTo moves nothing and fires no scroll event, so nothing
+    // re-asserts the camera target. Eval #51: clicking dot 5 while a
+    // Dive was open closed the panel but the camera landed at the far
+    // overview while chapter 5 stayed active (Ranking pill/caption,
+    // dot 5 highlighted), and a further dot-5 click was a no-op, so
+    // the overview persisted — the camera target (targetP) was stale
+    // at 0 while scrollY sat at chapter 5. Explicitly set the target
+    // to the clicked chapter. Guarded to the no-op case on purpose:
+    // for a REAL navigation the live smooth scroll animates scrollY
+    // and syncChrome re-syncs targetP from it every frame; an
+    // unconditional set here would fight that re-sync (at live ~1fps
+    // the camera would jump to the new chapter and back). In the
+    // no-op case the explicit value AGREES with syncChrome's re-sync
+    // (scrollY/max ≈ i/7), so there is no fight. A further click on
+    // the already-active dot re-applies it (idempotent).
+    if (Math.abs(window.scrollY - scrollTargetY) < 2) scene?.setScrollProgress(i / 7);
   };
   dotsWrap.appendChild(d);
 }
@@ -460,6 +478,21 @@ function closeDetail() {
   $("#detail").hidden = true;
   document.body.classList.remove("dive");
   if (state.focused) { state.focused = null; scene?.exitFocus(); }
+  // Round 52: re-assert the camera target from the LIVE scroll position
+  // whenever a Dive closes. The dot-while-Dive-open wart (eval #51) is
+  // a stale camera target: targetP sat at 0 (overview) while scrollY
+  // sat at chapter 5, and closing the Dive did not re-assert it, so the
+  // camera damped to the overview instead of the chapter framing. This
+  // makes the Dive-close path return the camera to the chapter framing
+  // regardless of whether scrollY moves. Harmless for the X exit (which
+  // already works): it writes the same value syncChrome re-syncs from
+  // scrollY every frame. A single synchronous write of the CURRENT
+  // position, so it cannot fight the scroll — the scroll then updates
+  // targetP as it moves (dot handler, round 52).
+  if (scene) {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    scene.setScrollProgress(max > 0 ? window.scrollY / max : 0);
+  }
 }
 $("#detail-close").onclick = closeDetail;
 $("#dive-btn").onclick = () => {
