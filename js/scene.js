@@ -320,12 +320,43 @@ export function createStoryScene(container, callbacks = {}) {
   // presentation order around the loop changes. The mid/bottom pairs
   // land 2 deals apart (2.10), which also widens their shared window.
   const DEAL_PATTERN = [0, 0, 1, 2, 1, 2];
-  function nextScore() {
+  // nextScore(d): deal the next score to disc d (the disc crossing the
+  // stamp at x 2.0, the init spawn, or the init re-deal). d may be
+  // omitted (backwards-compatible) — then the tier block below is off.
+  function nextScore(d) {
     if (!S.tercileQueues) rebuildTerciles();
     const first = DEAL_PATTERN[S.dealCount % DEAL_PATTERN.length];
-    for (const ti of [first, (first + 1) % 3, (first + 2) % 3]) {
+    // Round 50 (fix 4): tier-aware dealing. The nudge (clearFinishBars)
+    // scrambles belt-x spacing — a nudged disc can sit 0.44 from a disc
+    // in another tier — and belt-x gaps SURVIVE recycling (the wrap
+    // preserves the cyclic order), so a close pair overlaps ~1/3 of the
+    // time, forever, whenever the dealing (or a re-pin) hands both discs
+    // same-tier scores (probe50n: lap 95/902 with a 0.1-0.6 belt-gap
+    // histogram of 74, vs the round-49 baseline lap of 9). The dealing
+    // must not do that: when disc d is dealt, a tercile whose tier
+    // matches a scored disc within 0.75 belt-x of d is skipped — the
+    // whole tercile, because the tier is per-tercile, not per-score
+    // (the queues are built BY scoreTier). (0.90 was tried: lap 70->61
+    // in probe50n, within phase noise, and the 0.6-0.9 bucket barely
+    // moved 15->13 — the remaining overlaps are re-pin/swap origin,
+    // not dealing origin — so 0.75 stands; 0.90 buys nothing and risks
+    // starving top-score dealing.) The skipped tercile's scores stay
+    // queued and are dealt later, so the score multiset is unchanged;
+    // only the dealing ORDER is perturbed (the pattern seed still
+    // advances one step per deal). If all three terciles are blocked
+    // (close neighbours in every tier), fall back to the first
+    // tercile — a single overlap beats a stuck deal.
+    const tierBlocked = (ti) => {
+      if (!d) return false;
+      for (const o of discs) {
+        if (o === d || !o.scored || o.loading || o.hiddenT > 0) continue;
+        if (Math.abs(o.x - d.x) < 0.75 && scoreTier(o.score) === ti) return true;
+      }
+      return false;
+    };
+    const dealFrom = (ti) => {
       const q = S.tercileQueues[ti];
-      if (!q.length) continue;
+      if (!q.length) return null;
       // Round 29 (brief 4): skip a score that is already in play on a
       // scored disc. The top-pair swap is a permutation, so it cannot
       // create a duplicate — but the deal's pointer cycles
@@ -344,13 +375,23 @@ export function createStoryScene(container, callbacks = {}) {
         S.tercilePtr[ti]++;
         const val = S.scores[idx];
         const inList = S.scores.filter((v) => v === val).length;
-        const inPlay = discs.filter((d) => d.scored && d.score === val).length;
+        const inPlay = discs.filter((dd) => dd.scored && dd.score === val).length;
         if (inPlay < inList) {
           S.dealCount++;
           S.scoreIdx = idx; // the gauge needle follows the latest stamp
           return val;
         }
       }
+      return null;
+    };
+    for (const ti of [first, (first + 1) % 3, (first + 2) % 3]) {
+      if (tierBlocked(ti)) continue;
+      const v = dealFrom(ti);
+      if (v !== null) return v;
+    }
+    for (const ti of [first, (first + 1) % 3, (first + 2) % 3]) {
+      const v = dealFrom(ti);
+      if (v !== null) return v;
     }
     return S.scores[0] ?? 0.9;
   }
@@ -681,7 +722,7 @@ export function createStoryScene(container, callbacks = {}) {
     // drawScoreTab is hoisted, so it is callable here.
     if (x >= 2.0) {
       const d0 = discs[discs.length - 1];
-      d0.scored = true; d0.score = nextScore(); d0.tab.visible = true;
+      d0.scored = true; d0.score = nextScore(d0); d0.tab.visible = true;
       d0.tab.position.y = TAB_ROWS[scoreTier(d0.score)];
       drawScoreTab(d0); d0.tab.material.opacity = 1;
     }
@@ -842,10 +883,10 @@ export function createStoryScene(container, callbacks = {}) {
     // — their Dive tab visibility collapsed to 2-5% (probe30f),
     // breaking the round-25f bar (>= 40%). The top-4 never move
     // off an in-view disc; the displaced scores are rank 5+.
+    const top4 = new Set(sorted.slice(0, 4));
     const safe = (d) => inLanes(d) && d.tab.visible && d.x <= 5.0;
     const needy = holders.map((h, i) => ({ h, score: top2[i] })).filter(({ h }) => !h || !safe(h));
     if (!needy.length) { lastSwapInfo = { frame: framesRendered, needy: [], cands: [], take: 0, reason: "none-needy" }; return []; }
-    const top4 = new Set(sorted.slice(0, 4));
     const holderSet = new Set(holders.filter(Boolean));
     // Round 47 (brief 1): the candidate sort was nearest the lane centre
     // (|x - 3.8|). A re-pin to the centre buys only ~1.3 s before the
@@ -899,30 +940,174 @@ export function createStoryScene(container, callbacks = {}) {
     const pool = (maxX, excludeTop4) => discs.filter((d) => inLanes(d) && d.x <= maxX && d.tab.visible && !holderSet.has(d) && (!excludeTop4 || !top4.has(d.score))).sort((a, b) => Math.abs(a.x - 3.0) - Math.abs(b.x - 3.0));
     let cands = pool(5.0, true);
     if (cands.length < needy.length) cands = [...cands, ...pool(LANES.x1[0] + LANE_RETURN, true).filter((d) => !cands.includes(d))];
-    // Round 47 (last resort): if the rank-5+ pool is STILL short,
-    // the lanes' non-holder discs are all rank-3/4 (the lanes hold
-    // only ~3.4 discs, 2 of them holders) — the pool is 0 and a needy
-    // holder's tab hides (the apart window's no-candidate case,
-    // probe47f: 8 of 14 apart windows after the arrival recipe;
-    // probe47i: at t=13 the lane non-holders are exactly 0.861 and
-    // 0.899, no rank-5+ in the lanes). Fall back to rank-3/4 discs
-    // (safe zone, visible tab, not a holder) — BUT only when a needy
-    // holder is URGENT (x >= 5.5, its tab hides at 5.75, so this is
-    // the last cycle before the apart window) AND no Dive is open
-    // (focusMode === null). An UNRESTRICTED fallback collapses the
-    // rank-3/4 Dive tab visibility (round-30: 2-5%; probe47g
-    // opacity-based read 10%/23%), but restricted to the urgent
-    // chapter-view emergency it fires rarely, and the Round 25 (f)
-    // bar counts tab EXISTENCE (d.tab) for in-frame discs, not
-    // opacity — a displaced rank-3/4 score still carries a tab
-    // object, so the bar is about whether the score's disc shows a
-    // tab when in frame. Measured by probe47j (exact 25f method).
+    // Round 50 (fix 7): hidden-tab pool fallback. If the pool is STILL
+    // short, the visible-tab requirement is the binding constraint:
+    // tab.visible is computed for the CURRENT camera, and during a
+    // dwell or a Dive (close-up cameras) most tabs are hidden — so a
+    // needy top holder that crosses x 5.0 during a dwell finds no
+    // candidate and rides into the return (x 9.21), its tab hidden for
+    // the whole next Dive (full-suite Phase 24: seen=0.899 0.949, the
+    // 0.955 missing for 30 s; lastSwap needy=[0.955] needyX=[9.21]
+    // cands=[] take=0 no-candidate). Fall back to safe-zone rank-5+
+    // discs WITHOUT any tab condition at all — no visible, no
+    // bar-hidden, no occluded exclusion. Those hides are all
+    // camera-dependent (the dwell/Dive camera hides tabs that the
+    // chapter/Dive camera shows); what matters is the SCORE placement
+    // (which disc holds the top score), and the chosen candidate's tab
+    // is force-visible by the re-pin below (round 38) and re-evaluated
+    // for the next camera. (The first version excluded bar-hidden and
+    // occluded discs — but in a Dive the safe-zone rank-5+ discs are
+    // occluded by the Dive camera, so it still found none. A
+    // bar-hidden candidate is still better than no candidate: the
+    // Dive-open nudge moves a zone disc clear of the bars, and a
+    // 4.35 tab is only marginally bar-adjacent.) This tier fires only
+    // when the visible-tab pool is short, so it never displaces a
+    // visible-tab candidate, and it uses rank-5+ only (never top-4),
+    // so the round-30/47 rank-3/4 restriction is untouched. It is NOT
+    // restricted to focusMode === null: the Dive-open re-pin is exactly
+    // where it matters (the Dive camera hides most tabs), and a
+    // safe-zone (x <= 5.0) candidate's tab sits in the lanes, not over
+    // the carousel or under the panel.
+    if (cands.length < needy.length) {
+      const hidden = discs.filter((d) => inLanes(d) && d.x <= 5.0 && !d.tab.visible && !holderSet.has(d) && !top4.has(d.score) && !cands.includes(d)).sort((a, b) => Math.abs(a.x - 3.0) - Math.abs(b.x - 3.0));
+      cands = [...cands, ...hidden];
+    }
+    // Round 47 (last resort): if the pool is STILL short, the lanes'
+    // non-holder discs are all rank-3/4 — fall back to rank-3/4 discs
+    // (safe zone, visible tab, not a holder), BUT only when a needy
+    // holder is URGENT (x >= 5.5, its tab hides at 5.75) AND no Dive
+    // is open (focusMode === null). An UNRESTRICTED fallback collapses
+    // the rank-3/4 Dive tab visibility (round-30: 2-5%), so it stays
+    // restricted to the urgent chapter-view emergency.
     if (cands.length < needy.length && focusMode === null && needy.some((n) => n.h && n.h.x >= 5.5)) {
       const r34 = pool(5.0, false).filter((d) => top4.has(d.score) && !cands.includes(d));
       cands = [...cands, ...r34];
     }
+    // Round 50 (fix): prefer a re-pin candidate SEPARATED from the
+    // top-4 discs. The take=1 pick was nearest x 3.0 with no
+    // separation check, so it could land right on top of the safe
+    // top holder (or a rank-3/4 disc) — the two top tabs then ride
+    // together at a sub-tab-width gap, and the lap counts them at
+    // every sample (probe50l: 0.955~0.949 = 23 of 56 overlaps, all
+    // from re-pin placements, not the nudge). The candidate takes a
+    // top score, so it becomes tier 0: its post-re-pin display-x
+    // uses the tier-0 bow over its unchanged belt-x (d.g.position.x
+    // is the current display-x; the swap runs after the per-disc
+    // loop, so group positions are synced). Separation is a
+    // PREFERENCE, not a filter — if no candidate is separated, the
+    // nearest-3.0 candidate is still taken (a possible overlap beats
+    // a hidden tab / apart window). Belt-x is checked against every
+    // top-4 disc (belt-x is tier-independent, so needy holders count
+    // too); display-x is checked against the safe holder(s) and the
+    // non-needy rank-3/4 discs (a needy holder's display-x is about
+    // to change with its new score, so only its belt-x is meaningful).
+    const postDisp0 = (cc) => {
+      const lk = Math.max(0, Math.min(1, (cc.x - LANES.x0) / (LANES.x1[0] - LANES.x0)));
+      return cc.x + LANES.amp[0] * Math.sin(Math.PI * lk);
+    };
+    const needySet = new Set(needy.map((n) => n.h).filter(Boolean));
+    const separatedRep = (cc) => discs.every((o) => {
+      if (o === cc || !o.scored || o.loading || o.hiddenT > 0 || !top4.has(o.score)) return true;
+      if (Math.abs(cc.x - o.x) < 0.75) return false;
+      if (needySet.has(o)) return true;
+      return Math.abs(postDisp0(cc) - o.g.position.x) >= 0.75;
+    });
+    const sepRep = new Map(cands.map((c) => [c, separatedRep(c)]));
+    // Round 50 (fix 2): the separated-first sort is WINDOWED to
+    // |x-3.0| <= 1.0 (the usable holder band). The unwindowed sort
+    // put EVERY separated candidate ahead of every unseparated one,
+    // so a separated candidate at x 4.8-5.7 — which buys 0-0.5 s
+    // before going needy, or hides under the carousel cover within
+    // ~0.3 s — beat an unseparated candidate at 3.0 that buys 2.2 s.
+    // The full suite's Phase 47 (a) 300 s lap caught it: hiddenSec=1
+    // (was 0 before this preference), a top tab hidden for a second
+    // while a far re-pin went needy with an empty pool behind it.
+    // In-window candidates sort separated-first; out-of-window
+    // candidates (far right, near the needy line or the cover) sort
+    // after ALL in-window candidates, separated-first among
+    // themselves. The take=2 stagger below still picks cands[0] as
+    // first and the farthest-from-first among x <= 4.2 as second.
+    // (A graded clearance sort — largest clearance first — was tried
+    // and REVERTED: it fixed the Dive overlaps 7 -> 3 in 30 openings
+    // but wrecked the lap 59 -> 91, top-pair 18 -> 49. It prefers
+    // high-clearance candidates at the window edges (2.0/4.0), which
+    // buy little time, so the top scores churn through re-pins and
+    // each move is a fresh chance to land close. Stability — buying
+    // the full ~2.2 s near 3.0 — matters more than clearance for the
+    // lap; the binary preference keeps it.)
+    cands.sort((a, b) => {
+      const fa = Math.abs(a.x - 3.0) > 1.0 ? 1 : 0, fb = Math.abs(b.x - 3.0) > 1.0 ? 1 : 0;
+      if (fa !== fb) return fa - fb;
+      const sa = sepRep.get(a) ? 0 : 1, sb = sepRep.get(b) ? 0 : 1;
+      if (sa !== sb) return sa - sb;
+      return Math.abs(a.x - 3.0) - Math.abs(b.x - 3.0);
+    });
+    // Round 50 (fix 8): rescue a stranded top holder by moving it ITSELF
+    // back to the safe zone (a position nudge, like clearFinishBars'
+    // best-effort fallback — the score stays on the disc, only its
+    // belt-x changes). Fires only for an urgent (x >= 5.5, its tab
+    // hides at 5.75, so this is the last cycle before the apart
+    // window) or return (x > 5.6) holder that has no candidate to
+    // take its score — the safe zone holds only the other holder and
+    // the rank-3/4 discs (diag: total=26 scored=9 safeZone=2
+    // safeRank5=0), so the pool fallbacks cannot help. Target the
+    // clearest safe-zone display-x in [2.25..4.35] (same-tier display
+    // gap, then belt gap, like the fallback); the group position syncs
+    // from d.x on the next per-disc loop, and the tab is re-evaluated
+    // for the current camera there. A teleport from the return is a
+    // visible jump in chapter view, but it fires only when a top holder
+    // is otherwise stranded (no candidate at all), and a missing top
+    // tab is worse. Returns the rescue record or null.
+    const rescueHolder = (n) => {
+      if (!n.h || n.h.x < 5.5) return null;
+      const tier = scoreTier(n.score);
+      let best = null, bestNx = null, bestDg = -1, bestBg = -1;
+      for (const target of [3.0, 3.80, 2.25, 3.30, 4.35, 2.80]) {
+        let nx = target;
+        for (let i = 0; i < 3; i++) {
+          const lk = Math.max(0, Math.min(1, (nx - LANES.x0) / (LANES.x1[tier] - LANES.x0)));
+          nx = target - LANES.amp[tier] * Math.sin(Math.PI * lk);
+        }
+        let minDg = Infinity, minBg = Infinity;
+        for (const o of discs) {
+          if (o === n.h || !o.scored || o.loading || o.hiddenT > 0 || scoreTier(o.score) !== tier) continue;
+          minDg = Math.min(minDg, Math.abs(o.g.position.x - target));
+          minBg = Math.min(minBg, Math.abs(o.x - nx));
+        }
+        if (minDg === Infinity) { minDg = 99; minBg = 99; }
+        if (minDg > bestDg || (minDg === bestDg && minBg > bestBg)) { best = target; bestDg = minDg; bestBg = minBg; bestNx = nx; }
+      }
+      if (best === null) return null;
+      const fromX = n.h.x;
+      n.h.x = bestNx;
+      return { score: n.score, from: +fromX.toFixed(2), to: best, dg: +bestDg.toFixed(2), bg: +bestBg.toFixed(2) };
+    };
     const take = Math.min(needy.length, cands.length);
-    if (!take) { lastSwapInfo = { frame: framesRendered, needy: needy.map((n) => n.score), needyX: needy.map((n) => (n.h ? n.h.x : null)), cands: [], take: 0, reason: "no-candidate" }; return []; }
+    if (!take) {
+      // No candidate at all: rescue a stranded urgent/return holder
+      // (fix 8 — the take=0 path). A return holder rides with its tab
+      // hidden for the whole next Dive (Phase 24: 0.955 missing for
+      // 30 s); an urgent holder hides for one lap second (Phase 47(a)
+      // hiddenSec=1).
+      let rescue = null;
+      for (const n of needy) { rescue = rescueHolder(n); if (rescue) break; }
+      // Diagnostic for the no-candidate case (round 50): record the pool
+      // composition so a harness can tell WHY no candidate existed.
+      const diag = { total: discs.length, scored: 0, safeZone: 0, safeRank5: 0, safeRank5Hidden: 0, inLanes: 0 };
+      for (const d of discs) {
+        if (!d.scored) continue;
+        diag.scored++;
+        if (!inLanes(d)) continue;
+        diag.inLanes++;
+        if (d.x > 5.0) continue;
+        diag.safeZone++;
+        if (holderSet.has(d) || top4.has(d.score)) continue;
+        diag.safeRank5++;
+        if (!d.tab.visible) diag.safeRank5Hidden++;
+      }
+      lastSwapInfo = { frame: framesRendered, needy: needy.map((n) => n.score), needyX: needy.map((n) => (n.h ? n.h.x : null)), cands: [], take: 0, reason: "no-candidate", diag, ...(rescue ? { rescue } : {}) };
+      return [];
+    }
     // Round 29 (brief 4): the reassignment is a PERMUTATION of the
     // involved discs' scores, not a pairwise swap. The involved set
     // is the chosen candidates plus the NEEDY holders only (a safe
@@ -984,7 +1169,36 @@ export function createStoryScene(container, callbacks = {}) {
     const rest = [...before];
     for (const { score } of needy.slice(0, take)) { const i = rest.indexOf(score); if (i >= 0) rest.splice(i, 1); }
     const others = involved.filter((d) => !chosen.includes(d));
-    others.forEach((d, i) => { if (i < rest.length) d.score = rest[i]; });
+    // Round 50 (fix 5c): tier-aware rest-assignment. The needy holders
+    // (about to exit) receive the displaced rank-5+ scores — but a
+    // needy holder handed a score whose tier matches a disc within
+    // 0.75 belt-x of it overlaps that disc for its last ~1 s in the
+    // lanes (probe50n: 0.480~0.478 = 5 lap samples, and the rank-5..8
+    // overlaps). Assign greedily: for each needy holder, take the
+    // first rest score whose tier avoids every scored disc within
+    // 0.75 belt-x — counting the chosen candidates at their NEW tier
+    // (0, they just took top scores) and the earlier needy holders at
+    // their newly assigned tiers, and skipping the not-yet-assigned
+    // needy holders (their old top scores are leaving). If no rest
+    // score avoids, take rest[0] (a single overlap beats a stuck
+    // assignment). The score multiset is unchanged (a permutation).
+    const assignedTier = new Map(chosen.map((c) => [c, 0]));
+    for (const d of others) {
+      if (!rest.length) break;
+      const closeTiers = new Set();
+      for (const o of discs) {
+        if (o === d || !o.scored || o.loading || o.hiddenT > 0) continue;
+        if (Math.abs(o.x - d.x) >= 0.75) continue;
+        if (assignedTier.has(o)) { closeTiers.add(assignedTier.get(o)); continue; }
+        if (involved.includes(o)) continue;
+        closeTiers.add(scoreTier(o.score));
+      }
+      let pick = rest.findIndex((s) => !closeTiers.has(scoreTier(s)));
+      if (pick < 0) pick = 0;
+      const s = rest.splice(pick, 1)[0];
+      d.score = s;
+      assignedTier.set(d, scoreTier(s));
+    }
     // Round 38: the redraw + row update run for every involved disc
     // (each one's score changed), but the force-visible runs ONLY for
     // the CHOSEN candidates. The old holder keeps the visibility the
@@ -999,6 +1213,24 @@ export function createStoryScene(container, callbacks = {}) {
       if (chosen.includes(d)) d.tab.visible = true;
     }
     lastSwapInfo = { frame: framesRendered, needy: needy.map((n) => n.score), needyX: needy.map((n) => (n.h ? n.h.x : null)), cands: chosen.map((d) => d.score), candX: chosen.map((d) => d.x), take, poolN: cands.length, reason: "re-pinned" };
+    // Round 50 (fix 8b): partial-take rescue. When take < needy.length
+    // (both holders needy at once — they synchronised — but the pool
+    // holds only one candidate), the unassigned needy holders keep
+    // their top score and stay needy; an urgent one (x >= 5.5) hides
+    // its tab on the next sample (Phase 47(a) diag47a t=235:
+    // 0.949:x=5.78 tab=false, lastSwap needy=[0.955,0.949] take=1
+    // poolN=1 — the 0.949 was left unrescued for one lap second).
+    // Rescue each unassigned urgent/return holder the same way as
+    // fix 8. (The take=0 path above handles the no-candidate case;
+    // this handles the one-candidate-two-needy case.)
+    if (take < needy.length) {
+      const rescues = [];
+      for (let i = take; i < needy.length; i++) {
+        const r = rescueHolder(needy[i]);
+        if (r) rescues.push(r);
+      }
+      if (rescues.length) lastSwapInfo.rescues = rescues;
+    }
     // Round 34 (brief 2): snap each involved disc onto its new lane.
     // The swap runs AFTER the per-disc loop (round 31 — it must read
     // the current frame's tab visibility and post-move x), so a disc
@@ -1021,6 +1253,315 @@ export function createStoryScene(container, callbacks = {}) {
     // Round 44 (fix 2): the caller (updateDiscs) re-applies the finish-
     // bar hide to these discs at their NEW positions — see there.
     return involved;
+  }
+  // Round 50 (brief 2): clear the finish bars at Ranking Dive open.
+  // Root cause (probe50a2): the round-49 belt freeze preserves whatever
+  // belt phase it catches, so a disc parked on a finish bar stays there
+  // for the whole Dive — in 6/6 pre-fix openings at least one bar was
+  // covered (fast lane 6/6, slow 2/6, mid 2/6), and the covering disc
+  // was often the top score itself (0.955/0.949 parked on the fast
+  // bars). ensureTopPairVisible only re-pins a holder that is NOT safe,
+  // and a holder at x 4.6-5.0 IS safe (x <= 5.0, tab visible) — so it
+  // stays, parked on the first bar. Before the freeze a disc body
+  // crossing a bar was transient (~1 s, the bar recovered); now it is
+  // the whole Dive. Fix: at Dive open, nudge every disc whose display
+  // x falls in the bar zone [4.4, 5.9] (bars at 4.8/5.15/5.5, disc
+  // radius 0.3) to the nearest clear display x — 4.35 left of the
+  // first bar, 5.95 right of the last. This is a permutation of real
+  // discs, like the score re-pin: no disc is hidden, no bar is moved.
+  // The top-pair holders always go LEFT: right (5.95) would put them
+  // past x 5.75, under the carousel cover, hiding their tab. laneOffset
+  // is a pure function of x, so the belt-x is solved by fixed-point
+  // iteration (3 passes). Spacing guards (display-x >= 0.75 and
+  // belt-x >= 0.70 to the nearest visible same-lane neighbour, using
+  // display x updated as nudges land; see slotClear for the
+  // same-call cross-tier and tight all-discs guards) fall back to the
+  // next clear slot — left stack 4.35/3.80/3.30/2.80/2.25
+  // for the top pair, and for other discs the far side, then the left
+  // stack, then the right stack 7.00/8.05 (in the return, tab hidden
+  // there, fine for a low score). At most two discs can share the
+  // 1.5-wide zone in one lane (min lane spacing ~1.05), so the stack
+  // is rarely used — but the top pair ARE both in the fast lane, and
+  // there is a window where both sit in the zone at once (probe50b
+  // opening 1: both at 4.63), so the stack is load-bearing. If no
+  // slot is clear the disc is left and logged. Called from focusStage,
+  // AFTER ensureTopPairVisible (which puts the pair at x ~3.0, out of
+  // the zone, when they are needy — this clears the ones that were
+  // already safe and stayed).
+  let lastBarClear = [];
+  function clearFinishBars() {
+    if (!S.scores?.length) return;
+    const sorted = [...S.scores].sort((a, b) => b - a);
+    const isTop2 = (sc) => sorted.slice(0, 2).some((s) => Math.abs(sc - s) < 1e-9);
+    const dispX = (d) => {
+      const tier = scoreTier(d.score);
+      const lk = Math.max(0, Math.min(1, (d.x - LANES.x0) / (LANES.x1[tier] - LANES.x0)));
+      return d.x + LANES.amp[tier] * Math.sin(Math.PI * lk);
+    };
+    const inZone = (d) => d.scored && !d.loading && d.hiddenT <= 0 && dispX(d) >= 4.4 && dispX(d) <= 5.9;
+    const cur = new Map(discs.map((d) => [d, dispX(d)]));
+    const moved = [];
+    const top4 = new Set(sorted.slice(0, 4));
+    const zone = discs.filter(inZone).sort((a, b) => dispX(a) - dispX(b));
+    const zoneSet = new Set(zone);
+    const done = new Set();
+    for (const d of zone) {
+      let tier = scoreTier(d.score);
+      // Candidate clear slots, nearest first. Top pair: left stack only.
+      // The stack is FINE (0.5-0.55 spacing: 4.35/3.80/3.30/2.80/2.25),
+      // not just the 1.05-spaced 4.35/3.30/2.25: a same-tier disc
+      // sitting on one stack slot blocks it, and with only three slots
+      // a single blocker could strand a top holder on a bar (probe50l:
+      // the 0.899 at display 3.23 blocked both 4.35 and 3.30, and the
+      // 0.955 went NONE). The guards below still enforce separation,
+      // so two discs can never take adjacent stack slots — the finer
+      // stack only adds options, never closer pairs.
+      let sides = isTop2(d.score)
+        ? [4.35, 3.80, 3.30, 2.80, 2.25]
+        : [4.35, 5.95].sort((a, b) => Math.abs(dispX(d) - a) - Math.abs(dispX(d) - b)).concat([3.80, 3.30, 2.80, 2.25, 7.00, 8.05]);
+      // Belt-x for a display-x slot in a tier (the fixed-point solve
+      // the nudge uses below). Belt-x gaps are INVARIANT as discs
+      // advance; display-x gaps are not: the lane bow compresses
+      // display-x spacing toward the far end (derivative 0.564 at
+      // x 5.6), so a display-x guard alone lets two same-lane tabs
+      // that are 0.65 apart at the slot close to ~0.37 by the time
+      // they reach the bars — and the 0.65 guard is itself below the
+      // 0.70 tab width, so it can place tabs overlapping in the Dive
+      // itself (probe50l opening 4: the 0.949 tab nudged to 4.35 sat
+      // 0.69 from the 0.955 tab; the lap went 9 -> 55 overlapping
+      // pairs, minGap -31.2px, against the round-49 code). Guard
+      // BOTH: display-x >= 0.75 (TAB_W 0.70 + the ~0.04 fixed-point
+      // residual) for the Dive view now, and belt-x >= 0.70 for the
+      // pair's whole transit (0.70, not 0.75: probe50l opening 1
+      // left the 0.955 parked on a bar because slot 2.25 sat 0.71
+      // belt-x from the 0.899 — inside a 0.75 guard — and the swap
+      // pool was empty; 0.70 clears that slot while still keeping
+      // nudged pairs at/above the tab width).
+      const beltXFor = (target, forTier) => {
+        let nx = target;
+        for (let i = 0; i < 3; i++) {
+          const lk = Math.max(0, Math.min(1, (nx - LANES.x0) / (LANES.x1[forTier] - LANES.x0)));
+          nx = target - LANES.amp[forTier] * Math.sin(Math.PI * lk);
+        }
+        return nx;
+      };
+      const slotClear = (target, forTier) => {
+        const nx = beltXFor(target, forTier);
+        return discs.every((o) => {
+          if (o === d || !o.scored || o.loading || o.hiddenT > 0 || scoreTier(o.score) !== forTier) return true;
+          if (zoneSet.has(o) && !done.has(o)) return true;
+          return Math.abs(cur.get(o) - target) >= 0.75 && Math.abs(o.x - nx) >= 0.70;
+        }) && discs.every((o) => {
+          // Same-call cross-tier belt-x guard (probe50l forensics):
+          // two discs nudged to the same slot in DIFFERENT tiers share
+          // a belt-x trajectory — identical at the 5.95 slot (lk=1,
+          // the bow is 0 for every tier) and 0.45-0.9 apart at the
+          // left slots (the tier amp offsets) — and they ride in
+          // lockstep forever, so the moment their tiers coincide
+          // (a re-pin hands them same-tier scores, and coincident
+          // discs recycle together and are dealt adjacent-rank,
+          // same-tier scores) their tabs overlap for the whole
+          // transit. The lap's persistent disc pairs (gap histogram
+          // 17 at 0.0-0.1, 12 at 0.1-0.6, 18 at 0.6-0.9, vs the
+          // round-49 baseline lap of 9) are these slot-sharing pairs.
+          // The guard is 0.95, not 0.75: the tier-0/tier-2 same-slot
+          // gap is 0.8, which a 0.75 guard lets through. Only the
+          // same-call pairs are guarded here: `done` holds the discs
+          // already nudged this call, at their final belt-x (o.x was
+          // assigned).
+          if (!done.has(o)) return true;
+          return Math.abs(o.x - nx) >= 0.95;
+        }) && discs.every((o) => {
+          // Tight all-discs belt-x guard (0.20): a slot whose belt-x
+          // nearly coincides with ANY visible scored disc's belt-x —
+          // a disc nudged in an earlier call, or a natural disc that
+          // happens to sit there — would ride in lockstep with it
+          // and overlap the moment their tiers coincide, exactly
+          // like the same-call pairs above. 0.20 only blocks
+          // near-exact coincidences (the belt is dense across tiers,
+          // so a wider guard would block nearly every slot); the
+          // same-tier 0.70 and same-call 0.95 guards above carry the
+          // wider separation.
+          if (o === d || !o.scored || o.loading || o.hiddenT > 0) return true;
+          if (zoneSet.has(o) && !done.has(o)) return true;
+          return Math.abs(o.x - nx) >= 0.20;
+        });
+      };
+      let chosen = null;
+      let fallbackInfo = null;
+      for (const target of sides) {
+        // Spacing guards: min 0.75 display-x AND min 0.70 belt-x gap
+        // to the nearest visible same-lane neighbour (see above). A
+        // zone disc that has NOT been processed yet is ignored here —
+        // it is about to move, and when it is processed its own guard
+        // reads this disc's new position from cur / o.x, so the pair
+        // cannot collide. (The first version read unprocessed zone
+        // discs at their current positions, so a disc that was itself
+        // about to leave blocked the slot it was vacating — probe50c
+        // phase 0.)
+        if (slotClear(target, tier)) { chosen = target; break; }
+      }
+      // Round 50 (fix): if a TOP-PAIR holder cannot go left, the
+      // score moves instead of the disc. The left-stack slots
+      // (4.35/3.80/3.30/2.80/2.25) can all be blocked at once at some
+      // belt phases (probe50i opening 4: 0.949@4.8->NONE) and the
+      // holder would be left parked on a bar for the whole Dive. So
+      // swap its score with the best SEPARATED candidate disc at
+      // x ~3.0 (rank-5+, tab visible, out of the zone — the round-47
+      // candidate rule).
+      // A score permutation, like the re-pin (round 28/30/47): the
+      // multiset of scores is unchanged, the candidate (now carrying
+      // the top score) sits at x ~3.0 out of the zone with a visible
+      // tab, and this disc (now a lower score) gets the full slot
+      // list. SEPARATED is load-bearing: the first version took the
+      // candidate nearest 3.0 unchecked, which can sit right on top
+      // of the other top holder (or a rank-3/4 disc) — the two top
+      // tabs then ride together at a sub-tab-width gap for the whole
+      // transit, the same defect class as the nudge guard above.
+      // (diagnostics for the harness: how many swap candidates existed
+      // and how many passed the separation filter, when the disc ends
+      // up with no clear side.)
+      let swapCands = -1, swapSep = -1, swapStage = 0;
+      if (chosen === null && isTop2(d.score)) {
+        const fromX = dispX(d);
+        // The candidate takes a top-2 score, so it becomes tier 0:
+        // its post-swap display-x (tier-0 bow over its unchanged
+        // belt-x) must clear the tabs the Dive actually shows by
+        // 0.75 in display-x AND belt-x. The range is judged on the
+        // POST-swap display-x (a tier-1 candidate at 4.35 would land
+        // at ~4.79, on the first bar) as well as the current one
+        // (its body must already be left of the bars).
+        const postDisp0 = (cc) => {
+          const lk = Math.max(0, Math.min(1, (cc.x - LANES.x0) / (LANES.x1[0] - LANES.x0)));
+          return cc.x + LANES.amp[0] * Math.sin(Math.PI * lk);
+        };
+        const swapOk = (cc) => {
+          const pd = postDisp0(cc);
+          return pd >= 2.0 && pd <= 4.35 && dispX(cc) >= 2.0 && dispX(cc) <= 4.35;
+        };
+        const otherTop = discs.find((o) => o !== d && o.scored && isTop2(o.score));
+        // Round 50 (fix 5b): the display check also covers every VISIBLE
+        // tier-0 tab (same reason as the re-pin's separatedRep above:
+        // probe50n op 16 — the swap put 0.955 at 2.67, 0.31 from the
+        // visible 0.728 tab, because the check covered the top-4 only).
+        // The belt-x check stays top-4-only (all-8 tier-0 belt clearance
+        // starves the pool). `cur` holds each disc's display-x (new for
+        // discs nudged this call), so an unprocessed zone disc is
+        // checked at its current position and its later nudge reads this
+        // candidate as tier 0.
+        const separatedTop4 = (cc) => discs.every((o) => {
+          if (o === cc || o === d || !o.scored || o.loading || o.hiddenT > 0) return true;
+          const oTop4 = top4.has(o.score);
+          const oTier0 = scoreTier(o.score) === 0;
+          if (!oTop4 && !(oTier0 && o.tab.visible)) return true;
+          if (oTop4 && Math.abs(cc.x - o.x) < 0.75) return false;
+          return Math.abs(postDisp0(cc) - cur.get(o)) >= 0.75;
+        });
+        const separatedOtherTop = (cc) => {
+          if (otherTop && (Math.abs(postDisp0(cc) - cur.get(otherTop)) < 0.75 || Math.abs(cc.x - otherTop.x) < 0.75)) return false;
+          return discs.every((o) => {
+            if (o === cc || o === d || o === otherTop || !o.scored || o.loading || o.hiddenT > 0) return true;
+            if (scoreTier(o.score) !== 0 || !o.tab.visible) return true;
+            return Math.abs(postDisp0(cc) - cur.get(o)) >= 0.75;
+          });
+        };
+        const baseOk = (cc) => cc !== d && cc.scored && !cc.loading && cc.hiddenT <= 0 && cc.tab.visible && !isTop2(cc.score) && swapOk(cc);
+        // Two stages. Stage 1: rank-5+ candidates, separated from the
+        // whole top-4. Stage 2: rank-3/4 candidates, separated from
+        // the other top holder only. Stage 2 exists because the
+        // stage-1 pool is often EMPTY: the re-pin that runs just
+        // before this call promotes the near-3.0 rank-5+ discs to top
+        // holders and the demoted discs sit past 5.0, so at some belt
+        // phases no rank-5+ disc with a visible tab sits in range at
+        // all (probe50l: swapCands=0 in 3 of 6 openings, and the top
+        // holder went NONE). A rank-3/4 candidate is a single-shot
+        // rescue at Dive open, not the recurring re-pin displacement
+        // the round-30/47 restriction guards against: the zone disc
+        // takes the rank-3/4 score and the full slot list, while the
+        // top score lands on a visible tab clear of the bars. A
+        // candidate that fails separation is skipped, not forced — if
+        // none is separated the disc is left (logged as no clear
+        // side). An unprocessed zone disc is checked at its current
+        // position; its own later nudge runs slotClear against this
+        // candidate as tier 0, so the pair cannot close up afterwards.
+        let c = null;
+        const cands1 = discs.filter((cc) => baseOk(cc) && !top4.has(cc.score)).sort((a, b) => Math.abs(dispX(a) - 3.0) - Math.abs(dispX(b) - 3.0));
+        swapCands = cands1.length; swapSep = cands1.filter(separatedTop4).length;
+        c = cands1.find(separatedTop4);
+        if (c) swapStage = 1;
+        if (!c) {
+          const cands2 = discs.filter((cc) => baseOk(cc) && top4.has(cc.score)).sort((a, b) => Math.abs(dispX(a) - 3.0) - Math.abs(dispX(b) - 3.0));
+          swapCands = cands2.length; swapSep = cands2.filter(separatedOtherTop).length;
+          c = cands2.find(separatedOtherTop);
+          if (c) swapStage = 2;
+        }
+        if (c) {
+          const tmp = d.score; d.score = c.score; c.score = tmp;
+          cur.set(d, dispX(d)); cur.set(c, dispX(c));
+          moved.push({ score: tmp, from: +fromX.toFixed(2), to: +dispX(c).toFixed(2), note: `score swap s${swapStage}` });
+          tier = scoreTier(d.score);
+          sides = [4.35, 5.95].sort((a, b) => Math.abs(dispX(d) - a) - Math.abs(dispX(d) - b)).concat([3.80, 3.30, 2.80, 2.25, 7.00, 8.05]);
+          for (const target of sides) {
+            if (slotClear(target, tier)) { chosen = target; break; }
+          }
+        }
+      }
+      // Round 50 (fix 3): best-effort fallback — never leave a disc on
+      // a bar. The guards can block ALL 8 slots at scrambled belt
+      // phases (probe50n, after a 120 s pre-lap: 6 NONEs in 30
+      // openings; every slot blocked by a same-tier disc 0.00-0.74
+      // away or an any-tier disc within 0.20 belt-x), and a NONE disc
+      // stays parked on a bar for the whole Dive AND overlaps whatever
+      // it sits next to (probe50n op 22: the NONE 0.755 overlapped the
+      // 0.949 nudged to 4.35 by 0.44 — the same defect class as the
+      // full-suite Phase 6 failure). So when no slot passes the full
+      // guards — after the swap above, for top-2 and non-top discs
+      // alike — take the slot with the largest same-tier display gap
+      // (tie-break: largest same-tier belt gap, then largest any-tier
+      // belt gap). In every probe50n NONE the best slot had display
+      // gap >= 0.74 — above TAB_W, so no Dive overlap — while the
+      // belt (0.70) and all-discs (0.20) guards are what blocked it.
+      // The fallback trades a possible future lap overlap (a close
+      // belt pair, which the tier-aware dealing keeps out of the same
+      // tier) for a clear bar now. It uses the current `sides`
+      // (left stack only for an unswapped top-2 disc) and is logged
+      // as best-effort with its gaps, so the harness can count it.
+      if (chosen === null) {
+        let best = null, bestDg = -1, bestBg = -1, bestAnyBg = -1;
+        for (const target of sides) {
+          const nx = beltXFor(target, tier);
+          let minDg = Infinity, minBg = Infinity, minAnyBg = Infinity;
+          for (const o of discs) {
+            if (o === d || !o.scored || o.loading || o.hiddenT > 0) continue;
+            if (zoneSet.has(o) && !done.has(o)) continue;
+            if (scoreTier(o.score) === tier) {
+              minDg = Math.min(minDg, Math.abs(cur.get(o) - target));
+              minBg = Math.min(minBg, Math.abs(o.x - nx));
+            }
+            minAnyBg = Math.min(minAnyBg, Math.abs(o.x - nx));
+          }
+          if (minDg === Infinity) { minDg = 99; minBg = 99; minAnyBg = 99; }
+          if (minDg > bestDg || (minDg === bestDg && (minBg > bestBg || (minBg === bestBg && minAnyBg > bestAnyBg)))) {
+            best = target; bestDg = minDg; bestBg = minBg; bestAnyBg = minAnyBg;
+          }
+        }
+        if (best !== null) {
+          chosen = best;
+          fallbackInfo = { dg: bestDg, bg: bestBg, anyBg: bestAnyBg };
+        }
+      }
+      if (chosen === null) { moved.push({ score: d.score, from: +dispX(d).toFixed(2), to: null, note: "no clear side", swapCands, swapSep, swapStage }); continue; }
+      let nx = chosen;
+      for (let i = 0; i < 3; i++) {
+        const lk = Math.max(0, Math.min(1, (nx - LANES.x0) / (LANES.x1[tier] - LANES.x0)));
+        nx = chosen - LANES.amp[tier] * Math.sin(Math.PI * lk);
+      }
+      moved.push({ score: d.score, from: +dispX(d).toFixed(2), to: chosen, x: +d.x.toFixed(2), nx: +nx.toFixed(2), ...(fallbackInfo ? { note: `best-effort dg=${fallbackInfo.dg.toFixed(2)} bg=${fallbackInfo.bg.toFixed(2)} anyBg=${fallbackInfo.anyBg.toFixed(2)}` } : {}) });
+      d.x = nx;
+      cur.set(d, chosen);
+      done.add(d);
+    }
+    lastBarClear = moved;
   }
   // Round 33 (brief 4): hide belt discs whose centre projects to the
   // extreme left/right frame edge during the Ranking dwell — they read
@@ -1235,7 +1776,7 @@ export function createStoryScene(container, callbacks = {}) {
       if (Math.abs(d.x - 2.4) < 0.6) archActive = true;
       if (Math.abs(d.x - 2.0) < 0.3) stampActive = true;
       if (prevX < 2.0 && d.x >= 2.0 && !d.scored) {
-        d.scored = true; d.score = nextScore();
+        d.scored = true; d.score = nextScore(d);
         drawScoreTab(d); d.tab.visible = true; d.tab.material.opacity = 1;
         // Round 14: the tab row follows the tier (see TAB_ROWS) — the
         // row is set here, when the tab first appears, so it never
@@ -1258,7 +1799,21 @@ export function createStoryScene(container, callbacks = {}) {
       // overlapped exactly. The belt slats already wrap this way
       // (line ~3544); the discs now do too. The re-deal on wrap is
       // unchanged — only the phase is preserved.
-      if (d.x > BELT.x1) { d.x -= (BELT.x1 - BELT.x0); d.tagged = false; d.tag.visible = false; d.scored = false; d.tab.visible = false; drawBlankTab(d); d.tab.material.opacity = 1; d.g.position.y = 0.5; d.g.position.z = 0; }
+      // Round 50 (fix 9): return the wrapped score to its tercile
+      // queue. The wrap sets scored=false but left d.score stale on
+      // the disc and the score in NO queue — a LEAK: the score (e.g.
+      // 0.955) is neither in play nor dealable, so the re-pin finds no
+      // holder for it (needyX=[null]) and can only recover it by
+      // assigning it to a candidate — which needs a candidate (Phase
+      // 24: 0.955 missing, disc at x=-11.88 with a stale 0.955,
+      // lastSwap needy=[0.955] needyX=[null] take=0). Returning the
+      // score to the back of its tercile queue makes it dealable again
+      // on the next crossing. The dealing's in-play check (round 29)
+      // skips a score already held by a disc, so a returned score can
+      // never duplicate; the includes() guard keeps the queue itself
+      // duplicate-free. (Only when the disc WAS scored — an already
+      // unscored disc's stale score was returned at its own wrap.)
+      if (d.x > BELT.x1) { const wasScored = d.scored, wrappedScore = d.score; d.x -= (BELT.x1 - BELT.x0); d.tagged = false; d.tag.visible = false; d.scored = false; d.tab.visible = false; drawBlankTab(d); d.tab.material.opacity = 1; d.g.position.y = 0.5; d.g.position.z = 0; if (wasScored && wrappedScore !== undefined && wrappedScore !== null && S.tercileQueues) { const ti = scoreTier(wrappedScore); const q = S.tercileQueues[ti]; if (q && !q.includes(wrappedScore)) q.push(wrappedScore); } }
       // Fanned lanes by tercile: fast on the raised deck fanning back
       // (y to 1.3, z to −2.6), mid on the belt (y 0.5, z 0), slow on the
       // side trough fanning forward (y to 0.0, z to +2.2). Both axes lerp
@@ -2414,8 +2969,18 @@ export function createStoryScene(container, callbacks = {}) {
     const stampBar = bx(0.8, 0.1, 0.1, steelMat); stampBar.position.set(-0.4, 2.1, 0); m.group.add(stampBar);
     const stampPiston = cy(0.08, 0.08, 0.5, steelMat, 10); stampPiston.position.set(-0.4, 2.3, 0); m.group.add(stampPiston);
     const stampHead = bx(0.42, 0.3, 0.42, accent); stampHead.position.set(-0.4, 1.35, 0); m.group.add(stampHead);
+    // Round 50 (brief 1): per-module mechanism clock + the heartbeat's
+    // base values. mechT accumulates the module's own dt (see m.update),
+    // so the idle motions run in the chapter view and in this module's
+    // own Dive, and freeze in a foreign Dive (round 48) — exactly like
+    // the rest of the mechanism. beamBaseTilt/stampBaseY are the
+    // belt-driven targets the idle motions ride on top of.
+    let mechT = 0;
+    let beamBaseTilt = 0;
+    let stampBaseY = 1.35;
     m.update = (dt, t) => {
       void t;
+      mechT += dt;
       // Round 17: the gauge cluster (gauge, needle, scan bar) hides at
       // the Recommendations chapter (cf >= 6.5) — the bright gold-ringed
       // gauge at world (2.4, 2.55, 0.3) peeked above rec card #1 in
@@ -2433,10 +2998,36 @@ export function createStoryScene(container, callbacks = {}) {
       const nTarget = THREE.MathUtils.lerp(2.094, -2.094, Math.max(0, Math.min(1, sc)));
       rankNeedlePivot.rotation.z += (nTarget - rankNeedlePivot.rotation.z) * (1 - Math.pow(0.002, dt));
       const tilt = THREE.MathUtils.clamp(0.10 + (S.breakdown.quality - S.breakdown.cf) * 0.6, -0.18, 0.28);
-      beamPivot.rotation.z += (tilt - beamPivot.rotation.z) * (1 - Math.pow(0.002, dt));
+      // Round 50 (brief 1): HONEST HEARTBEAT. Eval #49: the settled
+      // Ranking Dive reads as a dead machine — probe50a measured the
+      // beam tilt, needle angle, stamp head, needle tip and pan disc
+      // all at range 0.0000 over a 60 s watch (the needle/beam/stamp
+      // are belt-driven by design, and with the round-49 belt freeze
+      // no new scores are stamped, so they converge to constants and
+      // stop). The frame needs a heartbeat that reads as a machine
+      // IDLING, not as fake scoring. Two idle motions on the module's
+      // own mechT (probe50a3: both parts are in the settled Dive
+      // frame — stamp head (489, 310), beam ends (963/1461, 83), pan
+      // disc (706, 121); the needle tip (sy -193) and scan bar
+      // (sy -144) are ABOVE the frame's top edge, so a needle tremor
+      // or scan-bar breathing would be invisible and is not used):
+      // (a) the balance beam rocks gently (±0.03 rad, 3.5 s period)
+      // around its parked tilt — a scale settling around its balance
+      // point, zero-mean, so the mean tilt (the true 0.65/0.15/0.20
+      // balance) never changes; (b) the stamp head bobs (±0.06 u,
+      // 1.5 s period, ~15 px on screen) around its parked height —
+      // the press head idling, never reaching the other position, so
+      // it never completes a press cycle and never fakes a stamp.
+      // The piston follows the head (it reads stampHead.position.y
+      // below), so it bobs with it. Both motions freeze in a foreign
+      // Dive (dt = 0 there, round 48) and run in the chapter view
+      // and in this module's own Dive.
+      beamBaseTilt += (tilt - beamBaseTilt) * (1 - Math.pow(0.002, dt));
+      beamPivot.rotation.z = beamBaseTilt + 0.03 * Math.sin(mechT * (Math.PI * 2 / 3.5));
       scanBar.material.emissiveIntensity += ((S.archActive ? 2.4 : 0.6) - scanBar.material.emissiveIntensity) * (1 - Math.pow(0.005, dt));
       const stampTarget = S.stampActive ? 0.72 : 1.35;
-      stampHead.position.y += (stampTarget - stampHead.position.y) * (1 - Math.pow(0.0005, dt));
+      stampBaseY += (stampTarget - stampBaseY) * (1 - Math.pow(0.0005, dt));
+      stampHead.position.y = stampBaseY + 0.06 * Math.sin(mechT * (Math.PI * 2 / 1.5));
       // Piston follows the head: always connected, bar to head top.
       const pLen = 2.05 - (stampHead.position.y + 0.15);
       stampPiston.scale.y = pLen / 0.5;
@@ -4245,15 +4836,15 @@ export function createStoryScene(container, callbacks = {}) {
       // batch are scene-root, so they keep moving through the dwell;
       // the Re-ranking mechanism itself (carousel, exchange pair,
       // chute, bin) stays visible as the focused module.
-      // Round 47 (brief 2): the isolation extends to stage 3
-      // (Candidates) — the same dwellFocus mapping as the stage-4/5
-      // rule, so the Feature Store shelves (left edge) and the
-      // Ranking gauge (right edge) no longer peek into the Candidates
-      // dwell frame. The basin and its three pipes are in the
-      // candidates group's own m.group, so hiding the neighbours
-      // cannot hide the mechanism; the belt, belt discs and batch
-      // are scene-root and keep moving through the dwell.
-      const dwellFocus = tracing && traceStage === 2 ? "candidates" : tracing && traceStage === 3 ? "ranking" : tracing && traceStage === 4 ? "rerank" : null;
+      // Round 50 (brief d): the isolation extends to stages 1 and 2
+      // (Ingestion and Feature Store) — the same dwellFocus mapping as
+      // the stage-3/4/5 rule, so the Candidates basin (right edge) and
+      // the Ingestion hopper (left edge) no longer peek into the
+      // Feature Store dwell frame. The Ingestion dwell was already
+      // clean (0 edge peekers), but the same mapping makes it robust.
+      // The belt, belt discs and batch are scene-root and keep moving
+      // through the dwell; the focused module stays visible.
+      const dwellFocus = tracing && traceStage === 0 ? "ingest" : tracing && traceStage === 1 ? "features" : tracing && traceStage === 2 ? "candidates" : tracing && traceStage === 3 ? "ranking" : tracing && traceStage === 4 ? "rerank" : null;
       if (dwellFocus && s.key !== dwellFocus) {
         grp.visible = false;
         m.ring.visible = false;
@@ -4355,11 +4946,17 @@ export function createStoryScene(container, callbacks = {}) {
     // keeps cf < 0.7, so the fade above leaves it at 0.45 opacity
     // through the whole trace. Same pattern as the stage-4 hide.
     {
-      const loopTarget = (cf < 0.7 && !(tracing && (traceStage === 2 || traceStage === 3))) ? 0.45 : 0;
+      // Round 50 (brief d): the loop also hides during the Feature
+      // Store dwell (stage 2) — the arc crosses the top of the stage-2
+      // dwell frame (probe50d2: the TubeGeometry spans the frame). It
+      // does NOT hide during the Ingestion dwell (stage 1): that frame
+      // is already clean (0 edge peekers) and the loop arriving at the
+      // hopper is the feedback story there.
+      const loopTarget = (cf < 0.7 && !(tracing && (traceStage === 1 || traceStage === 2 || traceStage === 3))) ? 0.45 : 0;
       loopTube.material.opacity += (loopTarget - loopTube.material.opacity) * (1 - Math.pow(0.001, dt));
       loopDot.material.opacity = loopTube.material.opacity / 0.45;
-      loopDot.visible = loopTube.material.opacity > 0.02 && !(tracing && (traceStage === 2 || traceStage === 3));
-      loopTube.visible = !(tracing && (traceStage === 2 || traceStage === 3));
+      loopDot.visible = loopTube.material.opacity > 0.02 && !(tracing && (traceStage === 1 || traceStage === 2 || traceStage === 3));
+      loopTube.visible = !(tracing && (traceStage === 1 || traceStage === 2 || traceStage === 3));
     }
 
     // Rec cards fade in during the outro chapter — and never during a
@@ -4375,8 +4972,10 @@ export function createStoryScene(container, callbacks = {}) {
     // The feedback-loop label only reads from the overview.
     // Round 36 (brief 7): it also hides during the Ranking trace dwell
     // (stage 4) — same scene-root peeker as the tube/dot above.
-    loopLabel.material.opacity += (((cf < 0.7 && !(tracing && traceStage === 3)) ? 0.85 : 0) - loopLabel.material.opacity) * (1 - Math.pow(0.001, dt));
-    loopLabel.visible = !(tracing && traceStage === 3);
+    // Round 50 (brief d): it hides during the Feature Store and
+    // Candidates dwells too (stages 2 and 3) — same arc, same reason.
+    loopLabel.material.opacity += (((cf < 0.7 && !(tracing && (traceStage === 1 || traceStage === 2 || traceStage === 3))) ? 0.85 : 0) - loopLabel.material.opacity) * (1 - Math.pow(0.001, dt));
+    loopLabel.visible = !(tracing && (traceStage === 1 || traceStage === 2 || traceStage === 3));
 
     renderFrame();
   }
@@ -4683,11 +5282,11 @@ export function createStoryScene(container, callbacks = {}) {
       // animate() re-applies the stage-5 hide — the 1-frame lag the
       // round-29 snap was built to prevent, caught by smoke45's 1fps
       // run (1 of 3 stage-5 samples with a neighbour visible).
-      // Round 47 (brief 2): the isolation extends to stage 3
-      // (Candidates) here too — the synchronous snap, so the
-      // stage-change frame is already isolated (see the round-45
-      // note above for why the sync snap exists).
-      const dwellFocus = idx === 2 ? "candidates" : idx === 3 ? "ranking" : idx === 4 ? "rerank" : null;
+      // Round 50 (brief d): the isolation extends to stages 1 and 2
+      // (Ingestion and Feature Store) here too — the synchronous snap,
+      // so the stage-change frame is already isolated (see the
+      // round-45 note above for why the sync snap exists).
+      const dwellFocus = idx === 0 ? "ingest" : idx === 1 ? "features" : idx === 2 ? "candidates" : idx === 3 ? "ranking" : idx === 4 ? "rerank" : null;
       for (const m of moduleList) {
         const hide = dwellFocus !== null && m.key !== dwellFocus;
         m.group.visible = !hide;
@@ -4701,7 +5300,12 @@ export function createStoryScene(container, callbacks = {}) {
       // too (stage 3) — same reason as the animate() hide above (the
       // arc crosses the top of the stage-3 dwell frame). The sync snap
       // here means the stage-change frame is already clean.
-      const loopHide = idx === 2 || idx === 3;
+      // Round 50 (brief d): it hides during the Feature Store dwell
+      // too (stage 2) — the arc crosses the top of that frame as well.
+      // It does NOT hide during the Ingestion dwell (stage 1): that
+      // frame is already clean and the loop arriving at the hopper is
+      // the feedback story there.
+      const loopHide = idx === 1 || idx === 2 || idx === 3;
       loopTube.visible = !loopHide;
       loopDot.visible = !loopHide;
       loopLabel.visible = !loopHide;
@@ -5352,7 +5956,7 @@ export function createStoryScene(container, callbacks = {}) {
           // init shuffle, settled before the user reaches Ranking.
           for (const d of discs) {
             if (d.scored) {
-              d.score = nextScore();
+              d.score = nextScore(d);
               drawScoreTab(d);
               d.tab.position.y = TAB_ROWS[scoreTier(d.score)];
             }
@@ -5400,7 +6004,10 @@ export function createStoryScene(container, callbacks = {}) {
       camera.position.copy(camPos);
       camera.lookAt(camTgt);
       // Round 28 (brief 2): put the top pair in view at Dive open.
-      if (key === "ranking") ensureTopPairVisible();
+      // Round 50 (brief 2): then clear the finish bars — a disc parked
+      // on a bar at Dive open would stay there for the whole Dive
+      // (round-49 belt freeze), so nudge it clear first.
+      if (key === "ranking") { ensureTopPairVisible(); clearFinishBars(); }
     },
     exitFocus: () => { focusMode = null; for (const m of moduleList) m.openTarget = 0; },
     isFocused: () => !!focusMode,
@@ -5647,6 +6254,10 @@ export function createStoryScene(container, callbacks = {}) {
       // same beltDt, but the check must measure them, not assume it).
       beltState: () => ({ slatX: slats[0].position.x, rollerY: rollers[0].rotation.y }),
       finishBarRectsLive: () => lastFinishBarRects.map((r) => [...r]),
+      // Round 50 (brief 2): the last bar-clearing nudge at Dive open
+      // (discs moved, from/to display x), so a probe can verify no
+      // disc was left on a bar and no nudge broke the lane spacing.
+      barClear: () => lastBarClear.map((m) => ({ ...m })),
       labelInfo: () => STAGES.map((s) => {
         const lab = modules[s.key].label;
         const sc = s.labelScale ?? 0.73, w = 5.75 * sc, h = w * (252 / 640);
