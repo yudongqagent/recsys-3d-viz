@@ -793,7 +793,17 @@ export function createStoryScene(container, callbacks = {}) {
     const t1 = t0 + Math.ceil((s.length - t0) / 2);
     return i < t0 ? 0 : i < t1 ? 1 : 2;
   }
+  // (Re)draw the tab from the score. The text is painted at the
+  // moment the score changes: if a score is reassigned the tab is
+  // stale until redrawn, so every score assignment must redraw.
+  // Round 51: track the last DRAWN score (d._drawnScore) so the
+  // harness can prove the drawn text matches the data score — the
+  // clearFinishBars score swap changed d.score WITHOUT redrawing,
+  // so the live tester read the stale text ("0.899 standing in",
+  // "0.955 vanished") while the harness, reading d.score, said the
+  // pair was together (probe51a/51b/51c: 24/24, 7/7, 300/300, 20/20).
   function drawScoreTab(d) {
+    d._drawnScore = d.score;
     d.tabTex.redraw((gg) => { tabFrame(gg); tabScoreText(gg, d.score.toFixed(3)); });
   }
   // Redraw the blank frame (not yet stamped) so a recycled disc never
@@ -801,6 +811,7 @@ export function createStoryScene(container, callbacks = {}) {
   // invisible until the stamp prints a score, so the blank frame is
   // never seen — it is a reset, not a placeholder (round 9).
   function drawBlankTab(d) {
+    d._drawnScore = null;
     d.tabTex.redraw((gg) => { tabFrame(gg); });
   }
 
@@ -1497,6 +1508,32 @@ export function createStoryScene(container, callbacks = {}) {
         }
         if (c) {
           const tmp = d.score; d.score = c.score; c.score = tmp;
+          // Round 51: REDRAW both tabs (and their rows) after the swap.
+          // The swap changed the scores without redrawing, so the two
+          // discs' DRAWN text went stale — the candidate (now a top
+          // holder) kept drawing its old lower score while the zone
+          // disc (now a lower score) kept drawing the top score, and
+          // the zone disc's tab hides after its nudge (5.95: panel
+          // clip; 4.35: bar/caption clip) — so the live tester read
+          // "0.899/0.861 standing in" and "0.955/0.949 vanished" while
+          // the harness, reading d.score, said the pair was together
+          // (probe51e: 4/20 Dive openings had the visible top-2 by
+          // drawn text wrong — 0.949->0.692, 0.949->0.899, 0.955->0.447,
+          // 0.955->0.861 — while topByData was [0.955, 0.949] in all
+          // 20). The re-pin, the stamp and the setUserData re-deal all
+          // redraw after a score change; this swap was the only one
+          // that did not. Snap both discs onto their new lanes too
+          // (round-34 pattern): the candidate's tier changed, so its
+          // lane (y/z) and tab row changed with it, and the Dive's
+          // first frame must show it on the fast lane, not mid-glide.
+          drawScoreTab(d); d.tab.position.y = TAB_ROWS[scoreTier(d.score)];
+          drawScoreTab(c); c.tab.position.y = TAB_ROWS[scoreTier(c.score)];
+          for (const dd of [d, c]) {
+            const t2 = scoreTier(dd.score);
+            const inLn = dd.x > LANES.x0 && dd.x < LANES.x1[t2] + LANE_RETURN;
+            dd.g.position.y = inLn ? laneYAt(dd.x, t2) + DISC_LIFT : 0.5;
+            dd.g.position.z = inLn ? laneZAt(dd.x, t2) : 0;
+          }
           cur.set(d, dispX(d)); cur.set(c, dispX(c));
           moved.push({ score: tmp, from: +fromX.toFixed(2), to: +dispX(c).toFixed(2), note: `score swap s${swapStage}` });
           tier = scoreTier(d.score);
@@ -6247,7 +6284,7 @@ export function createStoryScene(container, callbacks = {}) {
         });
         return out;
       },
-      discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, tab: d.tab.visible, bead: d.bead.visible, beadX: d.g.position.x, beadY: d.g.position.y + d.bead.position.y, beadZ: d.g.position.z, beadColor: d.bead.material.color.getHex(), beadEmissive: d.bead.material.emissiveIntensity, tabOccluded: d.tabOccluded ?? false, tabX: d.g.position.x, tabY: d.g.position.y + d.tab.position.y, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabScale: d.tab.scale.x, tabDepthTest: d.tab.material.depthTest, tabRenderOrder: d.tab.renderOrder, loading: d.loading, visible: d.g.visible, tabRectLive: d._tabRectLive ?? null, tabOverFinishBarLive: d._tabOverFinishBar ?? null })),
+      discStates: () => discs.map((d) => ({ x: d.x, y: d.g.position.y, z: d.g.position.z, scored: d.scored, score: d.score, drawnScore: d._drawnScore ?? null, tab: d.tab.visible, bead: d.bead.visible, beadX: d.g.position.x, beadY: d.g.position.y + d.bead.position.y, beadZ: d.g.position.z, beadColor: d.bead.material.color.getHex(), beadEmissive: d.bead.material.emissiveIntensity, tabOccluded: d.tabOccluded ?? false, tabX: d.g.position.x, tabY: d.g.position.y + d.tab.position.y, tabZ: d.g.position.z, tabOpacity: d.tab.material.opacity, tabScale: d.tab.scale.x, tabDepthTest: d.tab.material.depthTest, tabRenderOrder: d.tab.renderOrder, loading: d.loading, visible: d.g.visible, tabRectLive: d._tabRectLive ?? null, tabOverFinishBarLive: d._tabOverFinishBar ?? null })),
       // Round 49: the belt's own state — the first slat's x and the
       // first roller's rotation, so the harness can prove the slats
       // and rollers freeze with the discs in a Dive (they share the
